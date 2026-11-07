@@ -63,6 +63,8 @@ def kelimeler(metin: str) -> collections.Counter:
     return collections.Counter(w for w in (gevsek(x) for x in re.split(r"\s+", metin or "")) if w)
 
 
+_EK_ATIF = re.compile(r"([A-Z])\.(\d{1,2}(?:\.\d{1,2})?)\s*[-–]\s*\1\.(\d{1,2}(?:\.\d{1,2})?)\s*kazanım\s+ve\s+"
+                      r"açıklamaları\s+için\s+bkz\.?\s*EK\s*\d+", re.I)
 _KODLA_BASLAR = re.compile(r"^\s*(?:[A-ZÇĞİÖŞÜ]{1,6}\.?(?:[A-ZÇĞİÖŞÜ]{1,2}\.)?)?\d{1,2}(?:\.\d{1,2})+\.?\s")
 
 
@@ -104,7 +106,16 @@ def excel_haftalari(sayfa: dict) -> dict[str, dict]:
         for k in h["kodlar"]:
             if k not in w["kodlar"]:
                 w["kodlar"].append(k)
-        w["adimlar"].extend(a for a in h["adimlar"] if a not in w["adimlar"])
+        # Adımlar SATIR düzeyinde tekilleşir: birleşik hücre her satıra
+        # kopyalanır (aynı hücreler = aynı adımlar). Adım düzeyinde
+        # tekilleştirme, Türkçe'de iki becerinin ORTAK adım cümlesini
+        # ("Söz varlığı unsurlarının anlamına ilişkin mantıklı tahminde
+        # bulunur.") tek sayıyordu.
+        hucreler = set(map(tuple, h.get("hucreler") or []))
+        gorulen = w.setdefault("_hucreler", set())
+        if not hucreler or not hucreler <= gorulen:
+            w["adimlar"].extend(h["adimlar"])
+        gorulen |= hucreler
         if h["metin"].strip():
             w["bos"] = False
             if h["metin"] not in w.setdefault("metinler", []):
@@ -240,11 +251,30 @@ def main() -> int:
                         sorunlar.append({"tur": "hafta", "bas": bas, "not": "pakette tatil, Excel'de ders",
                                          "kodlar": w["kodlar"]})
                     continue
+                # Eski program planı kazanımı programa gönderir: "C.1.2 -C.1.17
+                # kazanım ve açıklamaları için bkz. EK 6" -> C.1.2 … C.1.17 beklenir.
+                atif_kodlari = []
+                for m in _EK_ATIF.finditer("\n".join(w.get("metinler", []))):
+                    on = m.group(1) + "." + (m.group(2).rsplit(".", 1)[0] + "." if "." in m.group(2) else "")
+                    for no in range(int(m.group(2).rsplit(".", 1)[-1]), int(m.group(3).rsplit(".", 1)[-1]) + 1):
+                        atif_kodlari.append(f"{on}{no}")
+                if atif_kodlari:
+                    w["kodlar"] = list(dict.fromkeys(w["kodlar"] + atif_kodlari))
+                    w["metinler"] = [_EK_ATIF.sub(" ", x) for x in w.get("metinler", [])]
+                # "(Kazanım açıklamaları için bkz. EK 2)" bir nottur, kazanım metni değil.
+                w["metinler"] = [re.sub(r"\(?\s*Kazanım\s+açıklamaları\s+için\s+bkz\.?\s*EK\s*\d+\s*\)?", " ", x,
+                                        flags=re.I) for x in w.get("metinler", [])]
                 p_kod = [kodla(p["code"]) for p in r.get("outcomeParts") or [] if p.get("code")]
+                # Beceri başlığı (Arapça "ARP.6.1.1. DİNLEME/…") grup başlığına taşındı.
+                for p in r.get("outcomeParts") or []:
+                    m = re.match(r"^\s*([A-ZÇĞİÖŞÜ]{2,5}\.\d{1,2}\.\d{1,2}\.\d{1,2})\.", p.get("groupTitle") or "")
+                    if m and kodla(m.group(1)) not in p_kod:
+                        p_kod.append(kodla(m.group(1)))
                 e_kod = [kodla(k) for k in w["kodlar"]]
                 # MEB "OKUL TEMELLİ PLANLAMA" yazdıysa paket o haftayı OTP
                 # (tam hafta) ya da OTP notlu (kazanımla birlikte) işaretlemeli.
-                e_otp = any(re.search(r"okultemelli|schoolbasedplanning|schulbasierteplanung", gevsek(x))
+                # gevsek() Türkçe küçültür: "PLANNING" -> "plannıng".
+                e_otp = any(re.search(r"okultemelli|schoolbasedplann[iı]ng|schulbas[iı]erteplanung", gevsek(x))
                             for x in w["seritler"] + w.get("metinler", []))
                 p_otp = bool(r.get("isOtpWeek") or r.get("hasOtpNote"))
                 if e_otp != p_otp:
@@ -256,6 +286,7 @@ def main() -> int:
                     sorunlar.append({"tur": "kod", "bas": bas, "eksik": sorted(set(e_kod) - set(p_kod)),
                                      "fazla": sorted(set(p_kod) - set(e_kod))})
                 p_ad = collections.Counter(adim_govdesi(x) for p in r.get("outcomeParts") or []
+                                           if not p.get("programRef") and not p.get("explanationRef")
                                            for x in p.get("steps") or [])
                 e_ad = collections.Counter(adim_govdesi(x) for x in w["adimlar"])
                 if p_ad != e_ad:
@@ -273,10 +304,16 @@ def main() -> int:
                 e_k = kelimeler("\n".join(tekil_satirlar(w.get("metinler", []))))
                 # Paket metni YAPIDAN kurulur: `outcomeDescription` gösterim için
                 # kırpılmış olabilir ve kırpılan kelimeler sahte "eksik" sayılıyordu.
-                p_k = kelimeler(" ".join(
-                    " ".join([p.get("code") or "", p.get("text") or ""] + list(p.get("steps") or [])
-                             + [p.get("explanation") or ""])
-                    for p in r.get("outcomeParts") or []) or r.get("outcomeDescription"))
+                # Programdan açılan kazanımlar (EK atfı) Excel'de yazılı değil.
+                p_parcalar = [p for p in r.get("outcomeParts") or [] if not p.get("programRef")]
+                # Grup başlığı her alt kazanımda tekrarlanır; MEB bir kez yazar.
+                p_gruplar = list(dict.fromkeys(p.get("groupTitle") for p in p_parcalar if p.get("groupTitle")))
+                p_k = kelimeler(" ".join(p_gruplar + [
+                    " ".join([p.get("code") or "", p.get("programTitle") or "", p.get("text") or ""]
+                             # Açıklaması programdan tamamlanan kazanım (bkz. EK): açıklama Excel'de yok.
+                             + ([] if p.get("explanationRef") else list(p.get("steps") or [])
+                                + [p.get("explanation") or ""]))
+                    for p in p_parcalar]) or r.get("outcomeDescription"))
                 if p_otp and any(re.search(r"okultemelli", gevsek(m)) for m in w.get("metinler", [])):
                     # Uygulama OTP notunu kendi basar; MEB'in hücreye yazdığı
                     # "OKUL TEMELLİ PLANLAMA" eksik sayılmaz (şerit zaten ayrı).

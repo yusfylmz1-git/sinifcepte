@@ -44,6 +44,9 @@ AYLAR = {
 }
 # Büyük harfli "MAYIS".lower() Python'da "mayis" verir; ASCII biçimleri de anahtar.
 AYLAR.update({"mayis": 5, "subat": 2, "eylul": 9, "agustos": 8, "kasim": 11, "aralik": 12})
+# Yabancı dil planlarındaki kısaltmalar: "28 SEP- 2 OKT", "29 Mär- 2 Apr".
+AYLAR.update({"sept": 9, "sep": 9, "okt": 10, "oct": 10, "nov": 11, "dez": 12, "dec": 12,
+              "jan": 1, "feb": 2, "mär": 3, "apr": 4, "aug": 8})
 _AY_DESEN = "|".join(sorted(AYLAR, key=len, reverse=True))
 
 
@@ -59,9 +62,12 @@ _KOD_BUL = re.compile(rf"(?<![\w.])({KOD})(?![\w])")
 # "1.2.3" sayıları kod sanılmasın.
 # Eski program İnkılap 12 iki parçalı yazar ("1.1. Mustafa Kemal'in…"); iki
 # parçalı biçim yalnız kazanım sütununda, satır başında ve noktayla biterse.
-_ONEKSIZ_KOD = re.compile(r"(?m)^[ \t]*((?:\d{1,2}|H)(?:\.\d{1,2}){2,4}|\d{1,2}\.\d{1,2}(?=\.))\.?[ \t]+\S")
-_AYIRICI = re.compile(rf"(?<![\w.])(?:{KOD})\.?|^[ \t]*(?:\d{{1,2}}|H)\.\d{{1,2}}(?:\.\d{{1,2}}\.?|\.(?=[ \t]))",
-                      re.M)
+# Cümle sonundan sonra da kod başlar: Fizik 12 "… açıklar. 12.1.5.1. Kepler…"
+# (iki kazanım aynı satırda).
+_ONEKSIZ_KOD = re.compile(r"(?m)(?:^|(?<=[.;:] ))[ \t]*((?:\d{1,2}|H)(?:\.\d{1,2}){2,4}|\d{1,2}\.\d{1,2}(?=\.))"
+                          r"\.?[ \t]+\S")
+_AYIRICI = re.compile(rf"(?<![\w.])(?:{KOD})\.?|(?:^|(?<=[.;:] ))[ \t]*(?:\d{{1,2}}|H)\.\d{{1,2}}"
+                      rf"(?:\.\d{{1,2}}\.?|\.(?=[ \t]))", re.M)
 
 
 def kucuk(s: str) -> str:
@@ -82,17 +88,20 @@ def baslik_rolu(ust: str, alt: str) -> str | None:
     if re.fullmatch(r"\s*(hafta|week|woche)\s*", (alt or "").strip().lower()) or (
             not a and re.fullmatch(r"\s*(hafta|week|woche)\s*", (ust or "").strip().lower())):
         return "hafta"
-    if "saat" in h or "hour" in h or "stunde" in h:
+    if "saat" in h or "hour" in h or "stunde" in h or "unterrichtseinheit" in h:
         return "saat"
     if "süreç" in h or "açıklama" in h or "process" in h or "prozess" in h:
         return "surec"
+    # Almanca plan: üst başlık "LERNZIELE UND PROZESSKOMPONENTEN", alt
+    # başlık "LERNERGEBNISSE" (kazanım) / "PROZESSKOMPONENTEN" (süreç).
     if ("çıktı" in h or "kazanım" in h or "learning outcome" in h or "lernziel" in h
+            or "lernergebnis" in h
             or (("dinleme" in a or "okuma" in a or "konuşma" in a or "yazma" in a)
                 and ("çıktı" in u or "kazanım" in u))):
         return "cikti"
     if "konu" in a or "içerik çerçeve" in a or "content" in a or "inhalt" in a or "metin" in a:
         return "konu"
-    if "tema" in h or "ünite" in h or "theme" in h or "thema" in h or "öğrenme alanı" in h:
+    if "tema" in h or "ünite" in h or "theme" in h or "thema" in h or "öğrenme alanı" in h or "lektion" in h:
         return "tema"
     return None
 
@@ -299,8 +308,13 @@ def oku(yol: str, ogretim_yili_bas: int = 2026) -> list[dict]:
                 parcalar = []
                 for c in roller.get(rol, []):
                     v = satir[c].strip() if c < len(satir) else ""
+                    # Excel'in denetim karakteri kaçışı ("dönüş_x0002_türür") MEB metni değildir.
+                    v = re.sub(r"_x[0-9A-Fa-f]{4}_", "", v)
                     # "MAT. 1.3.4." -> "MAT.1.3.4." (MEB yazımı, Matematik 1)
                     v = re.sub(r"(?<![\w.])([A-ZÇĞİÖŞÜ]{2,6})\.[ \t]+(?=\d{1,2}\.\d{1,2}\.\d)", r"\1.", v)
+                    # Eski TDE 12: "A.1. 7. Şiirde…" -> "A.1.7."
+                    v = re.sub(r"(?<![\w.])([A-ZÇ])\.(\d{1,2})\.[ \t]+(\d{1,2})\.?(?=[ \t]*[A-ZÇĞİÖŞÜ“\"])",
+                               r"\1.\2.\3.", v)
                     if v and v not in parcalar:
                         parcalar.append(v)
                 return "\n".join(parcalar)
@@ -320,6 +334,12 @@ def oku(yol: str, ogretim_yili_bas: int = 2026) -> list[dict]:
                         yildizda = True
                     elif not s.strip() or re.match(r"^\s*[a-zçğıöşü]\)", s):
                         yildizda = False
+                    # Satır içinde başlayan yıldızlı uygulama (Fizik FL):
+                    # "… değerlendirir. *Öğrenciler … paylaşabilir."
+                    m_ic = None if yildizda else re.search(r"\s\*(?=[A-ZÇĞİÖŞÜ])", s)
+                    if m_ic:
+                        fark.append(s[m_ic.start():])
+                        s = s[:m_ic.start()]
                     (fark if yildizda else kalan).append(s)
                 if ad_ == "cikti":
                     cikti = "\n".join(kalan)
@@ -339,15 +359,26 @@ def oku(yol: str, ogretim_yili_bas: int = 2026) -> list[dict]:
                 parcalar = _AYIRICI.split(t) if koddan_bol else [t]
                 out = []
                 for parca in parcalar:
-                    _, a = _adimlara_bol("\n" + re.sub(r"(?<=\S)[ \t]+([a-zçğıöşü])\)[ \t]",
+                    # "b)Birimleri" (boşluksuz) da maddedir (Fizik 9).
+                    _, a = _adimlara_bol("\n" + re.sub(r"(?<=\S)[ \t]+([a-zçğıöşü])\)(?:[ \t]|(?=[A-ZÇĞİÖŞÜ]))",
                                                        "\n" + SATIR_ICI + r"\1) ", parca),
                                          ilk_serbest=True)
-                    out.extend(a)
+                    # Süreç hücresinin sonunda bir sonraki kazanımın çıplak kodu
+                    # kalabilir ("… değerlendirir. MAT.5.4.1."); adımın parçası değil.
+                    # TDE'de sonraki kazanımın resmî adıyla birlikte gelir
+                    # ("… sürdürür. TDE2.2. Anlam Oluşturabilme").
+                    # Almanca: "… Inhalt. DE.5.1.H1.2. – Informationen …".
+                    out.extend(re.sub(rf"\s+(?:{KOD})\.?(?:\s+[–-]?\s*[A-ZÇĞİÖŞÜ][^.•\n]*)?\s*$", "", x)
+                               for x in a)
                 return out
             adimlar = adimlara(cikti, True) + adimlara(surec, False)
+            # `hucreler`: birleşik hücre haftanın her satırına kopyalanır; aynı
+            # hücreler bir kez sayılmalı (bkz. plan_denetimi.excel_haftalari).
             haftalar.append({"bas": bas, "etiket": " ".join(satir[hc].split()),
                              "tema": al("tema"), "konu": al("konu"), "saat": al("saat"),
                              "metin": metin, "kodlar": kodlar, "adimlar": adimlar,
+                             "hucreler": [(rol, c, satir[c]) for rol in ("cikti", "surec")
+                                          for c in roller.get(rol, []) if c < len(satir) and satir[c].strip()],
                              "fark": "\n".join(fark)})
         out.append({"sayfa": ad, "sinif": sinif_bul(ad, yol), "haftalar": haftalar})
     return out

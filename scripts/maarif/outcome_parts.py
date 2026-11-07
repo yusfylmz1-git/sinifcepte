@@ -56,7 +56,9 @@ _CODE = re.compile(
     #    'T.4.3.1.' de kapsam dışıydı: kalan '4.3.1.' parçasının
     #    önündeki karakter '.' olduğu için konum süzgecine takılıp
     #    eleniyordu (bkz. find_code_positions).
-    r"|[A-ZÇĞİÖŞÜ]{1,4}\.(?:[A-ZÇĞİÖŞÜ]{1,2}|\d{1,2})\.\d{1,2}(?:\.\d{1,2})*\.?"
+    #  - Temel Matematik 'T.MAT.11.2.1.': ortadaki harf öbeği ÜÇ harf;
+    #    {1,2} iken kod görünmüyor, 12 hafta kodsuz kalıyordu.
+    r"|[A-ZÇĞİÖŞÜ]{1,4}\.(?:[A-ZÇĞİÖŞÜ]{1,3}|\d{1,2})\.\d{1,2}(?:\.\d{1,2})*\.?"
     # Küçük harfli önek: 'Mü.3.A.4.' (Müzik), 'Mü.8.B.2.'
     #
     # MEB müzik planlarında önek küçük harf taşır ('Mü'). Yalnızca büyük
@@ -142,7 +144,8 @@ def split_steps(text: str) -> tuple[str, list[str]]:
         finish = marks[index + 1].start() if index + 1 < len(marks) else len(text)
         piece = text[match.start():finish].strip(" |\n\t")
         if piece:
-            steps.append(re.sub(r"\s+", " ", piece))
+            # "b)Birimleri" (MEB yazımı, Fizik 9) -> "b) Birimleri"
+            steps.append(re.sub(r"^([a-zçğıöşü])\s*\)\s*", r"\1) ", re.sub(r"\s+", " ", piece)))
     return head, steps
 
 

@@ -424,6 +424,61 @@ class TymmPlanImportTests(unittest.TestCase):
         self.assertEqual([k[w]["outcomeCode"] for w in sira], ["BTY.5.1.5", "BTY.5.2.1", "BTY.5.2.2"])
         self.assertEqual(sira[1], sira[0] + 1)
 
+    def test_head_sentence_is_first_outcomes_explanation(self):
+        """Fizik 12: "Bağlanma … durulur. a) Matematiksel …" -> cümle ilk
+        kazanımın açıklaması, a) ikinci kazanımın adımı."""
+        k = self._oku(self._sayfa([
+            ["KASIM", "8. Hafta: 2-6 Kasım", "4", "ÇEMBERSEL", "KÜTLE",
+             "12.1.4.3. Kütle çekim potansiyel enerjisini açıklar. 12.1.5.1. Kepler Kanun'larını açıklar.",
+             "Bağlanma ve kurtulma enerjisi kavramları üzerinde durulur. a) Matematiksel hesaplamalara girilmez."]]))
+        p = {q["code"]: q for q in k[8]["outcomeParts"]}
+        self.assertEqual(p["12.1.4.3"].get("explanation"), "Bağlanma ve kurtulma enerjisi kavramları üzerinde durulur.")
+        self.assertEqual(p["12.1.4.3"]["steps"], [])
+        self.assertEqual(p["12.1.5.1"]["steps"], ["a) Matematiksel hesaplamalara girilmez."])
+
+    def test_otp_banner_goes_to_week_with_starred_hours(self):
+        """SB 5: "9. Hafta 2+(1)*" -> OTP şeridi -> ara tatil. Şerit 9. haftanın."""
+        otp = "OKUL TEMELLİ PLANLAMA*"
+        k = self._oku(self._sayfa([
+            ["KASIM", "8. Hafta: 2-6 Kasım", "3", "TEMA", "Konu", "SB.5.2.1. Bir."],
+            ["KASIM", "9. Hafta: 9-13 Kasım", "2+(1)*", "TEMA", "Konu", "SB.5.2.2. İki."],
+            ["", otp, otp, otp, otp, otp, otp],
+            ["KASIM", "1. DÖNEM ARA TATİLİ: 16-20 Kasım 2026"] * 1 + ["1. DÖNEM ARA TATİLİ: 16-20 Kasım 2026"] * 5,
+            ["KASIM", "10. Hafta: 23-27 Kasım", "3", "TEMA", "Konu", "SB.5.2.3. Üç."]]), ad="5. SINIF")
+        hafta9 = next(v for v in k.values() if v["outcomeCode"] == "SB.5.2.2")
+        self.assertTrue(hafta9["hasOtpNote"])
+
+    def test_german_month_with_umlaut(self):
+        """Almanca "15-19 März" okunamıyor, etiket takvim haftası sanılıp
+        23. ve 24. hafta öncekilerle çakışıyordu."""
+        from import_tymm_plans import build_date_index, parse_week
+        index = build_date_index("2026-2027")
+        self.assertEqual(parse_week("23. Woche: 15-19 März", index), parse_week("23. Hafta: 15-19 Mart", index))
+        self.assertEqual(parse_week("3. Woche: 28 SEP- 2 OKT", index), parse_week("3. Hafta: 28 Eylül-2 Ekim", index))
+
+    def test_arabic_skill_heading_becomes_group(self):
+        """Arapça: "ARP.6.1.1. DİNLEME/İZLEME-ANLAMLANDIRMA" kazanım değil,
+        altındaki "6.1.1.1." çıktılarının grup başlığıdır (program da böyle)."""
+        from import_tymm_plans import _beceri_basliklarini_grupla
+        p = _beceri_basliklarini_grupla([
+            {"code": "ARP.6.1.1", "text": "DİNLEME/İZLEME-ANLAMLANDIRMA", "steps": []},
+            {"code": "6.1.1.1", "text": "Dinlemeye hazırlık yapabilme", "steps": []},
+            {"code": "6.1.1.2", "text": "Bilgileri bir araya getirebilme", "steps": []}])
+        self.assertEqual([q["code"] for q in p], ["6.1.1.1", "6.1.1.2"])
+        self.assertEqual(p[0]["groupTitle"], "ARP.6.1.1. DİNLEME/İZLEME-ANLAMLANDIRMA")
+
+    def test_annex_reference_is_expanded_from_program(self):
+        """TDE 12: "C.1.2 -C.1.4 kazanım ve açıklamaları için bkz. EK 6" -> programdaki
+        C.1.2, C.1.3, C.1.4; gönderme cümlesi kazanım değildir."""
+        import eski_tde
+        program = {f"C.1.{n}": {"code": f"C.1.{n}", "text": f"Metin {n}.", "steps": [], "explanation": ""}
+                   for n in range(1, 6)}
+        acilan, eksik = eski_tde.ataflari_ac(
+            "SÖZLÜ İLETİŞİM KAZANIMLARI C.1.2 -C.1.4 kazanım ve açıklamaları için bkz. EK 6", program)
+        self.assertEqual([p["code"] for p in acilan], ["C.1.2", "C.1.3", "C.1.4"])
+        self.assertEqual(acilan[0]["groupTitle"], "SÖZLÜ İLETİŞİM KAZANIMLARI")
+        self.assertEqual(eksik, [])
+
     def test_june_rows_land_on_their_own_weeks(self):
         """Resmî planların son iki satırı 40. ve 41. takvim haftasına oturur.
 
