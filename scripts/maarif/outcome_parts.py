@@ -30,8 +30,16 @@ import re
 # Sondaki noktayı ZORUNLU tutmak MARP/BEO gibi kodları görünmez yapıyordu;
 # o kayıtlar tek blok kalıp haftalara bölünemiyordu.
 _CODE = re.compile(
+    # Yabancı dil Maarif kodu: 'ENG.2.1.L1.', 'ENG.5.3.SP2', 'DE.6.1.R1'.
+    #
+    # EN ÖNDE durmalı: alternatifler soldan denenir ve aşağıdaki tek
+    # harfli önek dalı 'ENG.2.1' kısmını kod sanıp '.L1'i metne atıyordu.
+    # Pakette bütün İngilizce kazanımlar 'ENG.2.1' koduyla, metinleri
+    # 'L1. Pupils can…' diye duruyordu; aynı haftanın tüm kazanımları
+    # aynı kodu taşıyordu (7 Kasım 2026 denetimi).
+    r"[A-ZÇĞİÖŞÜ]{2,4}\.\d{1,2}\.\d{1,2}\.[A-Z]{1,3}\d{1,2}\.?"
     # Sayısal önek: 'MAT.11.1.1.', 'BTY.5.1.1.', 'MARP11.1.1', '5.1.2.'
-    r"(?:[A-ZÇĞİÖŞÜ]{2,6}\.?)?\d{1,2}(?:\.\d{1,2}){2,}\.?"
+    r"|(?:[A-ZÇĞİÖŞÜ]{2,6}\.?)?\d{1,2}(?:\.\d{1,2}){2,}\.?"
     # Tek harfli önek: 'T.D.5.3.' (yeni Maarif) ve 'T.4.3.1.' (eski).
     #
     # İki ayrı kusuru birden kapatır:
@@ -76,6 +84,10 @@ def find_code_positions(text: str) -> list[tuple[int, str]]:
     for match in _CODE.finditer(text):
         begin = match.start()
         if begin > 0 and text[begin - 1] not in " \t|(":
+            continue
+        # Ardından rakam geliyorsa kod değil TARİHTİR: "19.09.2022" içinde
+        # "19.09.20" desene uyuyordu (pakette 320 sahte kazanım).
+        if match.end() < len(text) and text[match.end()].isdigit():
             continue
         positions.append((begin, match.group().rstrip(".")))
     return positions

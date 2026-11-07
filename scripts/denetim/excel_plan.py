@@ -151,6 +151,11 @@ def sinif_bul(sayfa_adi: str, dosya_adi: str) -> str | None:
         return m.group(1) if m and 1 <= int(m.group(1)) <= 12 else None
     if "hazırlık" in s or "hazirlik" in s:
         return "H"
+    # Sosyal bilimler lisesi seçmelilerinde sekme numarası DÜZEYDİR
+    # ("SBÇ 2"), sınıf değil; sekmede yıl da yazabilir ("2026 2027 ARAPCA 10").
+    if re.match(r"^\s*(sbç|sçb|sbc|sosyoloji|psikoloji|psiokoloji|mantık|mantik)\b", s):
+        return None
+    s = re.sub(r"20\d\d\s*[-_ ]\s*20\d\d", " ", s)
     m = re.search(r"(\d{1,2})\s*\.?\s*(sınıf|sinif|klasse|grade)", s) or re.search(r"(?<!\d)(\d{1,2})(?!\d)", s)
     if m and 1 <= int(m.group(1)) <= 12:
         return m.group(1)
@@ -196,16 +201,25 @@ def oku(yol: str, ogretim_yili_bas: int = 2026) -> list[dict]:
                     if v and v not in parcalar:
                         parcalar.append(v)
                 return "\n".join(parcalar)
-            metin = "\n".join(x for x in (al("cikti"), al("surec")) if x)
+            cikti, surec = al("cikti"), al("surec")
+            metin = "\n".join(x for x in (cikti, surec) if x)
+            # Kazanım kodu YALNIZCA kazanım sütunundan okunur. Süreç
+            # sütunundaki kod bir süreç bileşenidir (TDE: "a) TDE2.2.1.
+            # Ön bilgilerle bağlantı kurar."), ayrı kazanım değildir.
             kodlar = []
-            for m in list(_KOD_BUL.finditer(metin)) + list(_ONEKSIZ_KOD.finditer(metin)):
+            for m in list(_KOD_BUL.finditer(cikti)) + list(_ONEKSIZ_KOD.finditer(cikti)):
                 k = m.group(1)
                 if not _BILESEN.match(k) and k not in kodlar:
                     kodlar.append(k)
-            adimlar = []
-            for parca in _AYIRICI.split(metin):
-                _, a = _adimlara_bol("\n" + re.sub(r"(?<=\S)[ \t]+([a-zçğıöşü])\)[ \t]", r"\n\1) ", parca))
-                adimlar.extend(a)
+
+            def adimlara(t, koddan_bol):
+                parcalar = _AYIRICI.split(t) if koddan_bol else [t]
+                out = []
+                for parca in parcalar:
+                    _, a = _adimlara_bol("\n" + re.sub(r"(?<=\S)[ \t]+([a-zçğıöşü])\)[ \t]", r"\n\1) ", parca))
+                    out.extend(a)
+                return out
+            adimlar = adimlara(cikti, True) + adimlara(surec, False)
             haftalar.append({"bas": bas, "etiket": " ".join(satir[hc].split()),
                              "tema": al("tema"), "konu": al("konu"), "saat": al("saat"),
                              "metin": metin, "kodlar": kodlar, "adimlar": adimlar})

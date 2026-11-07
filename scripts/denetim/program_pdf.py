@@ -40,10 +40,15 @@ import pymupdf
 # ardından sınıf (rakam, Romen ya da H) ve 1-3 numara.
 # Örnekler: BTY.5.1.1  T.D.5.3  TDE9.1.1  MARP11.1.1  SBÇ.I.1.1  KİM.9.1.7
 KOD = (
-    r"[A-ZÇĞİÖŞÜ][A-Za-zÇĞİÖŞÜçğıöşü]{0,5}"
+    # Yabancı dil kodu (ENG.2.1.L1, DE.6.1.SP2) önce denenir; yoksa
+    # "ENG.2.1" kısmı kod sanılıp ".L1" kaybolur.
+    r"(?:[A-Z]{2,4}\.\d{1,2}\.\d{1,2}\.[A-Z]{1,3}\d{1,2}"
+    r"|[A-Z]{1,4}\d{1,2}\.\d{1,2}\.[A-Z]{1,3}\d{1,2}"  # eski program: E4.1.L1
+    r"|M[üÜ]\.\d{1,2}\.[A-Z]\.\d{1,2}"  # eski müzik: Mü.4.A.1
+    r"|[A-ZÇĞİÖŞÜ][A-Za-zÇĞİÖŞÜçğıöşü]{0,5}"
     r"(?:\.[A-ZÇĞİÖŞÜ]{1,3})?"
     r"\.?(?:\d{1,2}|[IVX]{1,4}|H)"
-    r"(?:\.\d{1,2}){1,3}"
+    r"(?:\.\d{1,2}){1,3})"
 )
 _BOLUM_BAS = re.compile(r"ÖĞRENME\s+ÇIKTILARI\s+VE\s+SÜREÇ\s+BİLEŞENLERİ")
 _BOLUM_SON = re.compile(

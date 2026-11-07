@@ -57,6 +57,11 @@ RAW_FIELDS = (
     # yanlis basiliyordu (olcum: 89 ders rozet almasi gerekirken
     # almiyordu).
     "sourcePortal", "sourceProgram",
+    # 7 Kasım 2026 içe aktarıcısı: yapılandırılmış kazanımlar ve MEB
+    # planının kendi sütunları. Taşınmazsa build_curriculum metni yeniden
+    # koddan böler ve adım-kazanım bağı yine kaybolur.
+    "outcomeParts", "isOtpWeek", "hasOtpNote", "isContinuation",
+    "lessonHours", "assessment", "specialDays", "sourceFile", "sourceSheet",
 )
 
 
@@ -77,14 +82,27 @@ def load(path: str, label: str) -> list[dict]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Kaynak birleştirici")
     parser.add_argument("--output", default=DEFAULT_OUTPUT)
+    parser.add_argument("--tymm", nargs="+",
+                        default=[os.path.join(SOURCES_DIR, "tymm_plan_raw.json")])
+    parser.add_argument("--dogm", default=os.path.join(SOURCES_DIR, "dogm_plan_raw.json"))
+    parser.add_argument("--elective", default=os.path.join(SOURCES_DIR, "elective_plan_raw.json"))
+    # ESKİ PAKETTEN TAŞIMA KAPALI (7 Kasım 2026).
+    #
+    # Resmî planı olmayan dersler yayındaki pakette duruyorsa oradan geri
+    # alınıyordu. Paket bu betiğin kendi çıktısı olduğu için kaynağı
+    # belirsiz içerik ("ALMANCA / TYMM (Maarif Modeli)", 1-2. sınıfta
+    # "Beden Eğitimi ve Spor") her üretimde kendini yeniden üretiyordu.
+    # İçerik uydurulmaz: MEB planı yoksa ders yalnızca program PDF'inden
+    # üretilen seçmeli kaydıyla (tahminî dağılım) gelir.
+    parser.add_argument("--eski-paket", action="store_true",
+                        help="Yayındaki paketten resmî planı olmayan dersleri taşı (önerilmez)")
     args = parser.parse_args()
 
     print("Kaynaklar okunuyor:")
-    shipped = load(SHIPPED, "mevcut yayin verisi")
-    tymm = load(os.path.join(SOURCES_DIR, "tymm_plan_raw.json"), "TYMM taslak planlari (9-12)")
-    dogm = load(os.path.join(SOURCES_DIR, "dogm_plan_raw.json"), "DOGM cerceve planlari (IHO)")
-    elective = load(os.path.join(SOURCES_DIR, "elective_plan_raw.json"),
-                    "Secmeli ders planlari (tahmini)")
+    shipped = load(SHIPPED, "mevcut yayin verisi") if args.eski_paket else []
+    tymm = [r for yol in args.tymm for r in load(yol, f"TYMM {os.path.basename(yol)}")]
+    dogm = load(args.dogm, "DOGM cerceve planlari (IHO)")
+    elective = load(args.elective, "Secmeli ders planlari (tahmini)")
 
     if not shipped and not tymm and not dogm and not elective:
         print("\nHATA: Hicbir kaynak bulunamadi.")

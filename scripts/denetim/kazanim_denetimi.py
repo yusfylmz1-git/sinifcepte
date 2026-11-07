@@ -159,6 +159,18 @@ def denetle(paket: list[dict], indeks: dict[str, list[dict]]) -> dict:
                 g["sorunlar"].append({"tur": "baslik", "hafta": hafta, "kod": kod,
                                       "paket": parca.get("text"), "resmi": resmi["baslik"],
                                       "pdf": resmi["pdf"]})
+            if not resmi["adimlar"] and kod.startswith("TDE."):
+                # TDE: tema bölümü yalnız başlığı verir; süreç bileşenleri
+                # (alt kodlar ve "•" maddeleri) programın genel listesinde.
+                altlar = sorted(k for k in indeks if k.startswith(kod + ".") and k.count(".") == kod.count(".") + 1)
+                beklenen = []
+                for k in altlar:
+                    x = next((y for y in indeks[k] if y.get("duzen") == "tde_genel"), None)
+                    if x:
+                        beklenen.append(f"{x.get('harf', '')}) {x['kod']}. {x['baslik']} " + " ".join(x["adimlar"]))
+                if beklenen:
+                    resmi = dict(resmi, adimlar=beklenen)
+                    gecisler = gecisler + [resmi]
             r_adim = [gevsek(adim_govdesi(a)) for a in resmi["adimlar"]]
             if p_adim == r_adim:
                 harf_p = [adim_harfi(a) for a in p_ham]

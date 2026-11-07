@@ -32,7 +32,6 @@ from academic_calendar import (  # noqa: E402
     total_weeks,
 )
 from outcome_parts import outcome_codes, parse_outcomes  # noqa: E402
-from pedagogy import build_meta  # noqa: E402
 from turkish_text import (  # noqa: E402
     detect_category,
     detect_subject_code,
@@ -283,7 +282,10 @@ def validate(records: list[dict], weeks_in_year: int | None = None) -> list[str]
             problems.append(f"Geçersiz hafta numarası: {r.get('id')} -> {week}")
             break
 
-    empty_desc = sum(1 for r in records if not (r.get("outcomeDescription") or "").strip())
+    # Boş açıklama YALNIZCA "MEB planında bu hafta yok" kaydında meşrudur
+    # (isPlaceholder). Önce böyle haftalara dolgu cümlesi yazılıyordu.
+    empty_desc = sum(1 for r in records
+                     if not (r.get("outcomeDescription") or "").strip() and not r.get("isPlaceholder"))
     if empty_desc:
         problems.append(f"{empty_desc} kaydın kazanım açıklaması boş.")
 
@@ -448,107 +450,71 @@ def rebuild(records: list[dict], academic_year: str) -> list[dict]:
 
         # Takvim durumu değişmişse (yeni yılda tatil haftası kaymışsa)
         # içerik metinleri de o duruma uydurulur.
+        #
+        # 7 KASIM 2026: UYDURMA METİN YOK. Önce boş/planlanmamış haftalara
+        # "Genel Tekrar ve Değerlendirme", "Zümre öğretmenler kurulu
+        # kararları doğrultusunda…", sosyal etkinlik haftasına "Dönem sonu
+        # sosyal, kültürel…" gibi kaynağı olmayan cümleler yazılıyordu.
+        # Artık yalnızca MEB'in plan metni ve takvimin tatil adı basılır;
+        # içeriği olmayan hafta boş kalır ve öyle işaretlenir.
+        yapili = record.get("outcomeParts")
+        yapili_var = isinstance(yapili, list)
+        # OTP haftası MEB planından okunur; plan yoksa takvimden.
+        if yapili_var and "isOtpWeek" in record:
+            is_otp = bool(record.get("isOtpWeek")) and not is_holiday
         if is_holiday:
             note = info["holiday_note"] or "Resmî Tatil"
             unit_title = topic_title = note
             outcome_code = "TATIL"
-            description = f"{note} - MEB resmî çalışma takvimi uyarınca eğitim öğretime ara verilmiştir."
+            description = note
             description_yeniden_yazildi = True
-        elif is_social:
-            unit_title = unit_title or "Sosyal Etkinlikler"
-            topic_title = "Sosyal, Kültürel ve Sanatsal Etkinlikler"
-            if not description:
-                description = (
-                    "Dönem sonu sosyal, kültürel, sanatsal ve bilimsel etkinlikler gerçekleştirilir."
-                )
-                description_yeniden_yazildi = True
+        elif is_otp:
+            unit_title = unit_title or "Okul Temelli Planlama"
+            topic_title = "Okul Temelli Planlama"
+            outcome_code = None
+            description = "Okul Temelli Planlama"
+            description_yeniden_yazildi = True
 
-        if not unit_title:
-            unit_title = f"{(week - 1) // 5 + 1}. Ünite"
         if not topic_title:
             topic_title = unit_title
 
-        if "planlanmamış" in unit_title.lower() or "planlanmamış" in topic_title.lower() or "planlanmamis" in unit_title.lower() or "planlanmamis" in topic_title.lower():
-            if week >= 35:
-                unit_title = "Yıl Sonu Genel Değerlendirme"
-                topic_title = "Yıl Sonu Tekrar ve Değerlendirme"
-                description = (
-                    "Ders yılı boyunca işlenen kazanımların genel değerlendirmesi "
-                    "ve telafi etkinlikleri yürütülür."
-                )
-            else:
-                unit_title = "Genel Tekrar ve Değerlendirme"
-                topic_title = "Kazanım Pekiştirme ve Değerlendirme"
-                description = (
-                    "Zümre öğretmenler kurulu kararları doğrultusunda önceki konuların "
-                    "tekrarı, öğrenme eksikliklerinin giderilmesi ve pekiştirme çalışmaları yürütülür."
-                )
+        # Eski seçmeli verisinde "Planlanmamış Hafta" başlığı kalmış olabilir;
+        # başlık değildir, silinir.
+        if "planlanmam" in fold(unit_title) or "planlanmam" in fold(topic_title):
+            unit_title = topic_title = ""
             outcome_code = None
 
-        # Boş veya dolgu metin: gerçek kazanım yok.
-        unplanned = (
-            not is_holiday
-            and not is_social
-            # HAM metne bakılır; temizlik sonrası kalan parça yanıltıyor.
-            and (is_unplanned(raw_description) or is_unplanned(description))
-        )
-        if unplanned:
-            description = (
-                f"{topic_title or unit_title} — Zümre kararları doğrultusunda "
-                "kazanım pekiştirme ve değerlendirme çalışmaları yürütülür."
-            )
+        if is_holiday or is_otp:
+            parts = []
+        elif yapili_var:
+            parts = [dict(p, steps=list(p.get("steps") or [])) for p in yapili]
+        else:
+            # Yapılandırılmış alan yalnız eski seçmeli kayıtlarında yok.
+            parts = parse_outcomes(tam_description)
 
-        # Yapılandırılmış kazanım listesi KIRPILMAMIŞ metinden üretilir.
-        #
-        # Eskiden `description` (kırpılmış) kullanılıyordu: kırpılmış 2529
-        # kaydın 2128'inde `outcomeParts` tek parçaya düşüyordu ve kayıp
-        # PDF'e de taşınıyordu — uygulama planı bu yapıdan bastığı için
-        # öğretmen haftanın ikinci/üçüncü kazanımını hiç görmüyordu.
-        # Kırpma yalnızca GÖSTERİM içindir; yapı tam kalmalı.
-        #
-        # `description` yeniden yazıldıysa (tatil, sosyal etkinlik,
-        # planlanmamış hafta) ham metin artık geçerli değildir; parts da
-        # yeni metinden üretilir.
-        parts_kaynagi = (
-            description
-            if (unplanned or description_yeniden_yazildi or not tam_description)
-            else tam_description
-        )
-        parts = parse_outcomes(parts_kaynagi)
-        codes = outcome_codes(parts_kaynagi)
-        # Tek kod varsa outcomeCode alanını ondan doldur; kaynakta çoğu
-        # zaman bu alan boş geliyor.
+        codes = list(dict.fromkeys(p["code"] for p in parts if p.get("code")))
+        # Boş hafta: MEB planında bu hafta için kazanım yok.
+        unplanned = not (is_holiday or is_otp) and not parts
+        if unplanned:
+            description = ""
+            outcome_code = None
+        elif not description_yeniden_yazildi and yapili_var:
+            description = trim_description(normalize_codes(strip_stale_dates(raw_description)))
+
         if not outcome_code and len(codes) == 1:
             outcome_code = codes[0]
-        # Planlanmamış haftaya kazanım kodu YAZILMAZ. Eskiden 'GENEL.5.4'
-        # gibi uydurma kodlar üretiliyor ve gerçek kazanım koduymuş gibi
-        # görünüyordu.
-        if unplanned:
-            outcome_code = None
-        # 'GENEL.5.4' gibi kodlar MEB'in değil, eski bir üretimin izidir;
-        # gerçek kazanım koduymuş gibi görünüp yanıltıyordu.
         if outcome_code and outcome_code.upper().startswith("GENEL"):
             outcome_code = None
 
-        # Kazanım kodlarından ilkinin PDF'teki resmî anlatımı.
-        official_activity = None
-        for candidate in codes:
-            if candidate in pdf_activities:
-                official_activity = pdf_activities[candidate]
-                break
-
-        meta = build_meta(
-            subject_code, unit_title, topic_title, description,
-            is_otp=is_otp, is_social=is_social, is_holiday=is_holiday,
-        )
-
-        # Kaynaktan gelen pedagojik alanlar YALNIZCA resmî MEB planından
-        # geliyorsa korunur (D3./SDB1.2/OB1 gibi kodlu). Eski üretilmiş
-        # değerler yeniden hesaplanır: o veri, branş kodu hatalıyken
-        # üretilmişti ve Matematik'e Beden Eğitimi becerileri yazıyordu.
-        source_values = record.get("maarifValues")
-        source_skills = record.get("maarifSkills")
-        keep_source = is_official_meta(source_values)
+        # Programlar arası bileşenler (SDB, değerler, okuryazarlık) ve
+        # farklılaştırma YALNIZCA MEB planının kendi sütunlarından gelir.
+        # Önce boş kalanlar `pedagogy.py` branş tablosundan dolduruluyordu;
+        # o kodların çoğu MEB'inkiyle uyuşmuyordu ("SDB1.2 İletişim").
+        source_values = record.get("maarifValues") or None
+        source_skills = record.get("maarifSkills") or None
+        source_diff = record.get("differentiation") or None
+        if is_holiday:
+            source_values = source_skills = source_diff = None
 
         school_type = school_type_for_grade(grade)
         year_key = parse_academic_year(academic_year)[0]
@@ -576,12 +542,8 @@ def rebuild(records: list[dict], academic_year: str) -> list[dict]:
             # Excel sutun basligindan OLCULUR, tahmin edilmez.
             "sourcePortal": record.get("sourcePortal") or "",
             "sourceProgram": record.get("sourceProgram") or "",
-            # Maarif rozeti buradan turetilir.
-            #
-            # Once SABIT True yaziliyordu: 9087 kaydin hepsi, Maarif'in
-            # yururlukte olmadigi 3-4, 7-8, 11-12. siniflar dahil.
-            # Ogretmene guncel program diye eski programi gostermek
-            # yaniltici.
+            "sourceFile": record.get("sourceFile") or "",
+            "sourceSheet": record.get("sourceSheet") or "",
             "isMaarif": record.get("sourceProgram") == "maarif",
             "weekNumber": week,
             "teachingWeekNumber": info["teaching_week"],
@@ -596,37 +558,31 @@ def rebuild(records: list[dict], academic_year: str) -> list[dict]:
             "topicTitle": topic_title,
             "outcomeCode": outcome_code,
             "outcomeDescription": description,
-            # Bir hafta birden fazla kazanım taşıyabiliyor (MEB planlarında
-            # 317 kayıtta böyle). Düz metin olarak basılınca hangi maddenin
-            # hangi kazanıma ait olduğu anlaşılmıyordu; uygulama bu yapıyı
-            # kullanarak her kazanımı ayrı blok gösterir.
             "outcomeParts": parts,
             "outcomeCodes": codes,
             "isHolidayWeek": is_holiday,
             "holidayNote": info["holiday_note"],
             "isOtpWeek": is_otp,
+            "hasOtpNote": bool(record.get("hasOtpNote")) and not is_holiday,
             "isSocialEventWeek": is_social,
-            "maarifSummary": meta["maarifSummary"],
-            "maarifValues": (source_values if keep_source else None) or meta["maarifValues"],
-            "maarifSkills": (source_skills if keep_source else None) or meta["maarifSkills"],
-            "differentiation": (record.get("differentiation") if keep_source else None)
-                               or meta["differentiation"],
-            # OTP / sosyal etkinlik haftalarında branşa uygun ÖNERİ
-            # etkinlikleri. Resmî kazanım değildir; MEB bu haftalarda
-            # içerik belirlemez, karar zümrenindir.
-            "suggestedActivities": meta.get("suggestedActivities") or [],
-            # MEB'in öğretim programı PDF'inde bu kazanım için yazdığı
-            # ders anlatımı. Bizim ürettiğimiz özetten farklı olarak
-            # RESMÎ metindir; kartta öyle etiketlenir.
-            "officialActivity": official_activity,
-            # Haftalık dağılım MEB tarafından yayımlanmadıysa (seçmeli
-            # dersler) kazanımlar eşit dağıtılır ve bu bayrak konur.
-            # Kazanımların KENDİSİ resmîdir, yalnızca hangi hafta
-            # işleneceği tahmindir; kart bunu açıkça yazar.
+            "isContinuation": bool(record.get("isContinuation")),
+            # MEB planının kendi sütunları; yoksa boş.
+            "lessonHours": None if is_holiday else (record.get("lessonHours") or None),
+            "assessment": None if is_holiday else (record.get("assessment") or None),
+            "specialDays": None if is_holiday else (record.get("specialDays") or None),
+            # Özet satırı ÜRETİLMEZ ("Bu hafta '…' konusu; …" kalıbı kaynaksızdı).
+            "maarifSummary": None,
+            "maarifValues": source_values,
+            "maarifSkills": source_skills,
+            "differentiation": source_diff,
+            "suggestedActivities": [],
+            # Program PDF'inin öğrenme-öğretme uygulamaları yeni tema
+            # çıkarıcısıyla ve denetimle birlikte geri gelecek; eski
+            # çıkarım (Ağustos PDF'leri) doğrulanmadığı için basılmaz.
+            "officialActivity": None,
             "isEstimatedSchedule": bool(record.get("isEstimatedSchedule")),
-            # Kaynak planda bu hafta için kazanım yok.
             "isPlaceholder": unplanned,
-            "hasOfficialMeta": keep_source,
+            "hasOfficialMeta": bool(source_values or source_skills),
         })
 
     rebuilt = _fill_missing_weeks(rebuilt, calendar, academic_year, used_ids)
@@ -655,9 +611,47 @@ def rebuild(records: list[dict], academic_year: str) -> list[dict]:
             r["fullTitle"] = (f'{r["gradeLevel"]}. Sınıf - {kazanan}'
                               + (f' - {r["publisher"]}' if r["publisher"] else ''))
 
+    onek_tamamla(rebuilt)
     rebuilt.sort(key=lambda r: (r["gradeLevel"], r["subjectCode"], r["publisher"], r["weekNumber"]))
     annotate_multi_week_spans(rebuilt)
     return rebuilt
+
+
+_ONEKSIZ = re.compile(r"^(\d{1,2})\.(\d{1,2})\.(\d{1,2})$")
+_ONEKLI = re.compile(r"^([A-ZÇĞİÖŞÜ]{2,5})\.(\d{1,2})\.\d{1,2}\.\d{1,2}$")
+
+
+def onek_tamamla(records: list[dict]) -> None:
+    """MEB'in bazı lise planları kodu ÖNEKSİZ yazıyor: Kimya 9-10 "9.1.1",
+    oysa programdaki resmî kod "KİM.9.1.1" (aynı dersin 11. sınıf planı
+    zaten "KİM.11.1.1" yazıyor). Önek, AYNI dersin başka sınıflarda
+    kullandığı önekten alınır; tek ve tutarlı önek yoksa dokunulmaz.
+    Planın yazdığı hâl `planCode` alanında saklanır."""
+    onekler: dict[str, set[str]] = {}
+    for r in records:
+        for p in r.get("outcomeParts") or []:
+            m = _ONEKLI.match(p.get("code") or "")
+            if m:
+                onekler.setdefault(r["subjectCode"], set()).add(m.group(1))
+    for r in records:
+        aday = onekler.get(r["subjectCode"]) or set()
+        if len(aday) != 1:
+            continue
+        onek = next(iter(aday))
+        degisti = False
+        for p in r.get("outcomeParts") or []:
+            kod = p.get("code") or ""
+            if _ONEKSIZ.match(kod) and int(kod.split(".")[0]) == r["gradeLevel"]:
+                p["planCode"] = kod
+                p["code"] = f"{onek}.{kod}"
+                degisti = True
+        if degisti:
+            r["outcomeCodes"] = [p["code"] for p in r["outcomeParts"] if p.get("code")]
+            if r.get("outcomeCode") and _ONEKSIZ.match(r["outcomeCode"]):
+                r["outcomeCode"] = f"{onek}.{r['outcomeCode']}"
+            r["outcomeDescription"] = re.sub(
+                r"(?<![\w.])(\d{1,2}\.\d{1,2}\.\d{1,2})\.", lambda m: f"{onek}.{m.group(1)}.",
+                r.get("outcomeDescription") or "")
 
 
 def _fill_missing_weeks(records: list[dict], calendar: dict, academic_year: str,
@@ -690,50 +684,26 @@ def _fill_missing_weeks(records: list[dict], calendar: dict, academic_year: str,
             is_otp = info["is_otp"] and not is_holiday
             is_social = info["is_social_event"] and not is_holiday
 
+            # Takvimde olup MEB planında satırı olmayan hafta. Tatilse tatil
+            # adı, OTP ise "Okul Temelli Planlama" yazılır; değilse hafta
+            # BOŞ kalır. Önce "Genel Tekrar ve Değerlendirme", "Zümre
+            # öğretmenler kurulu kararları doğrultusunda…" gibi kaynaksız
+            # cümleler üretiliyordu.
             if is_holiday:
                 note = info["holiday_note"] or "Resmî Tatil"
-                unit = topic = note
+                unit = topic = description = note
                 code = "TATIL"
-                description = (
-                    f"{note} - MEB resmî çalışma takvimi uyarınca "
-                    "eğitim öğretime ara verilmiştir."
-                )
-            elif is_social:
-                unit = "Sosyal Etkinlikler"
-                topic = "Sosyal, Kültürel ve Sanatsal Etkinlikler"
-                code = None
-                description = (
-                    "Dönem sonu sosyal, kültürel, sanatsal ve bilimsel "
-                    "etkinlikler gerçekleştirilir."
-                )
             elif is_otp:
-                unit = "Genel Tekrar ve Değerlendirme"
-                topic = "Kazanım Pekiştirme ve Zümre Çalışmaları"
+                unit = topic = description = "Okul Temelli Planlama"
                 code = None
-                description = (
-                    "Zümre öğretmenler kurulunca ders kapsamında kararlaştırılan "
-                    "derinleştirme, pekiştirme veya telafi çalışmaları yürütülür."
-                )
             else:
-                if week >= 35:
-                    unit = "Yıl Sonu Genel Değerlendirme"
-                    topic = "Yıl Sonu Tekrar ve Değerlendirme"
-                    code = None
-                    description = (
-                        "Ders yılı boyunca işlenen kazanımların genel değerlendirmesi "
-                        "ve telafi etkinlikleri yürütülür."
-                    )
-                else:
-                    unit = "Genel Tekrar ve Değerlendirme"
-                    topic = "Kazanım Pekiştirme ve Değerlendirme"
-                    code = None
-                    description = (
-                        "Zümre öğretmenler kurulu kararları doğrultusunda önceki konuların "
-                        "tekrarı, öğrenme eksikliklerinin giderilmesi ve pekiştirme çalışmaları yürütülür."
-                    )
-
-            meta = build_meta(key[1], unit, topic, is_otp=is_otp,
-                              is_social=is_social, is_holiday=is_holiday)
+                unit = topic = description = ""
+                code = None
+            meta = {"maarifSummary": None, "maarifValues": None, "maarifSkills": None,
+                    "differentiation": None, "suggestedActivities": [], "officialActivity": None,
+                    "outcomeParts": [], "outcomeCodes": [], "lessonHours": None,
+                    "assessment": None, "specialDays": None, "hasOtpNote": False,
+                    "isContinuation": False, "hasOfficialMeta": False}
 
             doc_id = (f"out_{template['schoolType'].lower()}_"
                       f"{parse_academic_year(academic_year)[0]}_{key[0]}_{key[1]}_"
@@ -764,7 +734,7 @@ def _fill_missing_weeks(records: list[dict], calendar: dict, academic_year: str,
                 "holidayNote": info["holiday_note"],
                 "isOtpWeek": is_otp,
                 "isSocialEventWeek": is_social,
-                "isPlaceholder": not (is_holiday or is_social or is_otp),
+                "isPlaceholder": not (is_holiday or is_otp),
                 **meta,
             })
 
@@ -905,6 +875,9 @@ def main() -> int:
                         help="Kaynak kazanım JSON dosyası")
     parser.add_argument("--check", action="store_true",
                         help="Dosya yazmadan yalnızca doğrula")
+    parser.add_argument("--output", default=DATA_JSON,
+                        help="Paket çıktısı (denemede yayın dosyasının üstüne yazmamak için)")
+    parser.add_argument("--presets-output", default=PRESETS_JS)
     args = parser.parse_args()
 
     parse_academic_year(args.year)  # biçim hatasını erken yakala
@@ -945,12 +918,12 @@ def main() -> int:
         print("\n--check modu: hicbir dosya yazilmadi.")
         return 0
 
-    with open(DATA_JSON, "w", encoding="utf-8") as handle:
+    with open(args.output, "w", encoding="utf-8") as handle:
         json.dump(records, handle, ensure_ascii=False, indent=2)
-    print(f"\nYazildi: {DATA_JSON}")
+    print(f"\nYazildi: {args.output}")
 
-    write_presets_js(records, args.year, PRESETS_JS)
-    print(f"Yazildi: {PRESETS_JS}")
+    write_presets_js(records, args.year, args.presets_output)
+    print(f"Yazildi: {args.presets_output}")
     return 0
 
 

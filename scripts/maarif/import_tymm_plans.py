@@ -40,7 +40,7 @@ if hasattr(sys.stdout, "reconfigure"):
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from academic_calendar import MAX_WEEKS, build_calendar  # noqa: E402
-from outcome_parts import find_code_positions  # noqa: E402
+from outcome_parts import find_code_positions, parse_outcomes, split_steps  # noqa: E402
 from turkish_text import fold  # noqa: E402
 
 try:
@@ -134,6 +134,8 @@ COURSE_NAMES = {
 # AİHL meslek dersleri tek klasörde toplanır; gerçek ders adı dosya
 # adındadır ('...aihl_fikih10_TYMM.xlsx' -> Fıkıh).
 AIHL_SUBJECTS = [
+    ("dinlertarihi", "Dinler Tarihi"),
+    ("mesleki_arapca", "Mesleki Arapça"),
     ("fikih", "Fıkıh"),
     ("hadis", "Hadis"),
     ("tefsir", "Tefsir"),
@@ -151,6 +153,10 @@ AIHL_SUBJECTS = [
 # Sekme adından okunan, dosya klasöründen farklı olabilecek dersler.
 # Anahtarlar fold() çıktısıyla karşılaştırılır (ASCII, küçük harf).
 SHEET_SUBJECT_OVERRIDES = [
+    # MEB 9 Eylül 2026'da İHVD arşivine gerçek "4.SINIF İHVD" sayfasını
+    # ekledi; arşivin geri kalanı hâlâ Beden Eğitimi ve Oyun sayfaları.
+    # Sayfa adı klasör eşlemesinden önce gelir.
+    ("ihvd", "İnsan Hakları, Vatandaşlık ve Demokrasi"),
     ("inkilap", "T.C. İnkılap Tarihi ve Atatürkçülük"),
     ("mantik", "Mantık"),
     ("psikoloji", "Psikoloji"),
@@ -180,33 +186,70 @@ def flatten(value) -> str:
     return re.sub(r"\s+", " ", clean(value)).strip()
 
 
-class _XlsSheet:
-    """xlrd sayfasini openpyxl arayuzuyle sunar.
+class _GridSheet:
+    """Birleşik hücreleri AÇILMIŞ bir sayfayı openpyxl arayüzüyle sunar.
 
-    `read_sheet` yalnizca `iter_rows(values_only=True)` kullaniyor;
-    tek ihtiyac bu.
+    `read_sheet` yalnızca `iter_rows(values_only=True)` kullanıyor.
+
+    BİRLEŞİK HÜCRELER AÇILIR (7 Kasım 2026). Önce kitap `read_only`
+    açılıyordu; o kipte birleşik aralık bilgisi yoktur, birden çok
+    haftaya yayılan kazanım yalnız ilk haftada görünür, sonrakiler boş
+    gelir. Boşluk "bir önceki haftayı taşı" diye doldurulunca MEB'in
+    gerçekten boş bıraktığı haftalar da (Okul Temelli Planlama haftası,
+    tema sonu) bir önceki kazanımla doldu: 221 planın 140'ında OTP
+    haftası kaybolmuştu. Birleşik aralık MEB'in kastıdır; açılınca
+    taşımaya gerek kalmaz.
     """
 
-    def __init__(self, sheet):
-        self._sheet = sheet
+    def __init__(self, grid: list[list]):
+        self._grid = grid
 
     def iter_rows(self, max_row=None, values_only=True):
-        son = self._sheet.nrows if max_row is None else min(max_row, self._sheet.nrows)
+        son = len(self._grid) if max_row is None else min(max_row, len(self._grid))
         for i in range(son):
-            yield tuple(self._sheet.cell_value(i, j)
-                        for j in range(self._sheet.ncols))
+            yield tuple(self._grid[i])
+
+
+def _xlsx_grid(ws) -> list[list]:
+    grid = [[c.value for c in row] for row in ws.iter_rows()]
+    for rng in ws.merged_cells.ranges:
+        deger = ws.cell(rng.min_row, rng.min_col).value
+        for r in range(rng.min_row - 1, min(rng.max_row, len(grid))):
+            satir = grid[r]
+            for c in range(rng.min_col - 1, min(rng.max_col, len(satir))):
+                satir[c] = deger
+    return grid
+
+
+class _XlsxBook:
+    def __init__(self, path):
+        self._book = openpyxl.load_workbook(path, data_only=True)
+        self.sheetnames = list(self._book.sheetnames)
+
+    def __getitem__(self, name):
+        return _GridSheet(_xlsx_grid(self._book[name]))
+
+    def close(self):
+        self._book.close()
 
 
 class _XlsBook:
-    """xlrd kitabini openpyxl arayuzuyle sunar."""
+    """xlrd kitabini openpyxl arayuzuyle sunar (birleşik hücreler açık)."""
 
     def __init__(self, path):
         import xlrd  # yalnizca .xls varsa gerekir
-        self._book = xlrd.open_workbook(path)
+        self._book = xlrd.open_workbook(path, formatting_info=True)
         self.sheetnames = list(self._book.sheet_names())
 
     def __getitem__(self, name):
-        return _XlsSheet(self._book.sheet_by_name(name))
+        sh = self._book.sheet_by_name(name)
+        grid = [[sh.cell_value(i, j) for j in range(sh.ncols)] for i in range(sh.nrows)]
+        for r0, r1, c0, c1 in sh.merged_cells:
+            deger = grid[r0][c0]
+            for r in range(r0, r1):
+                for c in range(c0, c1):
+                    grid[r][c] = deger
+        return _GridSheet(grid)
 
     def close(self):
         self._book.release_resources()
@@ -221,7 +264,7 @@ def open_plan_workbook(path: str):
     """
     if path.lower().endswith(".xls"):
         return _XlsBook(path)
-    return openpyxl.load_workbook(path, read_only=True, data_only=True)
+    return _XlsxBook(path)
 
 
 def detect_school_type(filename: str) -> str:
@@ -422,6 +465,22 @@ def parse_week_start(value: str) -> tuple[int, int] | None:
     if not match:
         return None
     return int(match.group(1)), _MONTH_NAMES[match.group(2)]
+
+
+_GUN_AY = re.compile(
+    r"(\d{1,2})\s*(ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|"
+    r"aralik|january|february|march|april|may|june|july|august|september|"
+    r"october|november|december|januar|februar|marz|mai|juni|juli|oktober|dezember)"
+)
+
+
+def _bitis_gunu(value: str) -> tuple[int, int] | None:
+    """Hücredeki SON (gün, ay): '22 Eylül-2 Ekim' -> (2, 10)."""
+    eslesmeler = list(_GUN_AY.finditer(fold(clean(value))))
+    if not eslesmeler:
+        return None
+    m = eslesmeler[-1]
+    return int(m.group(1)), _MONTH_NAMES[m.group(2)]
 
 
 def parse_week(value: str, date_index: dict[tuple[int, int], int] | None = None) -> int | None:
@@ -661,12 +720,24 @@ def locate_header(rows: list[tuple]) -> tuple[int, dict[str, int], str]:
     def hafta_sutunu(c: str) -> bool:
         return (c == "hafta" or c.startswith("hafta")
                 or c == "week" or c.startswith("week ")
-                or c == "woche" or c.startswith("woche "))
+                or c == "woche" or c.startswith("woche ")) and len(c) < 14
 
-    for index in range(min(8, len(rows))):
+    # Birleşik hücreler açıldığından grup başlığı ("KAZANIM" dört sütuna
+    # yayılmış) ile alt başlık ("DİNLEME/İZLEME | KONUŞMA | OKUMA |
+    # YAZMA") ayrı satırlarda AYNI hafta sütununu taşır. Grup satırı
+    # seçilirse alt başlıklar ezilir ve Türkçe 4'ün dört beceri
+    # sütunundan yalnız biri okunur. En ALTTAKİ başlık satırı seçilir.
+    adaylar = [i for i in range(min(8, len(rows)))
+               if any(hafta_sutunu(fold(flatten(c))) for c in rows[i])]
+    sirali = []
+    for i in adaylar:
+        if sirali and i == sirali[-1][-1] + 1:
+            sirali[-1].append(i)
+        else:
+            sirali.append([i])
+    for grup in sirali:
+        index = grup[-1]
         cells = [fold(flatten(c)) for c in rows[index]]
-        if not any(hafta_sutunu(c) for c in cells):
-            continue
 
         # Başlıklar birden fazla satıra yayılabiliyor. Arapça çerçeve
         # planlarında SÜRE/ÜNİTE üst satırda, Ölçme/DEĞERLER bir alt
@@ -697,8 +768,198 @@ def locate_header(rows: list[tuple]) -> tuple[int, dict[str, int], str]:
         # onlar da kazanim tasiyor.
         beceri_var = any(k in mapping for k in _BECERI_ALANLARI)
         if "week" in mapping and ("outcome" in mapping or beceri_var):
+            # Düzen TÜM başlık satırlarından ölçülür: eski program Türkçe 4
+            # alt satırda "DİNLEME/İZLEME" yazar ama üst satırda "KAZANIM"
+            # der; yalnız alt satıra bakmak onu Maarif sanıyordu.
+            butun = [fold(flatten(c)) for i in range(max(0, index - 2), index + 1) for c in rows[i]]
+            if any(c.startswith("kazanim") for c in butun) and not any(
+                    c.startswith(("ogrenme ciktilari", "surec bilesenleri", "learning outcomes",
+                                  "learning skills and learning outcomes", "lernergebnisse", "lernziele"))
+                    for c in butun):
+                return index, mapping, "legacy"
             return index, mapping, duzen_belirle(merged)
     return -1, {}, "legacy"
+
+
+_ADIM_SIRASI = "abcçdefgğhıijklmnoöprsştuüvyz"
+_KAZANIM_KODU_BASTA = re.compile(r"^\s*[A-ZÇĞİÖŞÜ]{1,6}\.?(?:[A-ZÇĞİÖŞÜ]{1,2}\.)?\d{1,2}(?:\.\d{1,2})+")
+
+
+def _adim_kosulari(metin: str) -> list[list[str]]:
+    """Süreç bileşeni hücresini KAZANIM BAŞINA koşulara böler.
+
+    MEB iki kazanımlı haftada kazanımları bir hücreye, adımlarını başka
+    hücreye alt alta yazar: "a) .. b) .. c) .. a) .. b) ..". Harf sırası
+    geri döndüğünde (ya da tekrarladığında) yeni kazanımın adımları başlar.
+    Önce bu sınır görülmüyordu ve iki kazanımın tüm adımları SON koda
+    yazılıyordu (Bilişim 5, 3. hafta: 5.1.2 adımsız, 5.1.3 altı adımlı).
+    """
+    _, adimlar = split_steps(re.sub(r"\s+", " ", metin).strip())
+    kosular: list[list[str]] = []
+    onceki = None
+    for adim in adimlar:
+        harf = adim[0]
+        sira = _ADIM_SIRASI.find(harf)
+        if not kosular or (onceki is not None and sira <= onceki):
+            kosular.append([])
+        kosular[-1].append(adim)
+        onceki = sira
+    return kosular
+
+
+def _kokler(metin: str) -> set[str]:
+    """Kaba Türkçe kök kümesi: 4+ harfli sözcüklerin ilk 5 harfi."""
+    return {w[:5] for w in re.findall(r"[a-zçğıöşü]{4,}", fold(metin))}
+
+
+def _kosuyu_eslestir(kosular: list[list[str]], adaylar: list[dict]) -> list[tuple[dict, list[str]]]:
+    """Koşu sayısı kazanım sayısını tutmuyorsa SIRAYA güvenilmez.
+
+    Ölçülen iki karşıt örnek (Beden Eğitimi ve Oyun 2):
+      16. hafta: BEO.2.2.1 + 2.2.2, tek koşu → koşu İLK kazanımın
+      18. hafta: BEO.2.2.2 + 2.2.3, tek koşu → koşu İKİNCİ kazanımın
+    Adımlar kazanım başlığının sözcüklerini tekrar eder ("Oyunlarda
+    taktiksel problemi belirler" ↔ "…taktik ve stratejiyi geliştirebilme");
+    her koşu, kökleri en çok örtüşen kazanıma verilir. Program PDF'ine
+    bakılmaz: denetim onu bağımsız olarak kullanıyor.
+    """
+    eslesme = []
+    for kosu in kosular:
+        k = _kokler(" ".join(kosu))
+        en_iyi = max(adaylar, key=lambda p: (len(k & _kokler(p["text"])) / (len(_kokler(p["text"])) or 1)))
+        eslesme.append((en_iyi, kosu))
+    return eslesme
+
+
+def _parca_ekle(hedef: list[dict], parca: dict) -> None:
+    """Aynı kazanım bir haftanın birden çok satırında (birleşik hücre)
+    tekrar gelebilir; ikinci kez eklenmez, adımları birleştirilir."""
+    for mevcut in hedef:
+        if mevcut.get("code") == parca.get("code") and mevcut.get("text") == parca.get("text"):
+            for adim in parca.get("steps") or []:
+                if adim not in mevcut["steps"]:
+                    mevcut["steps"].append(adim)
+            if parca.get("explanation") and not mevcut.get("explanation"):
+                mevcut["explanation"] = parca["explanation"]
+            return
+    hedef.append(parca)
+
+
+def hafta_kazanimlari(w_rows: list[tuple], cell, beceri_alanlari: dict[str, str]
+                      ) -> tuple[list[dict], list[str]]:
+    """Bir haftanın satırlarından YAPILANDIRILMIŞ kazanım listesi üretir.
+
+    Önce bütün hücreler tek metne birleştirilip sonra koddan bölünüyordu;
+    hangi adımın hangi kazanıma ait olduğu bilgisi bu birleştirmede
+    kayboluyordu. Şimdi satır satır çalışılır:
+
+      - Kazanım hücresi KODDAN bölünür ("BTY.5.1.2. … BTY.5.1.3. …").
+      - Süreç hücresi YALNIZCA adımlara bölünür; içindeki kodlar kazanım
+        sayılmaz (TDE: "a) TDE2.1.1. İnceler… • …" bir süreç bileşenidir,
+        ayrı kazanım değil).
+      - Satırdaki adımsız kazanımlara adım koşuları SIRAYLA verilir.
+      - Eski program düzeninde ikinci sütun "KAZANIM AÇIKLAMASI"dır ve
+        kodla başlar ("F.4.1.1.1. Kayaçların…"); kodu eşleşen kazanıma
+        açıklama olarak bağlanır.
+      - Türkçe beceri sütunları ayrı ayrı okunur; sütun etiketi ("Okuma:")
+        METNE YAZILMAZ. Önce yazılıyordu ve adımın sonuna yapışıp PDF'e
+        "…yön verir. Okuma:" olarak basılıyordu.
+
+    Döner: (kazanımlar, uyarılar)
+    """
+    parcalar: list[dict] = []
+    uyarilar: list[str] = []
+    for r in w_rows:
+        satir_parcalari: list[dict] = []
+        alanlar = ["outcome"] + list(beceri_alanlari)
+        for alan in alanlar:
+            metin = cell(r, alan)
+            if not metin:
+                continue
+            for p in parse_outcomes(metin):
+                if not (p.get("code") or p.get("text") or p.get("steps")):
+                    continue
+                p = {"code": p.get("code"), "text": p.get("text") or "",
+                     "steps": list(p.get("steps") or [])}
+                if alan in beceri_alanlari:
+                    p["skill"] = beceri_alanlari[alan]
+                if not any(x.get("code") == p["code"] and x["text"] == p["text"] for x in satir_parcalari):
+                    satir_parcalari.append(p)
+
+        surec = cell(r, "process")
+        if surec:
+            # Kodsuz kazanımlı planlar da var (Müzik 11-12, SBÇ, Temel
+            # Matematik): kod yoksa satırın kodsuz kazanımı adımları alır.
+            # Önce yalnız kodlular aday sayılıyordu ve bu planların süreç
+            # bileşenleri sessizce düşüyordu (102 hafta).
+            kodlu = [p for p in satir_parcalari if p.get("code")] or list(satir_parcalari)
+            if _KAZANIM_KODU_BASTA.match(surec) and not re.match(r"^\s*TDE", surec):
+                # Eski program: "KAZANIM AÇIKLAMASI" kodla başlar.
+                for q in parse_outcomes(surec):
+                    aciklama = " ".join(x for x in [q.get("text") or ""] + list(q.get("steps") or []) if x).strip()
+                    hedef = next((p for p in kodlu if p["code"] == q.get("code")), None)
+                    if hedef is None and kodlu:
+                        hedef = kodlu[-1]
+                        uyarilar.append(f"açıklama kodu eşleşmedi: {q.get('code')}")
+                    if hedef is not None and aciklama:
+                        hedef["explanation"] = (hedef.get("explanation", "") + " " + aciklama).strip()
+            else:
+                kosular = _adim_kosulari(surec)
+                adimsiz = [p for p in kodlu if not p["steps"]]
+                if not kosular:
+                    # Adım işareti yok: düz açıklama metni (eski düzen ya da
+                    # yabancı dil "process components").
+                    hedef = adimsiz[-1] if adimsiz else (kodlu[-1] if kodlu else None)
+                    if hedef is not None:
+                        hedef["explanation"] = re.sub(r"\s+", " ", surec).strip()
+                elif len(adimsiz) == len(kosular):
+                    for p, k in zip(adimsiz, kosular):
+                        p["steps"] = k
+                elif len(adimsiz) == 1:
+                    adimsiz[0]["steps"] = [a for k in kosular for a in k]
+                    if len(kosular) > 1:
+                        uyarilar.append(f"{adimsiz[0]['code']}: {len(kosular)} adım koşusu tek kazanıma verildi")
+                elif adimsiz:
+                    for p, k in _kosuyu_eslestir(kosular, adimsiz):
+                        p["steps"].extend(a for a in k if a not in p["steps"])
+                    uyarilar.append(f"{len(adimsiz)} kazanım, {len(kosular)} adım koşusu: sözcük örtüşmesiyle eşlendi")
+                elif not adimsiz:
+                    # Satırda kazanım yok (devam satırı) ya da hepsi adımlı:
+                    # haftanın son kazanımına eklenir.
+                    hedef = (kodlu or parcalar or [None])[-1]
+                    if hedef is None:
+                        # Hücrede kazanım hiç yok, yalnız süreç metni var:
+                        # metin kazanımın kendisidir, kodsuz parça olarak durur.
+                        hedef = {"code": None, "text": "", "steps": []}
+                        satir_parcalari.append(hedef)
+                    if hedef is not None:
+                        for k in kosular:
+                            for a in k:
+                                if a not in hedef["steps"]:
+                                    hedef["steps"].append(a)
+                    else:
+                        uyarilar.append("süreç bileşenleri sahipsiz kaldı")
+                else:
+                    uyarilar.append("süreç bileşenleri eşlenemedi")
+
+        for p in satir_parcalari:
+            _parca_ekle(parcalar, p)
+
+    # Kodlu kazanım varsa kodsuz kırıntılar (konu başlığı, "Okuma"
+    # etiketi, OTP yazısı) kazanım değildir.
+    if any(p.get("code") for p in parcalar):
+        parcalar = [p for p in parcalar if p.get("code")]
+    return parcalar, uyarilar
+
+
+def parcalardan_metin(parcalar: list[dict]) -> str:
+    """Yapılandırılmış kazanımlardan düz açıklama (kart ve arama için)."""
+    out = []
+    for p in parcalar:
+        bas = " ".join(x for x in (p.get("code") and f"{p['code']}.", p.get("text")) if x)
+        govde = " ".join(p.get("steps") or [])
+        out.append(" ".join(x for x in (bas, govde, p.get("explanation") or "") if x))
+    return " ".join(out).strip()
 
 
 def build_date_index(academic_year: str) -> dict[tuple[int, int], int]:
@@ -748,6 +1009,25 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
     variant = detect_variant(sheet_name)
     if variant:
         publisher = f"{publisher} · {variant}" if publisher else variant
+    # Anadolu İmam Hatip Lisesi planları aynı sınıfın genel planıyla aynı
+    # ders adını taşır (Kur'an-ı Kerim 9 ve 10'da iki ayrı resmî plan var).
+    # Ayrı etiket almazsa birleştirmede biri ötekinin üstüne yazılıyordu.
+    ad_kucuk = fold(filename)
+    if "aihl" in ad_kucuk and not publisher:
+        publisher = "Anadolu İmam Hatip Lisesi"
+    if "mesleki_arapca" in ad_kucuk or "mesleki arapca" in ad_kucuk:
+        subject = "Mesleki Arapça"
+    # Ders kitabına göre hazırlanmış ayrı resmî plan (ADA gibi): Türkçe 8
+    # Hecce Yayınları. Etiket almazsa MEB'in genel Türkçe 8 planıyla aynı
+    # anahtara düşüp biri kayboluyordu.
+    if "hecce" in ad_kucuk and not publisher:
+        publisher = "Hecce Yayınları"
+    # Sosyal Bilim Çalışmaları üç ayrı DÜZEY planıdır (SBÇ I, II, III); tek
+    # adla toplanınca üçü aynı anahtara düşüp ikisi kayboluyordu.
+    duzey = re.match(r"^\s*(?:sbc|scb)\s*(\d)\b", fold(sheet_name))
+    if duzey:
+        etiket = f"SBÇ {['I', 'II', 'III'][int(duzey.group(1)) - 1]}"
+        publisher = f"{publisher} · {etiket}" if publisher else etiket
 
     def cell(row: tuple, field: str) -> str:
         index = columns.get(field, -1)
@@ -763,12 +1043,20 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
     current_week_num: int | None = None
     current_rows: list[tuple] = []
     otp_inferred = False
+    son_etiket: int | None = None
     toplam_hafta = max(date_index.values()) if date_index else MAX_WEEKS
 
     for row in rows[header_index + 1:]:
         if not any(row):
             continue
         hafta_hucresi = cell(row, "week")
+        if len(hafta_hucresi) > 70:
+            # Sayfa sonundaki dayanak notu ("19.09.2022 tarih ve 58168473
+            # sayılı … Yönerge …") bütün satıra birleşik; hafta hücresi de o
+            # metni taşır. İçindeki ay adı tarih sanılıp 41. hafta
+            # üretiliyor, tarihler de kazanım kodu oluyordu (320 sahte
+            # kazanım). Hafta etiketi bu kadar uzun olmaz.
+            continue
         if takvim_disinda(hafta_hucresi, date_index):
             problems.append(
                 f"{filename} / {sheet_name}: '{hafta_hucresi[:40]}' ogretim yili "
@@ -777,6 +1065,22 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
             week = TAKVIM_DISI
         else:
             week = parse_week(hafta_hucresi, date_index)
+            etiket = parse_week_label(hafta_hucresi)
+            if (week is not None and week == current_week_num and etiket is not None
+                    and son_etiket is not None and etiket == son_etiket + 1 and date_index):
+                # MEB tarih yazım hatası: Türkçe 4'te "3. Hafta: 22 Eylül-2
+                # Ekim" (doğrusu 28 Eylül). Başlangıç 2. haftaya düşüyor ve
+                # 3. haftanın içeriği 2. haftaya karışıyordu. Yalnızca BİTİŞ
+                # tarihi bir sonraki haftadaysa düzeltilir; daha gevşek bir
+                # kural (yalnız etikete bakmak) bayram haftalarında zincirleme
+                # kayma üretti.
+                bitis = _bitis_gunu(hafta_hucresi)
+                if bitis and date_index.get(bitis) == current_week_num + 1:
+                    problems.append(f"{filename} / {sheet_name}: '{hafta_hucresi[:30]}' başlangıç "
+                                    "tarihi önceki haftada, bitiş tarihi esas alındı")
+                    week = current_week_num + 1
+            if etiket is not None:
+                son_etiket = etiket
         if week is not None:
             otp_inferred = False
         elif current_week_num is not None and current_week_num > 0:
@@ -790,7 +1094,11 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
                     week = current_week_num + 1
                     otp_inferred = True
 
-        if week is not None:
+        if week is not None and week == current_week_num:
+            # Birleşik hafta hücresi açıldığı için haftanın HER satırı
+            # aynı etiketi taşır; yeni blok değil, aynı haftanın devamı.
+            current_rows.append(row)
+        elif week is not None:
             if current_week_num is not None:
                 week_blocks.append((current_week_num, current_rows))
             current_week_num = week
@@ -804,7 +1112,7 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
     seen: set[int] = set()
     last_unit = ""
     last_topic = ""
-    last_outcome = ""
+    last_parts: list[dict] = []
     last_values = ""
     last_skills = ""
     last_diff = ""
@@ -817,11 +1125,13 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
         units: list[str] = []
         texts: list[str] = []
         topics: list[str] = []
-        outcomes: list[str] = []
-        processes: list[str] = []
         values_list: list[str] = []
         skills_list: list[str] = []
         diff_list: list[str] = []
+        hours_list: list[str] = []
+        assessment_list: list[str] = []
+        days_list: list[str] = []
+        ham_metin: list[str] = []
 
         for r in w_rows:
             u = cell(r, "unit")
@@ -836,25 +1146,17 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
             if top and top not in topics and top not in texts:
                 topics.append(top)
 
-            own_outcome = cell(r, "outcome")
-            if not own_outcome:
-                parcalar = []
-                for alan, etiket in _BECERI_ALANLARI.items():
-                    m = cell(r, alan)
-                    if m:
-                        parcalar.append(f"{etiket}: {m}")
-                if parcalar:
-                    own_outcome = " ".join(parcalar)
-            if own_outcome and own_outcome not in outcomes:
-                outcomes.append(own_outcome)
+            for alan in ["outcome", "process", *_BECERI_ALANLARI]:
+                m = cell(r, alan)
+                if m and m not in ham_metin:
+                    ham_metin.append(m)
 
-            pr = cell(r, "process")
-            if pr and pr not in processes:
-                processes.append(pr)
-
-            v = cell(r, "values")
-            if v and v not in values_list:
-                values_list.append(v)
+            for alan, liste in (("values", values_list), ("diff", diff_list),
+                                ("hours", hours_list), ("assessment", assessment_list),
+                                ("days", days_list)):
+                v = cell(r, alan)
+                if v and v not in liste:
+                    liste.append(v)
 
             sel = cell(r, "sel")
             lit = cell(r, "literacy")
@@ -862,11 +1164,8 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
             if sk and sk not in skills_list:
                 skills_list.append(sk)
 
-            df = cell(r, "diff")
-            if df and df not in diff_list:
-                diff_list.append(df)
-
         unit = " / ".join(units) if units else last_unit
+        tema_degisti = bool(units) and unit != last_unit
         last_unit = unit or last_unit
 
         topic_parts = []
@@ -874,29 +1173,39 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
             topic_parts.append(" / ".join(texts))
         if topics:
             topic_parts.append(" - ".join(topics))
-        if topic_parts:
-            topic = " - ".join(topic_parts)
-            last_topic = " / ".join(texts) if texts else topic
-        else:
-            topic = f"{last_topic} (Devamı)" if last_topic else unit
+        topic = " - ".join(topic_parts) if topic_parts else ""
 
-        if outcomes:
-            outcome = " ".join(outcomes)
-            last_outcome = outcome
-        else:
-            outcome = last_outcome
+        parcalar, uyarilar = hafta_kazanimlari(w_rows, cell, _BECERI_ALANLARI)
+        for u in uyarilar:
+            problems.append(f"{filename} / {sheet_name} / {week}. hafta: {u}")
+        ham = fold(" ".join(ham_metin))
+        kodlu = any(p.get("code") for p in parcalar)
+        # Okul Temelli Planlama haftası MEB'in planında YAZILIDIR
+        # ("OKUL TEMELLİ PLANLAMA*"); takvim dosyasından tahmin edilmez.
+        otp = (not kodlu) and "okul temelli planlama" in ham
+        devam = False
+        if not parcalar and not otp and last_parts and not tema_degisti \
+                and (not topic or topic == last_topic):
+            # Birleşik olmayan boş hücre, aynı tema ve konu sürüyorsa MEB'in
+            # devam kastıdır (ör. Peygamberimizin Hayatı 10: ara tatilden
+            # sonraki iki hafta boş, konu sütunu aynı). Konu değiştiyse
+            # TAŞINMAZ: boş hafta boş kalır, öğretmene öyle gösterilir.
+            parcalar = [dict(p, steps=list(p["steps"])) for p in last_parts]
+            devam = True
+        if parcalar and not otp:
+            last_parts = parcalar
+            last_topic = topic or last_topic
 
-        process = " ".join(processes)
-        description = " ".join(p for p in (outcome, process) if p).strip()
-        if not description:
-            description = f"{unit} - {topic} çalışmaları gerçekleştirilir."
+        description = parcalardan_metin(parcalar)
+        if otp:
+            description = "Okul Temelli Planlama"
 
-        values = ", ".join(values_list) or last_values
-        skills = ", ".join(skills_list) or last_skills
-        diff = " ".join(diff_list) or last_diff
-        last_values = values or last_values
-        last_skills = skills or last_skills
-        last_diff = diff or last_diff
+        # Programlar arası bileşenler MEB planında temanın İLK haftasına
+        # yazılır, tema boyunca geçerlidir; yalnızca aynı tema içinde taşınır.
+        values = ", ".join(values_list) or ("" if tema_degisti else last_values)
+        skills = ", ".join(skills_list) or ("" if tema_degisti else last_skills)
+        diff = " ".join(diff_list) or ("" if tema_degisti else last_diff)
+        last_values, last_skills, last_diff = values, skills, diff
 
         records.append({
             "gradeLevel": grade,
@@ -906,7 +1215,17 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
             "unitTitle": unit,
             "topicTitle": topic or unit,
             "outcomeDescription": description,
-            "outcomeCode": extract_code(outcome),
+            "outcomeParts": [] if otp else parcalar,
+            "outcomeCode": next((p["code"] for p in parcalar if p.get("code")), None) if not otp else None,
+            "isOtpWeek": otp,
+            # MEB bazı haftalarda kazanımla BİRLİKTE "OKUL TEMELLİ
+            # PLANLAMA*" satırı koyuyor (Beden Eğitimi ve Oyun 2, 16. hafta):
+            # haftanın bir kısmı okul temelli planlamaya ayrılmış.
+            "hasOtpNote": kodlu and "okul temelli planlama" in ham,
+            "isContinuation": devam,
+            "lessonHours": " / ".join(hours_list) or None,
+            "assessment": " ".join(assessment_list) or None,
+            "specialDays": " ".join(days_list) or None,
             "maarifValues": values or None,
             "maarifSkills": skills or None,
             "differentiation": diff or None,
@@ -916,8 +1235,6 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
             "sourceFile": filename,
             "sourceSheet": sheet_name,
         })
-
-    records = _spread_long_outcomes(records, toplam_hafta)
 
     # Beceri ayiricisi YALNIZCA parcalama icin vardi; nihai metne
     # sizmamali. Gorunmez bir karakter resmi evraga ve ogretmenin
@@ -1030,6 +1347,26 @@ def import_directory(root: str, academic_year: str = "2026-2027"
                 sheet_records, sheet_problems = read_sheet(
                     workbook[sheet_name], sheet_name, course_slug, filename,
                     date_index, portal)
+                # TEMEL DİNÎ BİLGİLER (İslam 1-2) SINIF DEĞİL DÜZEY PLANIDIR.
+                #
+                # "temeldinibilgiler_ortaokul1" adındaki 1 sınıf değil, İslam 1
+                # düzeyidir; ortaokulun seçmeli dersidir. Sayı sınıf sanılınca
+                # 1. ve 2. sınıf öğretmeninin ders listesine Temel Dinî Bilgiler
+                # giriyordu. Düzey planı, okutulabileceği her sınıfa
+                # "İslam N" etiketiyle yazılır; hangi sınıfta okutulacağı
+                # okulun seçmeli ders kararıdır.
+                tdb = re.search(r"temeldinibilgiler_(ortaokul|ortaogretim|ortaoogretim)(\d)", fold(filename))
+                if tdb and sheet_records:
+                    siniflar = range(5, 9) if tdb.group(1) == "ortaokul" else range(9, 13)
+                    etiket = f"İslam {tdb.group(2)}"
+                    kopyalar = []
+                    for sinif in siniflar:
+                        for kayit in sheet_records:
+                            kopya = json.loads(json.dumps(kayit))
+                            kopya["gradeLevel"] = sinif
+                            kopya["publisher"] = etiket
+                            kopyalar.append(kopya)
+                    sheet_records = kopyalar
                 records.extend(sheet_records)
                 problems.extend(sheet_problems)
             workbook.close()
