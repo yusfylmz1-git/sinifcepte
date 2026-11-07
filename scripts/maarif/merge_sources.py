@@ -62,6 +62,7 @@ RAW_FIELDS = (
     # koddan böler ve adım-kazanım bağı yine kaybolur.
     "outcomeParts", "isOtpWeek", "hasOtpNote", "isContinuation",
     "lessonHours", "assessment", "specialDays", "sourceFile", "sourceSheet",
+    "calendarNotes",
 )
 
 

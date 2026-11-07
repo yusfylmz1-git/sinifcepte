@@ -570,6 +570,7 @@ def rebuild(records: list[dict], academic_year: str) -> list[dict]:
             "lessonHours": None if is_holiday else (record.get("lessonHours") or None),
             "assessment": None if is_holiday else (record.get("assessment") or None),
             "specialDays": None if is_holiday else (record.get("specialDays") or None),
+            "calendarNotes": record.get("calendarNotes") or None,
             # Özet satırı ÜRETİLMEZ ("Bu hafta '…' konusu; …" kalıbı kaynaksızdı).
             "maarifSummary": None,
             "maarifValues": source_values,

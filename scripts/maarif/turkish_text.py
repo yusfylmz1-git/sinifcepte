@@ -77,6 +77,13 @@ SUBJECT_RULES: list[tuple[str, tuple[str, ...]]] = [
     ("ISLAM_KULTUR", ("islam kultur",)),
     ("TEMEL_DINI", ("temel dini bilgiler", "temel dini")),
     ("AIHL_MESLEK", ("aihl meslek",)),
+    # Aşağıdaki üç ders genel ipucuyla (arapca / tarih / matematik) başka
+    # bir derse düşüp "aynı kod tek ad" kuralıyla o dersin adını alıyordu:
+    # Mesleki Arapça -> Arapça, Dinler Tarihi -> Tarih, Temel Matematik ->
+    # Matematik (7 Kasım 2026 ölçümü).
+    ("MESLEKI_ARAPCA", ("mesleki arapca",)),
+    ("DINLER_TARIHI", ("dinler tarihi",)),
+    ("TEMEL_MAT", ("temel matematik", "temel duzey matematik")),
     ("ARAPCA", ("arapca",)),
     ("INKILAP", ("inkilap", "ataturkculuk")),
     ("EDEBIYAT", ("turk dili ve edebiyat", "edebiyat")),
@@ -103,6 +110,10 @@ SUBJECT_RULES: list[tuple[str, tuple[str, ...]]] = [
     ("MANTIK", ("mantik",)),
     ("SOSYAL_BILIM", ("sosyal bilim calismalari",)),
     ("FELSEFE", ("felsefe",)),
+    # İHVD (4. sınıf) "vatandaşlık" sözcüğüyle SOSYAL koduna düşüyordu;
+    # "aynı kod tek ad" kuralı 40 haftasını "Sosyal Bilgiler" diye yeniden
+    # adlandırıp Sosyal Bilgiler 4'e karıştırıyordu (7 Kasım 2026).
+    ("INSAN_HAKLARI", ("insan haklari",)),
     ("SOSYAL", ("sosyal bilgiler", "vatandaslik")),
     ("HAYAT", ("hayat bilgisi",)),
     # Seçmeli dersler zorunlu derslerden ÖNCE yakalanmalı: aynı koda

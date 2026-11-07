@@ -32,7 +32,7 @@ import openpyxl
 import xlrd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from program_pdf import KOD, _adimlara_bol  # noqa: E402
+from program_pdf import KOD, SATIR_ICI, _adimlara_bol  # noqa: E402
 
 AYLAR = {
     "ocak": 1, "şubat": 2, "mart": 3, "nisan": 4, "mayıs": 5, "haziran": 6,
@@ -57,8 +57,11 @@ _KOD_BUL = re.compile(rf"(?<![\w.])({KOD})(?![\w])")
 # MEB'in bazı lise planları kodu ÖNEKSİZ yazıyor: "9.1.1." (Kimya),
 # "H.1.1." (Matematik hazırlık). Yalnız satır başında aranır; metin içi
 # "1.2.3" sayıları kod sanılmasın.
-_ONEKSIZ_KOD = re.compile(r"(?m)^[ \t]*((?:\d{1,2}|H)(?:\.\d{1,2}){2,4})\.?[ \t]+\S")
-_AYIRICI = re.compile(rf"(?<![\w.])(?:{KOD})\.?|^[ \t]*(?:\d{{1,2}}|H)\.\d{{1,2}}\.\d{{1,2}}\.?", re.M)
+# Eski program İnkılap 12 iki parçalı yazar ("1.1. Mustafa Kemal'in…"); iki
+# parçalı biçim yalnız kazanım sütununda, satır başında ve noktayla biterse.
+_ONEKSIZ_KOD = re.compile(r"(?m)^[ \t]*((?:\d{1,2}|H)(?:\.\d{1,2}){2,4}|\d{1,2}\.\d{1,2}(?=\.))\.?[ \t]+\S")
+_AYIRICI = re.compile(rf"(?<![\w.])(?:{KOD})\.?|^[ \t]*(?:\d{{1,2}}|H)\.\d{{1,2}}(?:\.\d{{1,2}}\.?|\.(?=[ \t]))",
+                      re.M)
 
 
 def kucuk(s: str) -> str:
@@ -163,6 +166,88 @@ def sinif_bul(sayfa_adi: str, dosya_adi: str) -> str | None:
     return m.group(1) if m else None
 
 
+def _etiket_no(h: str) -> int | None:
+    m = re.match(r"\s*(\d{1,2})\s*\.?\s*(?:hafta|woche)|\s*week\s*(\d{1,2})", kucuk(h))
+    return int(m.group(1) or m.group(2)) if m else None
+
+
+def _saat(h: str) -> float:
+    return sum(float(x) for x in re.findall(r"\d+", h or "") if int(x) < 40)
+
+
+def etiketsizleri_yerlestir(veri: list[list[str]], baslar: list[str | None], hc: int,
+                            saat_sut: list[int]) -> list[str | None]:
+    """Hafta hücresinde tarih olmayan satırları bir haftaya yerleştirir.
+
+    MEB'in yıllık planında üç düzen var: etiket atlıyorsa (7 → 9) satırlar
+    atlanan haftanındır; önceki hafta ders saatini doldurmuşsa ve satır
+    sonraki haftayla haftalık saati tamamlıyorsa sonrakinin; aksi hâlde
+    öncekinin (ders saati hücresi öncekiyle aynı: birleşik hücre)."""
+    sc = saat_sut[0] if saat_sut else None
+
+    def saat(i):
+        return _saat(veri[i][sc]) if sc is not None and sc < len(veri[i]) else 0.0
+
+    def blok(i):  # i'nin ait olduğu ardışık aynı-tarihli satırlar
+        j = i
+        while j > 0 and baslar[j - 1] == baslar[i]:
+            j -= 1
+        k = i
+        while k + 1 < len(veri) and baslar[k + 1] == baslar[i]:
+            k += 1
+        return list(range(j, k + 1))
+
+    def blok_saati(idx):
+        out, onceki = 0.0, None
+        for i in idx:  # birleşik ders saati hücresi her satıra kopyalanır: bir kez say
+            v = veri[i][sc] if sc is not None and sc < len(veri[i]) else ""
+            if v != onceki:
+                out += _saat(v)
+            onceki = v
+        return out
+
+    toplamlar: dict[float, int] = {}
+    gorulen = set()
+    for i, b in enumerate(baslar):
+        if b and b not in gorulen:
+            gorulen.add(b)
+            t = blok_saati(blok(i))
+            if t:
+                toplamlar[t] = toplamlar.get(t, 0) + 1
+    haftalik = max(toplamlar, key=toplamlar.get) if toplamlar else 0.0
+
+    out = list(baslar)
+    i = 0
+    while i < len(veri):
+        if baslar[i] or not any(x.strip() for x in veri[i]):
+            i += 1
+            continue
+        j = i
+        while j + 1 < len(veri) and not baslar[j + 1]:
+            j += 1
+        grup = [k for k in range(i, j + 1) if any(x.strip() for x in veri[k])]
+        p = i - 1 if i > 0 and baslar[i - 1] else None
+        n = j + 1 if j + 1 < len(veri) else None
+        if p is None:
+            i = j + 1
+            continue
+        hedef = baslar[p]
+        if n is not None:
+            lp, ln = _etiket_no(veri[p][hc]), _etiket_no(veri[n][hc])
+            p_blok, n_blok = blok(p), blok(n)
+            if lp and ln and ln == lp + 2:
+                hedef = (dt.date.fromisoformat(baslar[p]) + dt.timedelta(days=7)).isoformat()
+            elif sc is not None and saat(grup[0]) and veri[grup[0]][sc] == veri[p][sc]:
+                hedef = baslar[p]
+            elif haftalik and blok_saati(p_blok) >= haftalik and \
+                    blok_saati(grup) + blok_saati(n_blok) <= haftalik:
+                hedef = baslar[n]
+        for k in range(i, j + 1):
+            out[k] = hedef
+        i = j + 1
+    return out
+
+
 def oku(yol: str, ogretim_yili_bas: int = 2026) -> list[dict]:
     out = []
     for ad, grid in sayfalar(yol):
@@ -187,21 +272,59 @@ def oku(yol: str, ogretim_yili_bas: int = 2026) -> list[dict]:
             continue
         haftalar = []
         hc = roller["hafta"][0]
-        for satir in grid[hdr + 1:]:
-            if hc >= len(satir):
-                continue
-            bas = hafta_baslangici(satir[hc], ogretim_yili_bas)
+        veri = [s for s in grid[hdr + 1:] if hc < len(s)]
+        baslar = etiketsizleri_yerlestir(veri, [hafta_baslangici(s[hc], ogretim_yili_bas) for s in veri],
+                                         hc, roller.get("saat", []))
+        for satir, bas in zip(veri, baslar):
+            # Bayram / "OKUL TEMELLİ PLANLAMA*" şeridi: bütün sütunlara
+            # birleşik tek metin. Kazanım metni değil, haftanın işaretidir.
+            rol_degerleri = [satir[c].strip() for rol, cs in roller.items() if rol != "hafta"
+                             for c in cs if c < len(satir) and satir[c].strip()]
+            # Baskın metin en az üç sütunda ve dolu sütunların yarısından
+            # fazlasında; ders saati gibi tek bir sütun farklı olabilir.
+            baskin = max(set(rol_degerleri), key=rol_degerleri.count) if rol_degerleri else ""
+            serit = (rol_degerleri.count(baskin) >= 3 and rol_degerleri.count(baskin) * 2 > len(rol_degerleri)
+                     and not _KOD_BUL.search(baskin))
+            if serit:
+                rol_degerleri = [baskin]
             if not bas:
+                continue
+            if serit:
+                haftalar.append({"bas": bas, "etiket": " ".join(satir[hc].split()), "tema": "",
+                                 "konu": "", "saat": "", "metin": "", "kodlar": [], "adimlar": [],
+                                 "serit": " ".join(rol_degerleri[0].split())})
                 continue
 
             def al(rol):
                 parcalar = []
                 for c in roller.get(rol, []):
                     v = satir[c].strip() if c < len(satir) else ""
+                    # "MAT. 1.3.4." -> "MAT.1.3.4." (MEB yazımı, Matematik 1)
+                    v = re.sub(r"(?<![\w.])([A-ZÇĞİÖŞÜ]{2,6})\.[ \t]+(?=\d{1,2}\.\d{1,2}\.\d)", r"\1.", v)
                     if v and v not in parcalar:
                         parcalar.append(v)
                 return "\n".join(parcalar)
             cikti, surec = al("cikti"), al("surec")
+            # Süreç hücresine yazılmış farklılaştırma (SBL/FL): "Zenginleştirme:
+            # …" sonrası ve "*" ile başlayan satırlar kazanım metni değildir;
+            # ayrı karşılaştırılır (pakette `differentiation`).
+            fark = []
+            for ad_, t in (("cikti", cikti), ("surec", surec)):
+                m = re.search(r"(Zenginle[sş]tirme|Destekleme)\s*\d*\s*:", t, re.I)
+                if m:
+                    fark.append(t[m.start():])
+                    t = t[:m.start()]
+                kalan, yildizda = [], False
+                for s in t.split("\n"):
+                    if re.match(r"^\s*\*\s*\S", s):
+                        yildizda = True
+                    elif not s.strip() or re.match(r"^\s*[a-zçğıöşü]\)", s):
+                        yildizda = False
+                    (fark if yildizda else kalan).append(s)
+                if ad_ == "cikti":
+                    cikti = "\n".join(kalan)
+                else:
+                    surec = "\n".join(kalan)
             metin = "\n".join(x for x in (cikti, surec) if x)
             # Kazanım kodu YALNIZCA kazanım sütunundan okunur. Süreç
             # sütunundaki kod bir süreç bileşenidir (TDE: "a) TDE2.2.1.
@@ -216,14 +339,16 @@ def oku(yol: str, ogretim_yili_bas: int = 2026) -> list[dict]:
                 parcalar = _AYIRICI.split(t) if koddan_bol else [t]
                 out = []
                 for parca in parcalar:
-                    _, a = _adimlara_bol("\n" + re.sub(r"(?<=\S)[ \t]+([a-zçğıöşü])\)[ \t]", r"\n\1) ", parca),
+                    _, a = _adimlara_bol("\n" + re.sub(r"(?<=\S)[ \t]+([a-zçğıöşü])\)[ \t]",
+                                                       "\n" + SATIR_ICI + r"\1) ", parca),
                                          ilk_serbest=True)
                     out.extend(a)
                 return out
             adimlar = adimlara(cikti, True) + adimlara(surec, False)
             haftalar.append({"bas": bas, "etiket": " ".join(satir[hc].split()),
                              "tema": al("tema"), "konu": al("konu"), "saat": al("saat"),
-                             "metin": metin, "kodlar": kodlar, "adimlar": adimlar})
+                             "metin": metin, "kodlar": kodlar, "adimlar": adimlar,
+                             "fark": "\n".join(fark)})
         out.append({"sayfa": ad, "sinif": sinif_bul(ad, yol), "haftalar": haftalar})
     return out
 

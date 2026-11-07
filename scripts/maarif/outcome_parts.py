@@ -37,7 +37,11 @@ _CODE = re.compile(
     # Pakette bütün İngilizce kazanımlar 'ENG.2.1' koduyla, metinleri
     # 'L1. Pupils can…' diye duruyordu; aynı haftanın tüm kazanımları
     # aynı kodu taşıyordu (7 Kasım 2026 denetimi).
-    r"[A-ZÇĞİÖŞÜ]{2,4}\.\d{1,2}\.\d{1,2}\.[A-Z]{1,3}\d{1,2}\.?"
+    #
+    # Almanca bir alt basamak daha taşır: 'DE.5.1.H1.1.' Önce 'DE.5.1.H1.'
+    # eşleşip ardından rakam geldiği için tarih sanılıp atılıyordu; bütün
+    # Almanca kazanımlar kodsuz tek blok kalıyordu.
+    r"[A-ZÇĞİÖŞÜ]{2,4}\.\d{1,2}\.\d{1,2}\.[A-Z]{1,3}\d{1,2}(?:\.\d{1,2})?\.?"
     # Sayısal önek: 'MAT.11.1.1.', 'BTY.5.1.1.', 'MARP11.1.1', '5.1.2.'
     r"|(?:[A-ZÇĞİÖŞÜ]{2,6}\.?)?\d{1,2}(?:\.\d{1,2}){2,}\.?"
     # Tek harfli önek: 'T.D.5.3.' (yeni Maarif) ve 'T.4.3.1.' (eski).
@@ -67,7 +71,13 @@ _CODE = re.compile(
     #
     # Üstteki sayısal dal en az ÜÇ segment istiyor ({2,} tekrar); bu
     # yüzden iki segmentli eski kodlar görünmüyordu. 99 kayıt.
-    r"|(?:[A-ZÇĞİÖŞÜ]{2,4})?\d{1,2}\.\d{1,2}\.(?=\s|$)"
+    #
+    # Önekliyse son nokta isteğe bağlı: MEB TDE 10'da "TDE4.4 Dinleme/
+    # izlemede…" yazmış. Kod görünmeyince hafta kodsuz sayılıp aynı
+    # haftadaki OTP şeridiyle tam OTP haftasına çevriliyor, içerik
+    # atılıyordu. Öneksiz iki parçada nokta şart ("2.5 cm" kod değil).
+    r"|[A-ZÇĞİÖŞÜ]{2,4}\d{1,2}\.\d{1,2}\.?(?=\s|$)"
+    r"|\d{1,2}\.\d{1,2}\.(?=\s|$)"
 )
 
 # Süreç bileşeni maddesi: 'a)' 'b)' 'ç)' — Türkçe harfler dâhil.
@@ -83,7 +93,7 @@ def find_code_positions(text: str) -> list[tuple[int, str]]:
     positions: list[tuple[int, str]] = []
     for match in _CODE.finditer(text):
         begin = match.start()
-        if begin > 0 and text[begin - 1] not in " \t|(":
+        if begin > 0 and text[begin - 1] not in " \t\n|(":
             continue
         # Ardından rakam geliyorsa kod değil TARİHTİR: "19.09.2022" içinde
         # "19.09.20" desene uyuyordu (pakette 320 sahte kazanım).
@@ -103,23 +113,34 @@ def split_steps(text: str) -> tuple[str, list[str]]:
     # (MEB temaya göre madde seçip harfi korur: a, c, ç). Matematik
     # formüllerindeki "(x − r) ± s" içindeki "r)" madde sanılıyordu ve
     # formül ortasından bölünüyordu (Matematik 10-11 FL).
+    #
+    # SATIR BAŞINDAKİ (ya da metnin başındaki) madde hangi harfle olursa
+    # olsun maddedir. MEB bir kazanımın adımlarını haftalara ve temalara
+    # böler, harfi korur: bir haftaya yalnız "h)" düşebilir (Matematik 3:
+    # MAT.3.2.6 "h) Genellemenin geçerliliğini…"), Türkçe 1'de bir temanın
+    # ilk adımı "e)" olabilir. Önce ilk madde a–ç olmalıydı ve bu adımlar
+    # sessizce düşüyordu. Formül içindeki "r)" satır ortasındadır; satır
+    # içi maddeler için eski sıra kuralı korunur. Satır bilgisi için metin
+    # satır sonlarıyla gelmeli (parse_outcomes korur).
     sira = "abcçdefgğhıijklmnoöprsştuüvyz"
     marks = []
     onceki = None
     for m in _STEP.finditer(text):
         s = sira.find(m.group(1))
+        satir_basi = not text[:m.start(1)].strip(" \t") or text[:m.start(1)].rstrip(" \t").endswith("\n")
         if m.group(1) == "a" or (onceki is not None and onceki < s <= onceki + 3) \
-                or (onceki is None and s <= 3):
+                or (onceki is None and (s <= 3 or satir_basi)) \
+                or (satir_basi and onceki is not None and s > onceki):
             marks.append(m)
             onceki = s
     if not marks:
-        return text.strip(), []
+        return re.sub(r"\s+", " ", text).strip(), []
 
-    head = text[:marks[0].start()].strip()
+    head = re.sub(r"\s+", " ", text[:marks[0].start()]).strip()
     steps: list[str] = []
     for index, match in enumerate(marks):
         finish = marks[index + 1].start() if index + 1 < len(marks) else len(text)
-        piece = text[match.start():finish].strip(" |")
+        piece = text[match.start():finish].strip(" |\n\t")
         if piece:
             steps.append(re.sub(r"\s+", " ", piece))
     return head, steps
@@ -130,7 +151,10 @@ def parse_outcomes(text: str) -> list[dict]:
     if not text or not text.strip():
         return []
 
-    cleaned = re.sub(r"\s+", " ", text).strip()
+    # Satır sonları KORUNUR (madde satır başında mı? bkz. split_steps);
+    # çıktı metinleri yine tek satırdır.
+    cleaned = re.sub(r"[^\S\n]+", " ", text)
+    cleaned = re.sub(r" ?\n\s*", "\n", cleaned).strip()
     positions = find_code_positions(cleaned)
 
     # Kod yoksa: tüm metin tek blok, yine de maddelere ayrılır.
@@ -141,11 +165,11 @@ def parse_outcomes(text: str) -> list[dict]:
     blocks: list[dict] = []
 
     # İlk kodun önündeki metin ünite/konu başlığıdır; ayrı tutulur.
-    lead = cleaned[:positions[0][0]].strip(" |")
+    lead = re.sub(r"\s+", " ", cleaned[:positions[0][0]]).strip(" |")
 
     for index, (begin, code) in enumerate(positions):
         finish = positions[index + 1][0] if index + 1 < len(positions) else len(cleaned)
-        chunk = cleaned[begin:finish].strip(" |")
+        chunk = cleaned[begin:finish].strip(" |\n")
         # Kodun kendisini gövdeden düş.
         body = chunk[len(code):].lstrip(" .|").strip()
         head, steps = split_steps(body)

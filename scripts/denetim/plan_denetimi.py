@@ -63,6 +63,27 @@ def kelimeler(metin: str) -> collections.Counter:
     return collections.Counter(w for w in (gevsek(x) for x in re.split(r"\s+", metin or "")) if w)
 
 
+_KODLA_BASLAR = re.compile(r"^\s*(?:[A-ZÇĞİÖŞÜ]{1,6}\.?(?:[A-ZÇĞİÖŞÜ]{1,2}\.)?)?\d{1,2}(?:\.\d{1,2})+\.?\s")
+
+
+def tekil_satirlar(metinler: list[str]) -> list[str]:
+    """Kodla başlayan aynı satır (kazanım başlığının iki sütunda tekrarı)
+    bir kez sayılır. Kodsuz satırlar tekrar etse de korunur: İngilizce
+    hücrede satıra kaymış ortak ifade ("school life and education…") her
+    kazanımın parçasıdır."""
+    gorulen: set[str] = set()
+    out = []
+    for m in metinler:
+        for s in m.split("\n"):
+            g = gevsek(s)
+            if _KODLA_BASLAR.match(s):
+                if g in gorulen:
+                    continue
+                gorulen.add(g)
+            out.append(s)
+    return out
+
+
 def adim_govdesi(a: str) -> str:
     return gevsek(re.sub(r"^\s*[a-zçğıöşü]\)\s*", "", a))
 
@@ -73,7 +94,13 @@ def excel_haftalari(sayfa: dict) -> dict[str, dict]:
     out: dict[str, dict] = {}
     for h in sayfa["haftalar"]:
         w = out.setdefault(h["bas"], {"bas": h["bas"], "kodlar": [], "adimlar": [], "tema": h["tema"],
-                                      "saat": h["saat"], "etiket": h["etiket"], "bos": True})
+                                      "saat": h["saat"], "etiket": h["etiket"], "bos": True,
+                                      "seritler": []})
+        if h.get("serit"):
+            w["seritler"].append(h["serit"])
+            continue
+        w["tema"] = w["tema"] or h["tema"]
+        w["saat"] = w["saat"] or h["saat"]
         for k in h["kodlar"]:
             if k not in w["kodlar"]:
                 w["kodlar"].append(k)
@@ -82,6 +109,8 @@ def excel_haftalari(sayfa: dict) -> dict[str, dict]:
             w["bos"] = False
             if h["metin"] not in w.setdefault("metinler", []):
                 w["metinler"].append(h["metin"])
+        if h.get("fark") and h["fark"] not in w.setdefault("farklar", []):
+            w["farklar"].append(h["fark"])
     return out
 
 
@@ -166,7 +195,10 @@ def main() -> int:
                 continue
             adaylar = []
             for gk, gd in gruplar.items():
-                if s.get("sinif") and s["sinif"] != "H" and str(gk[0]) != s["sinif"]:
+                # Hazırlık sayfası yalnız hazırlık grubuyla eşlenir. Sınıfsız
+                # kodlu derslerde (TDE2.3 her sınıfta aynı) hazırlık planı 11.
+                # sınıfa eşleniyor ve her haftası sahte fark çıkıyordu.
+                if s.get("sinif") and str(gk[0]) != s["sinif"]:
                     continue
                 if ex_cek:
                     if not gd[anahtar]:
@@ -210,6 +242,13 @@ def main() -> int:
                     continue
                 p_kod = [kodla(p["code"]) for p in r.get("outcomeParts") or [] if p.get("code")]
                 e_kod = [kodla(k) for k in w["kodlar"]]
+                # MEB "OKUL TEMELLİ PLANLAMA" yazdıysa paket o haftayı OTP
+                # (tam hafta) ya da OTP notlu (kazanımla birlikte) işaretlemeli.
+                e_otp = any(re.search(r"okultemelli|schoolbasedplanning|schulbasierteplanung", gevsek(x))
+                            for x in w["seritler"] + w.get("metinler", []))
+                p_otp = bool(r.get("isOtpWeek") or r.get("hasOtpNote"))
+                if e_otp != p_otp:
+                    sorunlar.append({"tur": "otp", "bas": bas, "excel": e_otp, "paket": p_otp})
                 if w["bos"] and p_kod:
                     sorunlar.append({"tur": "tasima", "bas": bas, "paket": p_kod})
                     continue
@@ -229,13 +268,28 @@ def main() -> int:
                                                if adim_govdesi(x) in fazla][:6]})
                 # Sıra farkını saymamak için kelime çantası: Excel'de olup pakette
                 # olmayan kelime = öğretmene ulaşmayan MEB metni.
-                e_k = kelimeler("\n".join(w.get("metinler", [])))
+                # Eski program planı kazanımı iki sütunda tekrar eder (KAZANIM ve
+                # KAZANIM AÇIKLAMASI aynı başlıkla başlar); aynı satır bir kez sayılır.
+                e_k = kelimeler("\n".join(tekil_satirlar(w.get("metinler", []))))
                 # Paket metni YAPIDAN kurulur: `outcomeDescription` gösterim için
                 # kırpılmış olabilir ve kırpılan kelimeler sahte "eksik" sayılıyordu.
                 p_k = kelimeler(" ".join(
                     " ".join([p.get("code") or "", p.get("text") or ""] + list(p.get("steps") or [])
                              + [p.get("explanation") or ""])
                     for p in r.get("outcomeParts") or []) or r.get("outcomeDescription"))
+                if p_otp and any(re.search(r"okultemelli", gevsek(m)) for m in w.get("metinler", [])):
+                    # Uygulama OTP notunu kendi basar; MEB'in hücreye yazdığı
+                    # "OKUL TEMELLİ PLANLAMA" eksik sayılmaz (şerit zaten ayrı).
+                    p_k.update(kelimeler("Okul Temelli Planlama"))
+                # Farklılaştırma: MEB'in süreç hücresine yazdığı zenginleştirme
+                # pakette `differentiation` alanında olmalı (kelimeleri eksiksiz).
+                e_f = kelimeler("\n".join(w.get("farklar", [])))
+                if e_f:
+                    p_f = kelimeler(r.get("differentiation") or "")
+                    f_eksik = e_f - p_f
+                    if sum(f_eksik.values()) > max(2, 0.03 * sum(e_f.values())):
+                        sorunlar.append({"tur": "fark", "bas": bas, "eksik_kelime": sum(f_eksik.values()),
+                                         "eksik_ornek": [x for x, _ in f_eksik.most_common(8)]})
                 if e_k and p_k:
                     eksik = e_k - p_k
                     fazla = p_k - e_k

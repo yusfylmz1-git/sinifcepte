@@ -42,7 +42,7 @@ import pymupdf
 KOD = (
     # Yabancı dil kodu (ENG.2.1.L1, DE.6.1.SP2) önce denenir; yoksa
     # "ENG.2.1" kısmı kod sanılıp ".L1" kaybolur.
-    r"(?:[A-Z]{2,4}\.\d{1,2}\.\d{1,2}\.[A-Z]{1,3}\d{1,2}"
+    r"(?:[A-Z]{2,4}\.\d{1,2}\.\d{1,2}\.[A-Z]{1,3}\d{1,2}(?:\.\d{1,2})?"  # DE.5.1.H1.1
     r"|[A-Z]{1,4}\d{1,2}\.\d{1,2}\.[A-Z]{1,3}\d{1,2}"  # eski program: E4.1.L1
     r"|M[üÜ]\.\d{1,2}\.[A-Z]\.\d{1,2}"  # eski müzik: Mü.4.A.1
     r"|[A-ZÇĞİÖŞÜ][A-Za-zÇĞİÖŞÜçğıöşü]{0,5}"
@@ -55,7 +55,11 @@ _BOLUM_SON = re.compile(
     r"İÇERİK\s+ÇERÇEVESİ|ÖĞRENME\s+KANITLARI|ÖĞRENME-ÖĞRETME\s+YAŞANTILARI"
     r"|ALAN\s+BECERİLERİ|KAVRAMSAL\s+BECERİLER"
 )
-_ADIM = re.compile(r"(?m)^[ \t]*([a-zçğıöşü])\)[ \t]*")
+# SATIR_ICI: yıllık plan hücresinde satır ortasından satır başına taşınmış
+# maddenin işareti (bkz. excel_plan). Gerçek satır başı madde her harfle
+# ilerleyebilir; satır içi madde sıra kuralına tabidir.
+SATIR_ICI = "⁣"
+_ADIM = re.compile(rf"(?m)^[ \t]*({SATIR_ICI}?)([a-zçğıöşü])\)[ \t]*")
 _TANIM = re.compile(rf"(?m)^[ \t]*({KOD})\.?[ \t]+(?=\S)")
 _TABLO_KOD = re.compile(rf"(?m)^[ \t]*({KOD})\.?[ \t]*$")
 _TEMA = re.compile(r"(?m)^[ \t]*(\d{1,2})\.[ \t]*(TEMA|ÜNİTE|ÖĞRENME ALANI)[ \t]*[:：]?[ \t]*(.*)$")
@@ -117,20 +121,28 @@ def _adimlara_bol(govde: str, ilk_serbest: bool = False) -> tuple[str, list[str]
     baslangiclar: list[tuple[int, int, str]] = []
     beklenen = 0
     for m in _ADIM.finditer(govde):
-        harf = m.group(1)
+        harf = m.group(2)
         sira = ADIM_SIRASI.find(harf)
-        if (not baslangiclar and (harf == "a" or (ilk_serbest and sira <= 8))) or (
-            baslangiclar and (beklenen <= sira <= beklenen + 3 or (ilk_serbest and harf == "a"))
+        # Hücrenin başındaki madde her harfle olabilir (Matematik 3: o
+        # haftaya yalnız "h)" düşmüş); metin ortasında "ğ"den ötesi formül
+        # parçası olabilir ("(x − r)").
+        bastaki = not govde[: m.start()].replace(SATIR_ICI, "").strip()
+        # Yıllık plan hücresinde GERÇEK satır başındaki madde temaya göre
+        # seçilmiş harfle ilerler ("d) … ı) … k)", Türkçe 1).
+        satir_basi = ilk_serbest and not m.group(1)
+        if (not baslangiclar and (harf == "a" or (ilk_serbest and (sira <= 8 or bastaki or satir_basi)))) or (
+            baslangiclar and (beklenen <= sira <= beklenen + 3 or (ilk_serbest and harf == "a")
+                              or (satir_basi and sira >= beklenen))
         ):
             baslangiclar.append((m.start(), m.end(), harf))
             beklenen = sira + 1
     if not baslangiclar:
-        return tek_satir(govde), []
-    baslik = tek_satir(govde[: baslangiclar[0][0]])
+        return tek_satir(govde.replace(SATIR_ICI, "")), []
+    baslik = tek_satir(govde[: baslangiclar[0][0]].replace(SATIR_ICI, ""))
     adimlar = []
     for i, (_, govde_bas, harf) in enumerate(baslangiclar):
         bitis = baslangiclar[i + 1][0] if i + 1 < len(baslangiclar) else len(govde)
-        adimlar.append(f"{harf}) " + tek_satir(govde[govde_bas:bitis]))
+        adimlar.append(f"{harf}) " + tek_satir(govde[govde_bas:bitis].replace(SATIR_ICI, "")))
     return baslik, adimlar
 
 

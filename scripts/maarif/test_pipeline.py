@@ -43,6 +43,17 @@ class TurkishTextTests(unittest.TestCase):
         self.assertEqual(history, "INKILAP")
         self.assertNotEqual(english, history)
 
+    def test_distinct_courses_get_distinct_codes(self):
+        """Aynı koda düşen iki ders "aynı kod tek ad" kuralıyla birleşir:
+        İHVD 4 "vatandaşlık" ile SOSYAL'e düşüp Sosyal Bilgiler 4'e
+        karışıyordu; Mesleki Arapça, Dinler Tarihi, Temel Matematik de
+        Arapça / Tarih / Matematik adını alıyordu (7 Kasım 2026)."""
+        ciftler = [("İnsan Hakları, Vatandaşlık ve Demokrasi", "Sosyal Bilgiler"),
+                   ("Mesleki Arapça", "Arapça"), ("Dinler Tarihi", "Tarih"),
+                   ("Temel Matematik Dersi", "Matematik")]
+        for a, b in ciftler:
+            self.assertNotEqual(detect_subject_code(a), detect_subject_code(b), f"{a} / {b}")
+
     def test_no_subject_falls_into_genel_bucket(self):
         names = [
             "TÜRKÇE", "MATEMATİK", "FEN BİLİMLERİ", "SOSYAL BİLGİLER",
@@ -227,13 +238,22 @@ class RebuildTests(unittest.TestCase):
         self.assertTrue(holiday["isHolidayWeek"])
         self.assertEqual(holiday["outcomeCode"], "TATIL")
         self.assertIsNone(holiday["teachingWeekNumber"])
-        self.assertIn("ara verilmiştir", holiday["maarifSummary"])
+        # Tatil haftası takvimin tatil adını taşır; özet cümlesi uydurulmaz.
+        self.assertEqual(holiday["outcomeDescription"], holiday["holidayNote"] or "Resmî Tatil")
+        self.assertIsNone(holiday["maarifSummary"])
 
-    def test_every_record_has_pedagogical_fields(self):
+    def test_no_fabricated_pedagogical_fields(self):
+        """7 Kasım 2026: kaynakta olmayan alan DOLDURULMAZ.
+
+        Önce bu test her kaydın özet/değer/beceri/farklılaştırma taşımasını
+        istiyordu; boru hattı da boşlukları branş tablosundan ve kalıp
+        cümlelerden dolduruyordu ("Bu hafta … konusu"). Kaynak kaydında bu
+        alanlar yok; çıktıda da olmamalı."""
         rebuilt = rebuild(_sample_records(), "2026-2027")
         for record in rebuilt:
             for field in ("maarifSummary", "maarifValues", "maarifSkills", "differentiation"):
-                self.assertTrue(record.get(field), f"{record['id']} -> {field} boş")
+                self.assertFalse(record.get(field), f"{record['id']} -> {field} kaynaksız dolu")
+            self.assertEqual(record.get("suggestedActivities") or [], [])
 
     def test_rebuild_is_idempotent(self):
         """Boru hattını iki kez çalıştırmak çıktıyı değiştirmemeli."""
@@ -333,6 +353,76 @@ class TymmPlanImportTests(unittest.TestCase):
         self.detect_variant = detect_variant
         self.extract_code = extract_code
         self.parse_week = parse_week
+
+    def _sayfa(self, satirlar, kok=None):
+        """Başlık + veri satırlarından okunabilir sahte sayfa."""
+        from import_tymm_plans import _GridSheet
+        baslik = ["AY", "HAFTA", "DERS SAATİ", "ÜNİTE", "KONU", "KAZANIM", "KAZANIM AÇIKLAMASI"]
+        return _GridSheet([baslik] + [list(s) + [""] * (7 - len(s)) for s in satirlar], kok or {})
+
+    def _oku(self, sayfa, ad="12. SINIF"):
+        from import_tymm_plans import build_date_index, read_sheet
+        kayitlar, _ = read_sheet(sayfa, ad, "matematik-dersi", "deneme.xlsx", build_date_index("2026-2027"))
+        return {k["weekNumber"]: k for k in kayitlar}
+
+    def test_prefixless_explanation_is_kept(self):
+        """Öneksiz kodlu açıklama hücresi ("12.1.2.2. … e sayısının …")
+        "tekrar başlık" sanılıp satır sonuna kadar siliniyordu."""
+        k = self._oku(self._sayfa([
+            ["EKİM", "4. Hafta: 5-9 Ekim", "4", "SAYILAR", "Logaritma",
+             "12.1.2.2. 10 ve e tabanında logaritma fonksiyonunu tanımlayarak problemler çözer.",
+             "12.1.2.2. 10 ve e tabanında logaritma fonksiyonunu tanımlayarak problemler çözer.\n"
+             "e sayısının irrasyonel olduğu vurgulanır."]]))
+        p = k[4]["outcomeParts"][0]
+        self.assertEqual(p["text"], "10 ve e tabanında logaritma fonksiyonunu tanımlayarak problemler çözer.")
+        self.assertEqual(p["explanation"], "e sayısının irrasyonel olduğu vurgulanır.")
+
+    def test_banner_row_is_not_content(self):
+        """Bütün sütunlara birleşik bayram şeridi ünite / ders saati olmaz;
+        "OKUL TEMELLİ PLANLAMA*" şeridi kazanımlı haftayı OTP notlu yapar."""
+        serit = "KURBAN BAYRAMI TATİLİ (15-19 MAYIS 2027)"
+        otp = "OKUL TEMELLİ PLANLAMA*"
+        k = self._oku(self._sayfa([
+            ["EKİM", "2. Hafta: 21-25 Eylül", "4", "SAYILAR", "Üstel", "12.1.1.1. Üstel fonksiyonu açıklar."],
+            ["EKİM", "2. Hafta: 21-25 Eylül", otp, otp, otp, otp, otp],
+            ["MAYIS", serit, serit, serit, serit, serit, serit],
+            ["MAYIS", "32. Hafta: 17-21 Mayıs", "2", "DİZİLER", "Dizi", "12.2.1.1. Dizi kavramını açıklar."]]))
+        self.assertTrue(k[2]["hasOtpNote"])
+        self.assertEqual(k[2]["lessonHours"], "4")
+        hafta = next(v for v in k.values() if (v["outcomeCode"] or "").startswith("12.2"))
+        self.assertNotIn("KURBAN", hafta["unitTitle"] + (hafta["lessonHours"] or ""))
+
+    def test_school_based_planning_is_otp(self):
+        """İngilizce planlar OTP'yi "SCHOOL-BASED PLANNING" yazar."""
+        from import_tymm_plans import otp_yazili
+        self.assertTrue(otp_yazili("SCHOOL-BASED PLANNING"))
+        self.assertTrue(otp_yazili("SCHULBASIERTE PLANUNG"))
+        self.assertTrue(otp_yazili("OKUL TEMELLi PLANLAMA*"))
+
+    def test_unlabelled_row_goes_to_week_it_completes(self):
+        """TDE 10: "17. Hafta" 5 saat dolu; etiketsiz 3 saatlik satır ile
+        "18. Hafta" 2 saatlik OTP satırı 18. haftanın 5 saatini oluşturur."""
+        k = self._oku(self._sayfa([
+            ["OCAK", "16. Hafta: 4-8 Ocak", "5", "TEMA", "Konu", "TDE3.1. Bir."],
+            ["OCAK", "17. Hafta: 11-15 Ocak", "5", "TEMA", "Konu", "TDE3.2. İki."],
+            ["OCAK", "", "3", "TEMA", "Konu", "TDE3.4. Dört."],
+            ["OCAK", "18. Hafta: 18-22 Ocak", "2", "OKUL TEMELLİ PLANLAMA*", "OKUL TEMELLİ PLANLAMA*",
+             "OKUL TEMELLİ PLANLAMA*", "OKUL TEMELLİ PLANLAMA*"]]), ad="10. SINIF")
+        kodlar = {w: [p["code"] for p in v["outcomeParts"]] for w, v in k.items()}
+        son = max(kodlar)
+        self.assertEqual(kodlar[son], ["TDE3.4"])
+        self.assertTrue(k[son]["hasOtpNote"])
+
+    def test_unlabelled_rows_fill_skipped_label(self):
+        """Bilişim 5: "7. Hafta" → etiketsiz satırlar → "9. Hafta": satırlar
+        atlanan 8. haftanındır."""
+        k = self._oku(self._sayfa([
+            ["EKİM", "7. Hafta: 26-30 Ekim", "2", "TEMA", "Konu", "BTY.5.1.5. Bir."],
+            ["KASIM", "", "1+1*", "TEMA", "Konu", "BTY.5.2.1. İki."],
+            ["KASIM", "9. Hafta: 9-13 Kasım", "2", "TEMA", "Konu", "BTY.5.2.2. Üç."]]), ad="5. SINIF")
+        sira = sorted(k)
+        self.assertEqual([k[w]["outcomeCode"] for w in sira], ["BTY.5.1.5", "BTY.5.2.1", "BTY.5.2.2"])
+        self.assertEqual(sira[1], sira[0] + 1)
 
     def test_june_rows_land_on_their_own_weeks(self):
         """Resmî planların son iki satırı 40. ve 41. takvim haftasına oturur.
@@ -697,8 +787,29 @@ class OutcomePartsTests(unittest.TestCase):
 
     def test_turkish_step_letters(self):
         """Süreç bileşenleri 'ç)' ve 'ğ)' gibi Türkçe harfler de içerir."""
-        blocks = self.parse("MAT.5.1.2. Test a) Bir. ç) İki. b) Üç.")
-        self.assertEqual(len(blocks[0]["steps"]), 3)
+        blocks = self.parse("MAT.5.1.2. Test\na) Bir.\nç) İki.\nğ) Üç.")
+        self.assertEqual([s[:2] for s in blocks[0]["steps"]], ["a)", "ç)", "ğ)"])
+
+    def test_line_start_step_any_letter(self):
+        """Satır başındaki madde her harfle olabilir (MEB temaya göre seçer:
+        Türkçe 1 "d) … ı) … k)", Matematik 3 haftada yalnız "h)")."""
+        self.assertEqual([s[:2] for s in self.parse("T.Y.1.2. Yazar\nd) Bir.\nı) İki.\nk) Üç.")[0]["steps"]],
+                         ["d)", "ı)", "k)"])
+        self.assertEqual(self.parse("MAT.3.2.6. Çözer\nh) Genellemenin…")[0]["steps"], ["h) Genellemenin…"])
+
+    def test_formula_letter_is_not_a_step(self):
+        """Satır İÇİNDEKİ "r)" formül parçasıdır ("(x − r) ± s"), madde değil."""
+        blocks = self.parse("MAT.10.2.1. Çözer a) f(x) = (x − r) ± s biçimindedir.")
+        self.assertEqual(len(blocks[0]["steps"]), 1)
+
+    def test_two_part_prefixed_code_without_dot(self):
+        """MEB TDE 10: "TDE4.4 Dinleme/izlemede…" noktasız; kod tanınmalı."""
+        self.assertEqual(self.codes("TDE4.4 Dinleme/izlemede incelediği hikâyeyi"), ["TDE4.4"])
+
+    def test_german_five_part_code(self):
+        """Almanca kodu bir alt basamak daha taşır: DE.5.1.H1.1."""
+        self.assertEqual(self.codes("DE.5.1.H1.1. – Vorbereitung DE.5.1.H1.2. – Informationen"),
+                         ["DE.5.1.H1.1", "DE.5.1.H1.2"])
 
     def test_text_without_codes_still_returns_block(self):
         blocks = self.parse("Kodsuz düz açıklama a) Madde bir.")
