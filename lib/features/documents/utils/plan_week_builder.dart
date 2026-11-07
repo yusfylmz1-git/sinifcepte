@@ -394,10 +394,14 @@ class PlanWeekBuilder {
 
     final kaynakSayfa = _metin(meta['sourceSheet']);
     final portal = _metin(satir['source_portal']);
+    // Seçmelilerin yıllık planı yok; plan öğretim programından kurulur
+    // (secmeli_programdan.py, sourceSheet "öğretim programı").
     final kaynak = _metin(meta['sourceFile']).isEmpty
         ? ''
-        : 'MEB ${portal == 'dogm' ? 'DÖGM' : 'TTKB'} taslak çerçeve yıllık planı'
-            '${kaynakSayfa.isNotEmpty ? ' ($kaynakSayfa)' : ''}';
+        : kaynakSayfa == 'öğretim programı'
+            ? 'MEB öğretim programı'
+            : 'MEB ${portal == 'dogm' ? 'DÖGM' : 'TTKB'} taslak çerçeve yıllık planı'
+                '${kaynakSayfa.isNotEmpty ? ' ($kaynakSayfa)' : ''}';
 
     final plan = <String, dynamic>{
       'meta': {

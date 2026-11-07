@@ -170,7 +170,9 @@ def _bolumu_normallestir(bolum: str, onek: str | None) -> str:
       "a. Görgü kuralları …"   -> "a) Görgü kuralları …" (noktalı madde)
     Yalnız öğrenme çıktıları bölümüne uygulanır."""
     bolum = re.sub(r"(?m)^([ \t]*[A-ZÇĞİÖŞÜ]{2,5})\.[ \t]+(?=\d{1,2}\.\d{1,2}\.\d{1,2})", r"\1.", bolum)
-    bolum = re.sub(r"(?m)^([ \t]*[A-ZÇĞİÖŞÜ]{2,5}\.\d{1,2}\.\d{1,2}\.\d{1,2}\.)(?=[A-ZÇĞİÖŞÜ])", r"\1 ", bolum)
+    # İki katmanlı önek de boşluksuz yazılıyor: "MBU.MU.2.3.3.Geometrik".
+    bolum = re.sub(r"(?m)^([ \t]*[A-ZÇĞİÖŞÜ]{2,5}(?:\.[A-ZÇĞİÖŞÜ]{1,3})?\.\d{1,2}\.\d{1,2}\.\d{1,2}\.)"
+                   r"(?=[A-ZÇĞİÖŞÜ])", r"\1 ", bolum)
     if onek:
         bolum = re.sub(r"(?m)^([ \t]*)(\d{1,2}\.\d{1,2}\.\d{1,2}\.?[ \t]+[A-ZÇĞİÖŞÜ])", rf"\1{onek}.\2", bolum)
     return re.sub(r"(?m)^([ \t]*[a-zçğıöşü])\.[ \t]+", r"\1) ", bolum)

@@ -271,6 +271,22 @@ void main() {
       expect((plan['meta'] as Map)['otp_notu'], isTrue);
     });
 
+    test('KRITIK: secmeli plan "yillik plan" diye etiketlenmez', () {
+      // Seçmelilerin MEB yıllık planı yok; plan öğretim programından
+      // kurulur. Kaynak satırı "TTKB taslak çerçeve yıllık planı
+      // (öğretim programı)" yazıyordu.
+      final secmeli = satir(weekNumber: 9, teachingWeekNumber: 8)
+        ..['source_portal'] = 'tymm'
+        ..['plan_meta'] = '{"sourceFile": "masal-ve-destanlarimiz-dersi.pdf", '
+            '"sourceSheet": "öğretim programı", "lessonHours": "1"}';
+      expect((uret(secmeli)['meta'] as Map)['kaynak'], 'MEB öğretim programı');
+      final yillik = satir(weekNumber: 9, teachingWeekNumber: 8)
+        ..['source_portal'] = 'tymm'
+        ..['plan_meta'] = '{"sourceFile": "turkce.xlsx", "sourceSheet": "5. SINIF"}';
+      expect((uret(yillik)['meta'] as Map)['kaynak'],
+          'MEB TTKB taslak çerçeve yıllık planı (5. SINIF)');
+    });
+
     test('KRITIK: MEB icerik yazmamissa kazanim uydurulmaz', () {
       final kayit = satir(weekNumber: 30, teachingWeekNumber: 27)
         ..['outcome_description'] = ''
