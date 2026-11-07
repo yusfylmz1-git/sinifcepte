@@ -155,6 +155,20 @@ def standart_oku(metin: str) -> dict[str, list[dict]]:
             gecisler = sonuc.setdefault(kod, [])
             if kayit not in gecisler:
                 gecisler.append(kayit)
+            # TDE düzeni: süreç bileşeninin kendi kodu var ve altında "•"
+            # maddeleri: "a) TDE2.1.1. İnceler ve görüş oluşturur. • ...".
+            # Alt kod ayrıca dizinlenir (başlık = bileşen, adımlar = maddeler).
+            for adim in adimlar:
+                am = re.match(rf"^[a-zçğıöşü]\)\s*({KOD})\.?\s+(.*)$", adim)
+                if not am:
+                    continue
+                govde = am.group(2)
+                parcalar = [p.strip() for p in govde.split("•")]
+                alt = {"kod": am.group(1), "baslik": parcalar[0], "adimlar": [f"• {p}" for p in parcalar[1:] if p],
+                       "tema": tema, "duzen": "alt_kod", "ust_kod": kod}
+                g2 = sonuc.setdefault(am.group(1), [])
+                if alt not in g2:
+                    g2.append(alt)
     return sonuc
 
 
@@ -320,7 +334,48 @@ def turkce_2024_oku(metin: str) -> dict[str, list[dict]]:
     return sonuc
 
 
+_TDE_ALT = re.compile(r"(?m)^[ \t]*([a-zçğıöşü])\)\s*(TDE\d\.\d\.\d{1,2})\.?[ \t]+")
+# Liste sonu: bölüm başlığı ("1.3. TÜRK DİLİ…") ya da tema bölümü etiketi.
+_TDE_SON = re.compile(r"(?m)^[ \t]*\d+\.\d+\.[ \t]+[A-ZÇĞİÖŞÜ]{3,}|ÖĞRENME\s+ÇIKTILARI\s+VE\s+SÜREÇ")
+_TDE_UST = re.compile(r"(?m)^[ \t]*(TDE\d\.\d{1,2})\.[ \t]+")
+
+
+def tde_genel_liste(metin: str) -> dict[str, list[dict]]:
+    """TDE programının GENEL öğrenme çıktıları listesi (temadan bağımsız):
+
+        TDE2.1. Okumayı Yönetebilme
+        a)  TDE2.1.1.  İnceler ve görüş oluşturur.
+        •  Metni okumaya başlamadan önce okuma amacını belirler.
+
+    Tema bölümleri yalnızca temaya özgü başlığı verir ("“Sanatın Dili”
+    temasında ... yönetebilme"); süreç bileşenleri (alt kodlar) ve maddeleri
+    bu listeden gelir."""
+    sonuc: dict[str, list[dict]] = {}
+    altlar = list(_TDE_ALT.finditer(metin))
+    for i, m in enumerate(altlar):
+        bitis = len(metin)
+        sonraki = [x.start() for x in (altlar[i + 1] if i + 1 < len(altlar) else None,
+                                       _TDE_UST.search(metin, m.end()),
+                                       _TDE_SON.search(metin, m.end())) if x]
+        if sonraki:
+            bitis = min(sonraki)
+        govde = tek_satir(metin[m.end():bitis])
+        parcalar = [p.strip() for p in govde.split("•")]
+        kod = m.group(2)
+        kayit = {"kod": kod, "baslik": parcalar[0], "adimlar": [f"• {p}" for p in parcalar[1:] if p],
+                 "tema": "", "duzen": "tde_genel", "harf": m.group(1)}
+        if kayit not in sonuc.setdefault(kod, []):
+            sonuc[kod].append(kayit)
+    return sonuc
+
+
 def oku(yol: str) -> dict[str, list[dict]]:
+    if "turk-dili-ve-edebiyati" in yol.lower() or "_tde" in yol.lower():
+        metin = pdf_metni(yol)
+        sonuc = standart_oku(metin)
+        for kod, gecisler in tde_genel_liste(metin).items():
+            sonuc.setdefault(kod, []).extend(gecisler)
+        return sonuc
     if "1979_" in os.path.basename(yol) or "turkce_2024" in yol.lower():
         return turkce_2024_oku(pdf_metni(yol))
     if "turkce" in yol.lower() and "ortaokul" in yol.lower():
