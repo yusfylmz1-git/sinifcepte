@@ -57,7 +57,7 @@ _KOD_BUL = re.compile(rf"(?<![\w.])({KOD})(?![\w])")
 # MEB'in bazı lise planları kodu ÖNEKSİZ yazıyor: "9.1.1." (Kimya),
 # "H.1.1." (Matematik hazırlık). Yalnız satır başında aranır; metin içi
 # "1.2.3" sayıları kod sanılmasın.
-_ONEKSIZ_KOD = re.compile(r"(?m)^[ \t]*((?:\d{1,2}|H)\.\d{1,2}\.\d{1,2})\.?[ \t]+\S")
+_ONEKSIZ_KOD = re.compile(r"(?m)^[ \t]*((?:\d{1,2}|H)(?:\.\d{1,2}){2,4})\.?[ \t]+\S")
 _AYIRICI = re.compile(rf"(?<![\w.])(?:{KOD})\.?|^[ \t]*(?:\d{{1,2}}|H)\.\d{{1,2}}\.\d{{1,2}}\.?", re.M)
 
 
@@ -216,7 +216,8 @@ def oku(yol: str, ogretim_yili_bas: int = 2026) -> list[dict]:
                 parcalar = _AYIRICI.split(t) if koddan_bol else [t]
                 out = []
                 for parca in parcalar:
-                    _, a = _adimlara_bol("\n" + re.sub(r"(?<=\S)[ \t]+([a-zçğıöşü])\)[ \t]", r"\n\1) ", parca))
+                    _, a = _adimlara_bol("\n" + re.sub(r"(?<=\S)[ \t]+([a-zçğıöşü])\)[ \t]", r"\n\1) ", parca),
+                                         ilk_serbest=True)
                     out.extend(a)
                 return out
             adimlar = adimlara(cikti, True) + adimlara(surec, False)

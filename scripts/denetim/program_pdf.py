@@ -105,18 +105,22 @@ def pdf_metni(yol: str) -> str:
     return temizle("\n".join(_sayfa_basliklarini_at(p.get_text()) for p in doc))
 
 
-def _adimlara_bol(govde: str) -> tuple[str, list[str]]:
+def _adimlara_bol(govde: str, ilk_serbest: bool = False) -> tuple[str, list[str]]:
     """'Başlık a) x c) y' -> ('Başlık', ['a) x', 'c) y']).
 
     İlk adım 'a' olmalı; sonrakiler artan sırada en fazla üç harf
-    atlayabilir (MEB temaya göre adım seçer, harfi korur)."""
+    atlayabilir (MEB temaya göre adım seçer, harfi korur).
+
+    `ilk_serbest`: yıllık plan hücresinde liste HERHANGİ bir harfle
+    başlayabilir; MEB bir kazanımın adımlarını haftalara böler (8. hafta
+    a, b; 9. hafta c, ç). Yeni kazanımın listesi yine "a" ile başlar."""
     baslangiclar: list[tuple[int, int, str]] = []
     beklenen = 0
     for m in _ADIM.finditer(govde):
         harf = m.group(1)
         sira = ADIM_SIRASI.find(harf)
-        if (not baslangiclar and harf == "a") or (
-            baslangiclar and beklenen <= sira <= beklenen + 3
+        if (not baslangiclar and (harf == "a" or (ilk_serbest and sira <= 8))) or (
+            baslangiclar and (beklenen <= sira <= beklenen + 3 or (ilk_serbest and harf == "a"))
         ):
             baslangiclar.append((m.start(), m.end(), harf))
             beklenen = sira + 1
@@ -153,6 +157,14 @@ def standart_oku(metin: str) -> dict[str, list[dict]]:
             kod = m.group(1)
             bitis = tanimlar[i + 1].start() if i + 1 < len(tanimlar) else len(bolum)
             baslik, adimlar = _adimlara_bol(bolum[m.end():bitis])
+            # TDE tema bölümünde beceri ara başlıkları ("Okuma", "Yazma",
+            # "Metin Tahlili (Anlama)") bir sonraki kodun önünde durur ve
+            # önceki başlığın sonuna yapışır; MEB metni değildir.
+            onceki = None
+            while baslik != onceki:
+                onceki = baslik
+                baslik = re.sub(r"\s+(Okuma|Yazma|Konuşma|Dinleme/İzleme|Sözlü İletişim|Yazılı İletişim"
+                                r"|Metin Tahlili \((?:Anlama|Anlatma)\))\s*$", "", baslik)
             if not baslik:
                 continue
             kayit = {"kod": kod, "baslik": baslik, "adimlar": adimlar,
@@ -365,6 +377,9 @@ def tde_genel_liste(metin: str) -> dict[str, list[dict]]:
         if sonraki:
             bitis = min(sonraki)
         govde = tek_satir(metin[m.end():bitis])
+        # Listenin beceri ara başlıkları ("OKUMA", "EDEBİYAT ATÖLYESİ
+        # KONUŞMA") son maddenin sonuna yapışıyor; tamamı büyük harf.
+        govde = re.sub(r"(?:\s+[A-ZÇĞİÖŞÜ]{2,}(?:/[A-ZÇĞİÖŞÜ]{2,})?)+\s*$", "", govde)
         parcalar = [p.strip() for p in govde.split("•")]
         kod = m.group(2)
         kayit = {"kod": kod, "baslik": parcalar[0], "adimlar": [f"• {p}" for p in parcalar[1:] if p],

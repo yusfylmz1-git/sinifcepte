@@ -98,7 +98,20 @@ def split_steps(text: str) -> tuple[str, list[str]]:
 
     Döner: (maddelerden önceki açıklama, madde listesi)
     """
-    marks = list(_STEP.finditer(text))
+    # Yalnızca SIRASI UYAN harf yeni madde başlatır: "a" (yeni kazanımın
+    # ilk maddesi) ya da bir öncekinden en çok üç harf ileride olan harf
+    # (MEB temaya göre madde seçip harfi korur: a, c, ç). Matematik
+    # formüllerindeki "(x − r) ± s" içindeki "r)" madde sanılıyordu ve
+    # formül ortasından bölünüyordu (Matematik 10-11 FL).
+    sira = "abcçdefgğhıijklmnoöprsştuüvyz"
+    marks = []
+    onceki = None
+    for m in _STEP.finditer(text):
+        s = sira.find(m.group(1))
+        if m.group(1) == "a" or (onceki is not None and onceki < s <= onceki + 3) \
+                or (onceki is None and s <= 3):
+            marks.append(m)
+            onceki = s
     if not marks:
         return text.strip(), []
 

@@ -106,10 +106,13 @@ def paket_gruplari(paket: list[dict]) -> dict[tuple, dict]:
 
 
 def okul_turu_puani(dosya: str, yayin: str) -> int:
+    """Kod kümesi aynı iki plan (Türkçe 8 MEB / Hecce) dosya adındaki
+    okul türü ya da yayınevi sözcüğüyle ayrılır; adında yayınevi geçmeyen
+    dosya etiketsiz gruba gider."""
     d, y = tema_anahtari(dosya), tema_anahtari(yayin)
-    for ad in ("fen", "anadolu", "sosyalbilimler"):
-        if ad in d and ad in y:
-            return 1
+    for ad in ("fen", "anadolu", "sosyalbilimler", "hecce", "ada", "imamhatip", "islam1", "islam2"):
+        if ad in y:
+            return 1 if ad in d else -1
     return 0
 
 
@@ -227,7 +230,12 @@ def main() -> int:
                 # Sıra farkını saymamak için kelime çantası: Excel'de olup pakette
                 # olmayan kelime = öğretmene ulaşmayan MEB metni.
                 e_k = kelimeler("\n".join(w.get("metinler", [])))
-                p_k = kelimeler(r.get("outcomeDescription"))
+                # Paket metni YAPIDAN kurulur: `outcomeDescription` gösterim için
+                # kırpılmış olabilir ve kırpılan kelimeler sahte "eksik" sayılıyordu.
+                p_k = kelimeler(" ".join(
+                    " ".join([p.get("code") or "", p.get("text") or ""] + list(p.get("steps") or [])
+                             + [p.get("explanation") or ""])
+                    for p in r.get("outcomeParts") or []) or r.get("outcomeDescription"))
                 if e_k and p_k:
                     eksik = e_k - p_k
                     fazla = p_k - e_k

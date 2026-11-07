@@ -32,6 +32,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 
 # Windows konsolu cp1254'tür; Türkçe dosya adları yazdırılırken çökmesin.
 if hasattr(sys.stdout, "reconfigure"):
@@ -178,7 +179,15 @@ MAX_CARRIED_OUTCOME = 260
 def clean(value) -> str:
     if value is None:
         return ""
-    return re.sub(r"[ \t]+", " ", str(value)).replace("\xa0", " ").strip()
+    # MEB'in bazı hücreleri AYRIŞMIŞ Unicode (NFD) taşıyor: "ü" = "u" +
+    # U+0308. Görünüşte aynı iki kelime ("çözümler") karşılaştırmada farklı
+    # çıkıyor, bazı PDF yazı tiplerinde ise nokta ayrı basılabiliyor
+    # (Tarih 11). Her metin birleşik biçime (NFC) çevrilir.
+    metin = unicodedata.normalize("NFC", str(value))
+    # Excel'in kodladığı denetim karakteri: "dönüş_x0002_türür" (yumuşak
+    # tire artığı). Metne aynen geçip plana basılıyordu (Matematik 2).
+    metin = re.sub(r"_x[0-9A-Fa-f]{4}_", "", metin).replace("­", "")
+    return re.sub(r"[ \t]+", " ", metin).replace("\xa0", " ").strip()
 
 
 def flatten(value) -> str:
@@ -831,6 +840,69 @@ def _kosuyu_eslestir(kosular: list[list[str]], adaylar: list[dict]) -> list[tupl
     return eslesme
 
 
+_FARKLILASTIRMA = re.compile(r"(Zenginle[sş]tirme|Destekleme)\s*\d*\s*:", re.IGNORECASE)
+
+
+def _farklilastirmayi_ayir(metin: str) -> tuple[str, list[str]]:
+    """Kazanım/süreç hücresine karışmış farklılaştırma metnini ayırır.
+
+    Sosyal bilimler ve fen lisesi planlarında MEB, zorunlu zenginleştirme
+    uygulamasını ("*" ile işaretli) süreç bileşenlerinin altına AYNI hücreye
+    yazıyor: "… d) … Zenginleştirme: *Öğrencilere Birinci Coğrafya
+    Kongresi…". Bu süreç bileşeni değildir; pakette son adımın sonuna
+    yapışıp planda süreç bileşeni gibi basılıyordu (Coğrafya, Matematik,
+    Tarih SBL/FL). Ayrılan metin haftanın farklılaştırma alanına gider.
+    """
+    parcalar: list[str] = []
+    m = _FARKLILASTIRMA.search(metin)
+    if m:
+        parcalar.append(re.sub(r"\s+", " ", metin[m.start():]).strip())
+        metin = metin[:m.start()]
+    kalan = []
+    yildizda = False
+    for satir in metin.split("\n"):
+        if re.match(r"^\s*\*\s*\S", satir):
+            parcalar.append(satir.strip())
+            yildizda = True
+            continue
+        if yildizda:
+            # Yıldızlı uygulama alt satıra taşıyor ("… bu önlemler
+            # çerçevesinde\nkurulan kurumlar…"); boş satır ya da yeni madde
+            # gelene kadar o uygulamanın devamıdır.
+            if satir.strip() and not re.match(r"^\s*[a-zçğıöşü]\)", satir):
+                parcalar[-1] = f"{parcalar[-1]} {satir.strip()}"
+                continue
+            yildizda = False
+        # Satır içinde başlayan yıldızlı uygulama: "… yapar. *Programlama ile
+        # sanal deney hazırlama…" (Fizik FL). Yıldızdan satır sonuna kadarı.
+        m = re.search(r"\s\*(?=[A-ZÇĞİÖŞÜ])", satir)
+        if m:
+            parcalar.append(satir[m.start():].strip())
+            satir = satir[:m.start()]
+        kalan.append(satir)
+    return "\n".join(kalan), parcalar
+
+
+def _tekrar_basligi_sil(surec: str, kodlar: list[str]) -> str:
+    """Süreç hücresinde tekrarlanan kazanım başlığını siler.
+
+    TDE planında süreç hücresi iki kazanımın bileşenlerini alt alta verir
+    ve aralarına ikincinin başlığını tekrar yazar: "… c) … TDE3.3. Kural
+    Uygulayabilme a) TDE3.3.1. …". Başlık önceki adımın sonuna yapışıyordu.
+    Kazanım hücresinde zaten olan kodun başlığı burada silinir; alt kodlar
+    (TDE3.3.1) dokunulmaz."""
+    for kod in kodlar:
+        if not kod:
+            continue
+        # Kodun ardından BAŞLIK gelmeli; doğrudan "a)" geliyorsa o, kodun
+        # süreç bileşenleridir ("FB.6.1.2. a) …") ve silinmez. İlk sürüm
+        # bu ayrımı yapmıyordu ve Fen 5-7'de her kazanımın a) maddesini
+        # başlık sanıp siliyordu.
+        surec = re.sub(rf"(?<![\w.]){re.escape(kod)}\.(?!\d)\s+(?![a-zçğıöşü]\))[^\n]*?(?=\s[a-zçğıöşü]\)\s|$)",
+                       " ", surec)
+    return surec
+
+
 def _parca_ekle(hedef: list[dict], parca: dict) -> None:
     """Aynı kazanım bir haftanın birden çok satırında (birleşik hücre)
     tekrar gelebilir; ikinci kez eklenmez, adımları birleştirilir."""
@@ -845,8 +917,8 @@ def _parca_ekle(hedef: list[dict], parca: dict) -> None:
     hedef.append(parca)
 
 
-def hafta_kazanimlari(w_rows: list[tuple], cell, beceri_alanlari: dict[str, str]
-                      ) -> tuple[list[dict], list[str]]:
+def hafta_kazanimlari(w_rows: list[tuple], cell, beceri_alanlari: dict[str, str], ham=None
+                      ) -> tuple[list[dict], list[str], list[str]]:
     """Bir haftanın satırlarından YAPILANDIRILMIŞ kazanım listesi üretir.
 
     Önce bütün hücreler tek metne birleştirilip sonra koddan bölünüyordu;
@@ -865,17 +937,21 @@ def hafta_kazanimlari(w_rows: list[tuple], cell, beceri_alanlari: dict[str, str]
         METNE YAZILMAZ. Önce yazılıyordu ve adımın sonuna yapışıp PDF'e
         "…yön verir. Okuma:" olarak basılıyordu.
 
-    Döner: (kazanımlar, uyarılar)
+    Döner: (kazanımlar, uyarılar, hücreden ayrılan farklılaştırma metinleri)
     """
+    ham = ham or cell
     parcalar: list[dict] = []
     uyarilar: list[str] = []
+    farklar: list[str] = []
     for r in w_rows:
         satir_parcalari: list[dict] = []
         alanlar = ["outcome"] + list(beceri_alanlari)
         for alan in alanlar:
-            metin = cell(r, alan)
+            metin = ham(r, alan)
             if not metin:
                 continue
+            metin, ayrilan = _farklilastirmayi_ayir(metin)
+            farklar.extend(x for x in ayrilan if x not in farklar)
             for p in parse_outcomes(metin):
                 if not (p.get("code") or p.get("text") or p.get("steps")):
                     continue
@@ -886,7 +962,13 @@ def hafta_kazanimlari(w_rows: list[tuple], cell, beceri_alanlari: dict[str, str]
                 if not any(x.get("code") == p["code"] and x["text"] == p["text"] for x in satir_parcalari):
                     satir_parcalari.append(p)
 
-        surec = cell(r, "process")
+        surec = ham(r, "process")
+        if surec:
+            surec, ayrilan = _farklilastirmayi_ayir(surec)
+            farklar.extend(x for x in ayrilan if x not in farklar)
+            surec = re.sub(r"\s+", " ", surec).strip()
+            if not _KAZANIM_KODU_BASTA.match(surec):
+                surec = _tekrar_basligi_sil(surec, [p.get("code") for p in satir_parcalari])
         if surec:
             # Kodsuz kazanımlı planlar da var (Müzik 11-12, SBÇ, Temel
             # Matematik): kod yoksa satırın kodsuz kazanımı adımları alır.
@@ -894,15 +976,28 @@ def hafta_kazanimlari(w_rows: list[tuple], cell, beceri_alanlari: dict[str, str]
             # bileşenleri sessizce düşüyordu (102 hafta).
             kodlu = [p for p in satir_parcalari if p.get("code")] or list(satir_parcalari)
             if _KAZANIM_KODU_BASTA.match(surec) and not re.match(r"^\s*TDE", surec):
-                # Eski program: "KAZANIM AÇIKLAMASI" kodla başlar.
+                # Süreç hücresi KODLA başlıyor. İki anlamı var:
+                #   Maarif: "FB.6.4.2. a) … b) …" -> o kodun süreç bileşenleri
+                #   Eski program: "F.4.1.1.1. Kayaçların…" -> kazanım açıklaması
+                # Kod eşleşmesiyle doğrudan bağlanır; önce hepsi açıklama
+                # sayılıyordu ve Fen 5-7'nin adımları "açıklama"ya düşüyordu.
                 for q in parse_outcomes(surec):
-                    aciklama = " ".join(x for x in [q.get("text") or ""] + list(q.get("steps") or []) if x).strip()
                     hedef = next((p for p in kodlu if p["code"] == q.get("code")), None)
                     if hedef is None and kodlu:
                         hedef = kodlu[-1]
-                        uyarilar.append(f"açıklama kodu eşleşmedi: {q.get('code')}")
-                    if hedef is not None and aciklama:
-                        hedef["explanation"] = (hedef.get("explanation", "") + " " + aciklama).strip()
+                        uyarilar.append(f"süreç kodu eşleşmedi: {q.get('code')}")
+                    if hedef is None:
+                        continue
+                    if q.get("steps"):
+                        for a in q["steps"]:
+                            if a not in hedef["steps"]:
+                                hedef["steps"].append(a)
+                        if q.get("text"):
+                            hedef["explanation"] = (hedef.get("explanation", "") + " " + q["text"]).strip()
+                    else:
+                        aciklama = (q.get("text") or "").strip()
+                        if aciklama:
+                            hedef["explanation"] = (hedef.get("explanation", "") + " " + aciklama).strip()
             else:
                 kosular = _adim_kosulari(surec)
                 adimsiz = [p for p in kodlu if not p["steps"]]
@@ -949,7 +1044,7 @@ def hafta_kazanimlari(w_rows: list[tuple], cell, beceri_alanlari: dict[str, str]
     # etiketi, OTP yazısı) kazanım değildir.
     if any(p.get("code") for p in parcalar):
         parcalar = [p for p in parcalar if p.get("code")]
-    return parcalar, uyarilar
+    return parcalar, uyarilar, farklar
 
 
 def parcalardan_metin(parcalar: list[dict]) -> str:
@@ -1034,6 +1129,13 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
         if index == -1 or index >= len(row):
             return ""
         return flatten(row[index])
+
+    def cell_ham(row: tuple, field: str) -> str:
+        """Satır sonları KORUNMUŞ hücre metni (yıldızlı satırı ayırmak için)."""
+        index = columns.get(field, -1)
+        if index == -1 or index >= len(row):
+            return ""
+        return clean(row[index])
 
     # Bir haftanın içeriği birden fazla satıra yayılmış olabilir (Türkçe'de
     # metin alt satırda, yabancı dilde alt kazanımlar ardışık satırlarda gelir).
@@ -1175,7 +1277,10 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
             topic_parts.append(" - ".join(topics))
         topic = " - ".join(topic_parts) if topic_parts else ""
 
-        parcalar, uyarilar = hafta_kazanimlari(w_rows, cell, _BECERI_ALANLARI)
+        parcalar, uyarilar, ayrilan_fark = hafta_kazanimlari(w_rows, cell, _BECERI_ALANLARI, cell_ham)
+        for x in ayrilan_fark:
+            if x not in diff_list:
+                diff_list.append(x)
         for u in uyarilar:
             problems.append(f"{filename} / {sheet_name} / {week}. hafta: {u}")
         ham = fold(" ".join(ham_metin))
