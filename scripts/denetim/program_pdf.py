@@ -28,6 +28,7 @@ kod atıfları tanım sayılmaz.
 from __future__ import annotations
 
 import argparse
+import collections
 import os
 import json
 import re
@@ -160,10 +161,28 @@ def bolumler(metin: str) -> list[tuple[str, str]]:
     return out
 
 
+def _bolumu_normallestir(bolum: str, onek: str | None) -> str:
+    """Seçmeli programlarında MEB aynı belgede farklı yazımlar kullanıyor
+    (Beden Eğitimi ve Sporun Temelleri, Görgü Kuralları):
+      "BEST. 8.3.1."           -> "BEST.8.3.1."
+      "BEST.8.1.3.Antrenman"   -> "BEST.8.1.3. Antrenman"
+      "5.4.1. Farklı …"        -> "BEST.5.4.1. Farklı …" (öneksiz; belgenin öneki)
+      "a. Görgü kuralları …"   -> "a) Görgü kuralları …" (noktalı madde)
+    Yalnız öğrenme çıktıları bölümüne uygulanır."""
+    bolum = re.sub(r"(?m)^([ \t]*[A-ZÇĞİÖŞÜ]{2,5})\.[ \t]+(?=\d{1,2}\.\d{1,2}\.\d{1,2})", r"\1.", bolum)
+    bolum = re.sub(r"(?m)^([ \t]*[A-ZÇĞİÖŞÜ]{2,5}\.\d{1,2}\.\d{1,2}\.\d{1,2}\.)(?=[A-ZÇĞİÖŞÜ])", r"\1 ", bolum)
+    if onek:
+        bolum = re.sub(r"(?m)^([ \t]*)(\d{1,2}\.\d{1,2}\.\d{1,2}\.?[ \t]+[A-ZÇĞİÖŞÜ])", rf"\1{onek}.\2", bolum)
+    return re.sub(r"(?m)^([ \t]*[a-zçğıöşü])\.[ \t]+", r"\1) ", bolum)
+
+
 def standart_oku(metin: str) -> dict[str, list[dict]]:
     """kod -> geçiş listesi."""
     sonuc: dict[str, list[dict]] = {}
+    onekler = collections.Counter(re.findall(r"\b([A-ZÇĞİÖŞÜ]{2,5})\.\s?\d{1,2}\.\d{1,2}\.\d{1,2}", metin))
+    onek = onekler.most_common(1)[0][0] if onekler else None
     for tema, bolum in bolumler(metin):
+        bolum = _bolumu_normallestir(bolum, onek)
         tanimlar = list(_TANIM.finditer(bolum))
         for i, m in enumerate(tanimlar):
             kod = m.group(1)
