@@ -28,6 +28,7 @@ kod atıfları tanım sayılmaz.
 from __future__ import annotations
 
 import argparse
+import os
 import json
 import re
 import sys
@@ -190,7 +191,142 @@ def tablo_oku(metin: str) -> dict[str, list[dict]]:
     return sonuc
 
 
+_TR_KOD = re.compile(r"^T\.[DOKY]\.\d{1,2}\.\d{1,2}\.?$")
+
+
+def turkce_tablo_oku(yol: str) -> dict[str, list[dict]]:
+    """Ortaokul Türkçe "9. Tablo: Öğrenme Çıktıları, Süreç Bileşenleri ve
+    Açıklamalar" okuyucusu (sayfalar 90° döndürülmüş, yatay tablo).
+
+    Ölçülen düzen: kazanım başlığı KALIN, süreç bileşenleri İTALİK ve
+    ikisi de en sağdaki "kazanım sütununda"; sınıf kodları (T.D.5.1. …)
+    kalın ve ayrı sütunlarda; açıklama paragrafları italik ama kazanım
+    sütununun dışında. Satır sırası x koordinatıdır. Bir kod, kendinden
+    önceki son başlığa aittir."""
+    doc = pymupdf.open(yol)
+    sonuc: dict[str, list[dict]] = {}
+    basladi = False
+    for sayfa in doc:
+        # Tablo başlığı yalnızca İLK sayfada; sonraki sayfalar kod
+        # sütunlarından tanınır (yalnız ilk sayfayı okumak 347 kodun 12'sini
+        # veriyordu).
+        if "Süreç Bileşenleri ve Açıklamalar" in sayfa.get_text():
+            basladi = True
+        if not basladi:
+            continue
+        # Satır düzeyinde çalışılır: açıklama satırı yazı tipi değişen birkaç
+        # parçaya bölünebiliyor ve tek parçanın konumu sütun sınırını aşıyordu.
+        parcalar = []
+        for b in sayfa.get_text("dict")["blocks"]:
+            for satir in b.get("lines", []):
+                spans = [s for s in satir["spans"] if s["text"].strip()]
+                if not spans:
+                    continue
+                t = temizle("".join(s["text"] for s in satir["spans"])).strip()
+                kalin_harf = sum(len(s["text"].strip()) for s in spans if "Bold" in s["font"] or s["flags"] & 16)
+                kalin = kalin_harf * 2 > sum(len(s["text"].strip()) for s in spans)
+                # Yazı yönü (0,-1): satır y1'den BAŞLAR. Kazanım sütunundaki
+                # her satır sol kenardan (y1≈795) başlar; açıklama satırları
+                # kendi sütunlarından (y1≈537). Sütun üyeliği başlangıçtan
+                # ölçülür; bitişe (y0) bakmak kısa açıklama satırlarını
+                # ("lar yapılır") kazanım sütununa sızdırıyordu.
+                parcalar.append((round(satir["bbox"][0], 1), satir["bbox"][3], kalin, t))
+        if not any(k and _TR_KOD.match(t) for _, _, k, t in parcalar):
+            continue
+        esik = max(y for _, y, _, _ in parcalar) - 30
+        parcalar.sort(key=lambda p: (p[0], -p[1]))
+        bloklar: list[dict] = []
+        for x, y, kalin, t in parcalar:
+            if kalin and _TR_KOD.match(t):
+                if bloklar:
+                    bloklar[-1]["kodlar"].append(t.rstrip("."))
+                continue
+            if y <= esik:
+                continue  # açıklama ya da başlık şeridi
+            if kalin and (t.startswith("ALAN BECERİSİ") or t.startswith("ÖĞRENME ÇIKTISI")
+                          or re.fullmatch(r"\d{1,2}|\*", t)):
+                # tablo başlığı, sınıf sütunu başlığı ("5") ya da "*": MEB'de
+                # yıldız "bu kazanım bu sınıfta yok" demek (T.D.5.17 yok).
+                continue
+            if kalin:
+                if bloklar and not bloklar[-1]["adim"] and not bloklar[-1]["kodlar"]:
+                    bloklar[-1]["baslik"].append(t)  # çok satırlı başlık
+                else:
+                    bloklar.append({"baslik": [t], "adim": [], "kodlar": []})
+            elif bloklar:
+                bl = bloklar[-1]
+                # Kodlar geldikten sonra yalnızca açık kalan cümlenin devamı
+                # alınır; ardından gelen açıklama paragrafı adım değildir.
+                if bl["kodlar"] and (not bl["adim"] or bl["adim"][-1].rstrip().endswith((".", ":", ";"))):
+                    continue
+                bl["adim"].append(t)
+        for bl in bloklar:
+            baslik = tek_satir("\n".join(bl["baslik"]))
+            _, adimlar = _adimlara_bol("\n".join(bl["adim"]))
+            for kod in bl["kodlar"]:
+                sonuc.setdefault(kod, []).append({"kod": kod, "baslik": baslik, "adimlar": adimlar,
+                                                  "tema": "", "duzen": "turkce_tablo"})
+    return sonuc
+
+
+def turkce_2024_oku(metin: str) -> dict[str, list[dict]]:
+    """Ortaokul Türkçe 2024 programı (dikey sayfa) düzeni:
+
+        <başlık>            (-ebilme ile biter, nokta yok)
+        a) ... b) ...       (ortak süreç bileşenleri)
+        T.O.5.25.           (sınıf kodu)
+        <o sınıfa özgü açıklama>
+        T.O.6.25.
+        <açıklama> ...
+
+    Başlık, "a)" satırından önceki ve nokta ile biten son satırdan sonraki
+    satırlardır."""
+    sonuc: dict[str, list[dict]] = {}
+    satirlar = metin.split("\n")
+    baslik, adimlar = "", []
+    i = 0
+    while i < len(satirlar):
+        m = re.match(r"^\s*(T\.[DOKY]\.\d{1,2}\.\d{1,2})\.?\s*$", satirlar[i])
+        if m:
+            if baslik:
+                sonuc.setdefault(m.group(1), []).append(
+                    {"kod": m.group(1), "baslik": baslik, "adimlar": adimlar, "tema": "", "duzen": "turkce_2024"})
+            i += 1
+            continue
+        if re.match(r"^\s*a\)", satirlar[i]):
+            # geriye doğru başlığı topla
+            j = i - 1
+            bas = []
+            while j >= 0 and satirlar[j].strip() and not satirlar[j].rstrip().endswith((".", ":", ";")) \
+                    and not re.match(r"^\s*T\.[DOKY]\.\d", satirlar[j]) and len(bas) < 4:
+                bas.insert(0, satirlar[j])
+                j -= 1
+            # adımları ilk koda kadar topla
+            k = i
+            govde = []
+            while k < len(satirlar) and not re.match(r"^\s*T\.[DOKY]\.\d{1,2}\.\d{1,2}\.?\s*$", satirlar[k]):
+                govde.append(satirlar[k])
+                k += 1
+            # Sınıf sütunu başlığı ("5 6 7 8") başlığa, olmayan sınıfın "-"
+            # işareti adımın sonuna yapışıyor; ikisi de MEB metni değil.
+            baslik = re.sub(r"^(?:\d\s+)+", "", tek_satir("\n".join(bas)).lstrip("- ")).strip()
+            # Konuşma tablosunun işaret sütunları: "Sözlü Üretim ✔ Sözlü Etkileşim ✔"
+            baslik = re.sub(r"(?:Sözlü\s+(?:Üretim|Etkileşim)\s*✔\s*)+", "", baslik).strip()
+            _, adimlar = _adimlara_bol("\n".join(govde))
+            adimlar = [re.sub(r"(?:\s+-)+\s*$", "", x) for x in adimlar]
+            i = k
+            continue
+        i += 1
+    return sonuc
+
+
 def oku(yol: str) -> dict[str, list[dict]]:
+    if "1979_" in os.path.basename(yol) or "turkce_2024" in yol.lower():
+        return turkce_2024_oku(pdf_metni(yol))
+    if "turkce" in yol.lower() and "ortaokul" in yol.lower():
+        tablo = turkce_tablo_oku(yol)
+        if len(tablo) > 50:
+            return tablo
     metin = pdf_metni(yol)
     sonuc = standart_oku(metin)
     if len(sonuc) < 5:

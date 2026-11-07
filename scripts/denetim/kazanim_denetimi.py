@@ -42,11 +42,12 @@ def sinif_ve_onek(kod: str) -> tuple[str, str]:
     return (m.group(1), m.group(2)) if m else ("", "")
 
 
-def indeks_kur(pdf_dir: str, onbellek: str | None) -> dict[str, list[dict]]:
+def indeks_kur(pdf_dirler: list[str], onbellek: str | None) -> dict[str, list[dict]]:
     if onbellek and os.path.exists(onbellek):
         return json.load(open(onbellek, encoding="utf-8"))
     indeks: dict[str, list[dict]] = collections.defaultdict(list)
-    for dosya in sorted(os.listdir(pdf_dir)):
+    dosyalar = [(d, f) for d in pdf_dirler for f in sorted(os.listdir(d))]
+    for pdf_dir, dosya in dosyalar:
         if not dosya.lower().endswith(".pdf"):
             continue
         try:
@@ -96,13 +97,33 @@ def denetle(paket: list[dict], indeks: dict[str, list[dict]]) -> dict:
             for a in g["adimlar"]:
                 adim_sahibi[gevsek(adim_govdesi(a))].add(kod)
 
+    # Program sürümü seçimi: aynı dersin birden çok programı olabilir
+    # (Ortaokul Türkçe 2024: 403 kazanım, 2026: 365, numaralar farklı). Her
+    # ders × sınıf, kodlarının EN ÇOK geçtiği PDF ile karşılaştırılır;
+    # sürümleri karıştırmak sahte "eksik" ve yanlış "başlık" üretiyordu.
+    birincil: dict[tuple, str] = {}
+    vurus: dict[tuple, collections.Counter] = collections.defaultdict(collections.Counter)
+    for r in paket:
+        if r.get("isHolidayWeek") or r.get("isPlaceholder"):
+            continue
+        anahtar = (r["gradeLevel"], r["subjectName"], r.get("publisher") or "")
+        for parca in r.get("outcomeParts") or []:
+            kod = kod_anahtari(parca.get("code") or "")
+            for x in indeks.get(kod, []):
+                if gevsek(x["baslik"]) == gevsek(parca.get("text")):
+                    vurus[anahtar][x["pdf"]] += 2
+                else:
+                    vurus[anahtar][x["pdf"]] += 1
+    for anahtar, c in vurus.items():
+        birincil[anahtar] = c.most_common(1)[0][0]
+
     gruplar: dict[tuple, dict] = {}
     for r in paket:
         anahtar = (r["gradeLevel"], r["subjectName"], r.get("publisher") or "")
         g = gruplar.setdefault(anahtar, {
             "sinif": r["gradeLevel"], "ders": r["subjectName"], "yayin": r.get("publisher") or "",
             "program": r.get("sourceProgram") or "", "kaynak": r.get("sourcePortal") or "",
-            "ders_haftasi": 0, "kodlar": set(), "sorunlar": [],
+            "ders_haftasi": 0, "kodlar": set(), "sorunlar": [], "program_pdf": birincil.get(anahtar),
         })
         if r.get("isHolidayWeek") or r.get("isPlaceholder"):
             continue
@@ -114,10 +135,23 @@ def denetle(paket: list[dict], indeks: dict[str, list[dict]]) -> dict:
                 continue
             g["kodlar"].add(kod)
             gecisler = indeks.get(kod)
+            if not gecisler and re.match(r"^(\d{1,2}|H)\.", kod):
+                # MEB'in bazı yıllık planları kodu öneksiz yazıyor ("9.1.1");
+                # programda aynı sonekli ve AYNI başlıklı kod aranır.
+                adaylar = [k for k in indeks if k.endswith("." + kod)
+                           and any(gevsek(x["baslik"]) == gevsek(parca.get("text")) for x in indeks[k])]
+                if len(adaylar) == 1:
+                    g["sorunlar"].append({"tur": "onek_eksik", "hafta": r.get("weekNumber"),
+                                          "kod": kod, "resmi_kod": adaylar[0]})
+                    kod = adaylar[0]
+                    gecisler = indeks[kod]
             if not gecisler:
                 g["sorunlar"].append({"tur": "bulunamadi", "hafta": hafta, "kod": kod,
                                       "paket": parca.get("text")})
                 continue
+            secili = [x for x in gecisler if x["pdf"] == g["program_pdf"]]
+            if secili:
+                gecisler = secili
             p_ham = parca.get("steps") or []
             p_adim = [gevsek(adim_govdesi(a)) for a in p_ham]
             resmi = en_uygun_gecis(gecisler, r.get("unitTitle") or "", p_adim)
@@ -153,7 +187,8 @@ def denetle(paket: list[dict], indeks: dict[str, list[dict]]) -> dict:
         onekler.discard(("", ""))
         if not onekler:
             continue
-        resmi_kodlar = {k for k in indeks if sinif_ve_onek(k) in onekler}
+        resmi_kodlar = {k for k in indeks if sinif_ve_onek(k) in onekler
+                        and any(x["pdf"] == g["program_pdf"] for x in indeks[k])}
         for k in sorted(resmi_kodlar - g["kodlar"]):
             g["sorunlar"].append({"tur": "eksik", "kod": k, "resmi": indeks[k][0]["baslik"],
                                   "pdf": indeks[k][0]["pdf"]})
@@ -166,7 +201,7 @@ def denetle(paket: list[dict], indeks: dict[str, list[dict]]) -> dict:
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
-    ap.add_argument("--pdf-dir", required=True)
+    ap.add_argument("--pdf-dir", nargs="+", required=True)
     ap.add_argument("--paket", default=PAKET)
     ap.add_argument("--indeks", help="indeks önbelleği (json)")
     ap.add_argument("--rapor", required=True)
