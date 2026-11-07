@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -30,6 +31,13 @@ Future<void> main() async {
   // Donma izleyici: ana iş parçacığı 500 ms'den uzun bloke olursa loglar.
   // Yalnızca hata ayıklama derlemesinde çalışır.
   FreezeDetector.start();
+
+  // Gömülü Noto yazı tiplerinin (PDF) SIL Open Font License metni; lisanslar
+  // sayfasında görünür. Lisans dağıtılan yazı tipiyle birlikte verilmeli.
+  LicenseRegistry.addLicense(() async* {
+    final metin = await rootBundle.loadString('assets/fonts/OFL-Noto.txt');
+    yield LicenseEntryWithLineBreaks(const ['Noto Fonts (PDF)'], metin);
+  });
 
   // Yerel depoyu erkenden ısıt: ilk ekran açılırken platform kanalı hazır
   // olsun. Kullanıcı "öğrenciye basınca 20 saniye tepki yok" bildirdiğinde

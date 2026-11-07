@@ -55,14 +55,17 @@ class AnnualPlanPdfGenerator {
     final saat = (weeklyLessonHours != null && weeklyLessonHours.trim().isNotEmpty)
         ? weeklyLessonHours.trim()
         : (allWeeksPlanData.isNotEmpty
-            ? (allWeeksPlanData.first['meta']?['ders_saati']?.toString() ?? '2')
-            : '2');
+            ? (allWeeksPlanData.first['meta']?['ders_saati']?.toString() ?? '—')
+            : '—');
 
     // A4 Yatay (Landscape) Sayfa Formatı
     final landscapeFormat = format.landscape;
 
     pdf.addPage(
       pw.MultiPage(
+        // Varsayılan 20 sayfa sınırı aşılıyordu (TooManyPagesException):
+        // yıllık plan 41 haftayı ve haftada 24'e varan kazanımı (TDE 12, Türkçe 5) taşır.
+        maxPages: 200,
         pageFormat: landscapeFormat,
         margin: const pw.EdgeInsets.symmetric(horizontal: 20, vertical: 18),
         header: (context) => _tabloUstBasligi(
@@ -234,7 +237,17 @@ class AnnualPlanPdfGenerator {
 
         // Haftalık Plan Satırları
         for (int i = 0; i < haftalar.length; i++)
-          _haftaTabloSatiri(haftalar[i], i + 1, varsayilanSaat),
+          // Hafta numarası PLANDAN okunur, sıra indeksinden değil
+          // (bkz. PlanWeekBuilder.dersHaftaNo).
+          _haftaTabloSatiri(
+            haftalar[i],
+            int.tryParse(RegExp(r'\d+').firstMatch(
+                        (haftalar[i]['meta'] as Map?)?['hafta']?.toString() ?? '')
+                    ?.group(0) ??
+                '') ??
+                i + 1,
+            varsayilanSaat,
+          ),
       ],
     );
   }
@@ -264,7 +277,8 @@ class AnnualPlanPdfGenerator {
     final kazanimlarVeSurec = plan['kazanimlar_ve_surec'] as Map<String, dynamic>? ?? {};
     final ozelAlanlar = plan['ozel_alanlar'] as Map<String, dynamic>? ?? {};
 
-    final temaUnite = meta['tema_unite']?.toString() ?? '$haftaNo. Hafta';
+    final temaUnite = meta['tema_unite']?.toString() ?? '';
+    final durum = meta['durum']?.toString() ?? 'ders';
     final tarihAraligi = meta['tarih_araligi']?.toString() ?? '';
     final dersSaati = meta['ders_saati']?.toString() ?? varsayilanSaat;
 
@@ -277,9 +291,11 @@ class AnnualPlanPdfGenerator {
             .where((s) => s.isNotEmpty)
             .toList() ??
         [];
+    // Kaynakta yoksa uydurulmaz ("Haftalık program kazanımları işlenir."
+    // her boş haftaya basılıyordu).
     final ciktilarMetni = ciktilar.isNotEmpty
         ? _hucreListesi(ciktilar)
-        : 'Haftalık program kazanımları işlenir.';
+        : (durum == 'otp' ? 'Okul Temelli Planlama (MEB yıllık planı)' : '');
 
     // Konular / Süreç Bileşenleri
     final surecler = (kazanimlarVeSurec['surec_bilesenleri'] as List<dynamic>?)
@@ -287,18 +303,19 @@ class AnnualPlanPdfGenerator {
             .where((s) => s.isNotEmpty)
             .toList() ??
         [];
-    final surecMetni = surecler.isNotEmpty
-        ? _hucreListesi(surecler)
-        : '$temaUnite işleniş ve pekiştirme adımları.';
+    final surecMetni = surecler.isNotEmpty ? _hucreListesi(surecler) : '';
 
-    // Yöntem ve Teknikler
-    const yontemler = 'Anlatım, Soru-Cevap, Beyin Fırtınası, Model Alma, Gösterip Yaptırma, Grup Çalışması, Akran Öğrenmesi';
+    // Yöntem-teknik ve araç-gereç MEB planında yok: öğretmen doldurur
+    // (Yönerge m.12/1-ç). Önce her haftaya aynı sabit liste basılıyordu.
+    const yontemler = '';
+    const aracGerec = '';
 
-    // Araç, Gereç ve Materyaller
-    const aracGerec = 'MEB Ders Kitabı, EBA Platformu, Etkileşimli Tahta, Çalışma Yaprakları, Görsel ve Dijital İçerikler';
-
-    // Ölçme ve Değerlendirme
-    const olcme = 'Gözlem Formu, Kontrol Listesi, Performans Görevi, Açık Uçlu Değerlendirme, Soru-Cevap';
+    // Ölçme ve değerlendirme: MEB yıllık planının kendi sütunu. Yıllık
+    // tablo dar; MEB metni (TDE'de paragraflar) satırı sayfadan uzun
+    // yapıyor ve tablo satırı bölünemediği için PDF üretilemiyordu
+    // (TooManyPagesException). Kısaltılır, kısaltıldığı yazılır; tamamı
+    // günlük plandadır.
+    final olcme = _kisalt(ozelAlanlar['olcme_degerlendirme']?.toString().trim() ?? '');
 
     // Açıklamalar / Belirli Gün ve Haftalar / Maarif Değer ve Becerileri
     final belirliGun = ozelAlanlar['belirli_gun_ve_haftalar']?.toString().trim() ?? '';
@@ -314,9 +331,11 @@ class AnnualPlanPdfGenerator {
     if (degerler.isNotEmpty) {
       aciklamaBuf.write('Değerler: $degerler');
     }
-    final aciklamaMetni = aciklamaBuf.toString().trim().isNotEmpty
-        ? aciklamaBuf.toString().trim()
-        : 'Ders içi etkinlik ve pekiştirme';
+    if (meta['otp_notu'] == true) {
+      aciklamaBuf.writeln();
+      aciklamaBuf.write('Haftanın bir bölümü okul temelli planlamaya ayrılmıştır.');
+    }
+    final aciklamaMetni = aciklamaBuf.toString().trim();
 
     final isTatil = temaUnite.toLowerCase().contains('tatil') || ciktilarMetni.toLowerCase().contains('tatil');
 
@@ -451,6 +470,12 @@ class AnnualPlanPdfGenerator {
   /// bağımlılık değil ve başka hiçbir dosya onu import etmiyor.)
   static String hucreListesiForTest(List<String> maddeler, {int sinir = 8}) =>
       _hucreListesi(maddeler, sinir: sinir);
+
+  static String _kisalt(String metin, {int sinir = 260}) {
+    if (metin.length <= sinir) return metin;
+    final kes = metin.lastIndexOf(' ', sinir);
+    return '${metin.substring(0, kes > 0 ? kes : sinir)} … (tamamı günlük planda)';
+  }
 
   static String _hucreListesi(List<String> maddeler, {int sinir = 8}) {
     if (maddeler.length <= sinir) {

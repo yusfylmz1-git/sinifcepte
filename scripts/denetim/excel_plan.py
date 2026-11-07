@@ -55,7 +55,9 @@ def ay_anahtari(s: str) -> str:
     return k if k in AYLAR else k.translate(str.maketrans("ıüşğöç", "iusgoc"))
 _TARIH = re.compile(rf"(\d{{1,2}})\s*(?:[-–—/]\s*\d{{1,2}}\s*)?\.?\s*({_AY_DESEN})", re.I)
 # Programlar arası bileşen kodları kazanım sayılmaz.
-_BILESEN = re.compile(r"^(SDB|D|OB|KB|E|AB|MAB|FBAB|SBAB|TAB|BTYAB|DB)\d", re.I)
+# Yalnız bileşen BİÇİMİ ("E1.1", "SDB2.3", "D14"): İngilizce eski programın
+# "E4.1.L1" kodu "E" ile başladığı için eğilim sanılıp atılıyordu.
+_BILESEN = re.compile(r"^(SDB|D|OB|KB|E|AB|MAB|FBAB|SBAB|TAB|BTYAB|DB)\d{1,2}(?:\.\d{1,2})?$", re.I)
 _KOD_BUL = re.compile(rf"(?<![\w.])({KOD})(?![\w])")
 # MEB'in bazı lise planları kodu ÖNEKSİZ yazıyor: "9.1.1." (Kimya),
 # "H.1.1." (Matematik hazırlık). Yalnız satır başında aranır; metin içi
@@ -155,7 +157,7 @@ def sinif_bul(sayfa_adi: str, dosya_adi: str) -> str | None:
     if re.fullmatch(r"\s*(sayfa|sheet)\s*\d*\s*", s):
         # DÖGM dosyaları tek sayfa ("Sayfa1"); sınıf dosya adında: dkab5, kuran10.
         ad = kucuk(os.path.basename(dosya_adi)).replace("2026-2027", " ").replace("2025-2026", " ")
-        if re.search(r"orta(o|ö)?(ğ|g)?retim\d|ortaokul\d", ad):
+        if re.search(r"orta(o|ö)*(ğ|g)?retim\d|ortaokul\d", ad):  # "ortaoogretim1" (MEB yazımı)
             return None  # Temel Dinî Bilgiler 1/2: sınıf değil düzey
         if "hazirlik" in ad or "hazırlık" in ad:
             return "H"

@@ -61,6 +61,7 @@ class PdfTrFonts {
           .timeout(_asetZamanAsimi);
       _regular = pw.Font.ttf(r);
       _bold = pw.Font.ttf(b);
+      _yedekler = await _yedekleriYukle();
       return (regular: _regular!, bold: _bold!);
     } finally {
       // Hata durumunda yeniden denenebilsin.
@@ -68,11 +69,31 @@ class PdfTrFonts {
     }
   }
 
+  /// Yedek yazı tipleri (bkz. [theme]). Yüklenemezse belge yine üretilir;
+  /// yalnızca o karakterler kutu çıkar.
+  static List<pw.Font> _yedekler = const [];
+
+  static Future<List<pw.Font>> _yedekleriYukle() async {
+    final out = <pw.Font>[];
+    for (final yol in const [
+      'assets/fonts/NotoNaskhArabic-Regular.ttf',
+      'assets/fonts/NotoSansMath-Regular.ttf',
+    ]) {
+      try {
+        out.add(pw.Font.ttf(await rootBundle.load(yol).timeout(_asetZamanAsimi)));
+      } catch (e) {
+        debugPrint('PdfTrFonts: yedek yazı tipi yüklenemedi ($yol): $e');
+      }
+    }
+    return out;
+  }
+
   @visibleForTesting
   static void resetCache() {
     _regular = null;
     _bold = null;
     _yukleme = null;
+    _yedekler = const [];
   }
 
   /// Belgeyi bayta çevirir.
@@ -139,7 +160,11 @@ class PdfTrFonts {
       bold: f.bold,
       italic: f.regular,
       boldItalic: f.bold,
-      fontFallback: [f.regular, f.bold],
+      // Arapça (hedef kelimeler) ve matematik işaretleri (∈ ≠ √ ≤ ≥ ∞)
+      // NotoSans'ta yok; 7 Kasım 2026 taramasında 20.000+ Arapça harf ve
+      // 563 işaret PDF'te boş kare çıkıyordu. `pdf` paketi Arapçayı
+      // kendisi birleştirir (bidi); yalnızca harfleri olan yazı tipi gerekir.
+      fontFallback: [f.regular, f.bold, ..._yedekler],
     );
   }
 

@@ -28,7 +28,7 @@ class DatabaseHelper {
 
   /// Şema sürümü. Yedekten geri yüklemede "daha yeni sürümün yedeği"
   /// denetimi de buna bakar; tek yerde durur.
-  static const int veritabaniSurumu = 29;
+  static const int veritabaniSurumu = 30;
 
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
@@ -732,7 +732,10 @@ class DatabaseHelper {
         -- Maarif'in yururlukte olmadigi 4, 8 ve 12. siniflar dahil.
         is_maarif $intType DEFAULT 0,
         source_portal $textNullable,
-        source_program $textNullable
+        source_program $textNullable,
+        -- MEB yillik planinin hafta sutunlari (JSON): ders saati,
+        -- olcme-degerlendirme, belirli gun, OTP notu, bos hafta.
+        plan_meta $textNullable
       )
     ''');
 
@@ -975,6 +978,18 @@ class DatabaseHelper {
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 30) {
+      // MEB yıllık planının hafta sütunları (ders saati, ölçme-
+      // değerlendirme, belirli gün, OTP notu, boş hafta). Tek JSON
+      // sütunu; satırlar kazanım paketi 10 ile yeniden tohumlanır, ALTER
+      // ile eklenen sütun eski satırlarda boş kalmaz (bkz. kazanimPaketSurumu).
+      try {
+        await db.execute('ALTER TABLE curriculum_outcomes ADD COLUMN plan_meta TEXT');
+      } catch (e) {
+        debugPrint('DB Upgrade (curriculum_outcomes.plan_meta): $e');
+      }
+    }
+
     if (oldVersion < 29) {
       // Arti-eksi listesi. Yeni tablo, ALTER yok.
       await artiEksiTablosunuKur(db);
@@ -1638,6 +1653,7 @@ class DatabaseHelper {
   /// | 5 | MEB TYMM eksiksiz plan entegrasyonu ve Planlanmamış Hafta/OTP temizliği |
   /// | 6 | teaching_week_number geriye dönük doldurma (plan üretimi bu sütuna bağlandı) |
   /// | 9 | Takvim 41 hafta (karne 25 Haziran 2027): resmî planların 14-25 Haziran haftaları eklendi |
+  /// | 10 | 7 Kasım 2026 denetimi: kazanım yapısı MEB planından satır satır, uydurma metin yok; `plan_meta` sütunu |
   ///
   /// ## 6'ya neden çıkıldı
   /// `teaching_week_number` sütunu tabloya ALTER TABLE ile sonradan
@@ -1647,7 +1663,7 @@ class DatabaseHelper {
   /// tatil süzgecini bu sütuna bağlayınca tüm satırlar elendi ve ekran
   /// "plan bulunamadı" dedi — cihazda bire bir gözlendi. Sürümü artırmak
   /// yeniden tohumlamayı tetikler ve sütunu doldurur.
-  static const int kazanimPaketSurumu = 9;
+  static const int kazanimPaketSurumu = 10;
 
   static const String _kKazanimPaketKey = 'curriculum_asset_version';
 

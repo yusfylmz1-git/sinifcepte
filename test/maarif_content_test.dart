@@ -59,7 +59,9 @@ void main() {
         -- alması gerekirken almıyordu.
         is_maarif INTEGER DEFAULT 0,
         source_portal TEXT,
-        source_program TEXT
+        source_program TEXT,
+        -- DB v30: MEB yillik planinin hafta sutunlari (JSON).
+        plan_meta TEXT
       )
     ''');
     return db;
@@ -99,6 +101,41 @@ void main() {
         ],
         'dateRange': {'formatted': '8-12 Eylül 2026'},
       };
+
+  group('Paket 10 alanlari (7 Kasim 2026)', () {
+    test('KRITIK: aciklama, grup basligi, resmi ad ve hafta sutunlari telefona ulasir', () async {
+      // Model bu alanlari tanimiyordu: paket tasisa bile tohumlama
+      // `fromJson -> toMap` zincirinde sessizce dusuyordu.
+      final db = await sema();
+      final json = ornekJson()
+        ..['lessonHours'] = '3+(2)*'
+        ..['assessment'] = 'Gözlem formu'
+        ..['hasOtpNote'] = true
+        ..['outcomeParts'] = [
+          {
+            'code': 'C.1.2',
+            'text': 'Konuşmanın konusunu belirler.',
+            'steps': <String>[],
+            'explanation': 'Konuşma türleri örneklerle açıklanır.',
+            'groupTitle': 'SÖZLÜ İLETİŞİM KAZANIMLARI',
+            'programTitle': 'Süreci Değerlendirebilme',
+            'programRef': 'EK 6',
+          }
+        ];
+      await db.insert('curriculum_outcomes',
+          CurriculumOutcomeModel.fromJson(json).toMap()..remove('id'));
+      final geri = CurriculumOutcomeModel.fromMap((await db.query('curriculum_outcomes')).single);
+      final p = geri.outcomeParts.single;
+      expect(p.explanation, 'Konuşma türleri örneklerle açıklanır.');
+      expect(p.groupTitle, 'SÖZLÜ İLETİŞİM KAZANIMLARI');
+      expect(p.programTitle, 'Süreci Değerlendirebilme');
+      expect(p.programRef, 'EK 6');
+      expect(geri.lessonHours, '3+(2)*');
+      expect(geri.assessment, 'Gözlem formu');
+      expect(geri.hasOtpNote, isTrue);
+      await db.close();
+    });
+  });
 
   group('Tohumlama yolu: JSON -> model -> veritabani -> model', () {
     test('KRITIK: Maarif icerigi kartlara ulasiyor', () async {

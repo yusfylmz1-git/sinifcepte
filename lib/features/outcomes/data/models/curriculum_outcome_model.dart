@@ -234,6 +234,29 @@ class CurriculumOutcomeModel {
   final String? maarifSkills; // Alan ve Kavramsal Beceriler (KB/AB/SDB)
   final String? differentiation; // Zenginleştirme / Destekleme İpuçları
 
+  /// MEB yıllık planının o haftaya yazdığı sütunlar (paket 10):
+  /// `lessonHours` ("3+(2)*"), `assessment`, `specialDays`, `hasOtpNote`
+  /// (kazanımla birlikte OTP), `calendarNotes` (bayram şeridi),
+  /// `isPlaceholder` (MEB o haftaya içerik yazmamış), `isContinuation`,
+  /// `sourceFile` / `sourceSheet`. Önce ders saati elle tutulan tablodan
+  /// tahmin ediliyordu; MEB planı haftaya özgü saati ("2+(1)*") veriyor.
+  final Map<String, dynamic> planMeta;
+
+  /// MEB planındaki haftalık ders saati metni; yoksa null.
+  String? get lessonHours => _metinOrNull(planMeta['lessonHours']);
+
+  /// MEB planının ölçme-değerlendirme sütunu; yoksa null.
+  String? get assessment => _metinOrNull(planMeta['assessment']);
+
+  /// MEB planının belirli gün ve haftalar sütunu; yoksa null.
+  String? get specialDays => _metinOrNull(planMeta['specialDays']);
+
+  /// Haftanın bir bölümü okul temelli planlamaya ayrılmış (kazanımla birlikte).
+  bool get hasOtpNote => planMeta['hasOtpNote'] == true;
+
+  /// MEB o haftaya içerik yazmamış; plan boş basılır, uydurulmaz.
+  bool get isPlaceholder => planMeta['isPlaceholder'] == true;
+
   const CurriculumOutcomeModel({
     this.id,
     required this.docId,
@@ -268,6 +291,7 @@ class CurriculumOutcomeModel {
     this.maarifValues,
     this.maarifSkills,
     this.differentiation,
+    this.planMeta = const {},
   });
 
   CurriculumOutcomeModel copyWith({
@@ -304,6 +328,7 @@ class CurriculumOutcomeModel {
     String? maarifValues,
     String? maarifSkills,
     String? differentiation,
+    Map<String, dynamic>? planMeta,
   }) {
     return CurriculumOutcomeModel(
       id: id ?? this.id,
@@ -339,6 +364,7 @@ class CurriculumOutcomeModel {
       maarifValues: maarifValues ?? this.maarifValues,
       maarifSkills: maarifSkills ?? this.maarifSkills,
       differentiation: differentiation ?? this.differentiation,
+      planMeta: planMeta ?? this.planMeta,
     );
   }
 
@@ -378,6 +404,7 @@ class CurriculumOutcomeModel {
       maarifValues: map['maarif_values'] as String?,
       maarifSkills: map['maarif_skills'] as String?,
       differentiation: map['differentiation'] as String?,
+      planMeta: _mapFromDbText(map['plan_meta'] as String?),
     );
   }
 
@@ -418,6 +445,7 @@ class CurriculumOutcomeModel {
       'maarif_values': maarifValues,
       'maarif_skills': maarifSkills,
       'differentiation': differentiation,
+      'plan_meta': planMeta.isEmpty ? null : jsonEncode(planMeta),
     };
   }
 
@@ -459,8 +487,18 @@ class CurriculumOutcomeModel {
       maarifValues: json['maarifValues'] as String?,
       maarifSkills: json['maarifSkills'] as String?,
       differentiation: json['differentiation'] as String?,
+      planMeta: {
+        for (final k in planMetaKeys)
+          if (json[k] != null && json[k] != false && json[k] != '') k: json[k],
+      },
     );
   }
+
+  /// Paket kaydından `planMeta`ya taşınan alanlar (scripts/maarif/build_curriculum.py).
+  static const planMetaKeys = <String>[
+    'lessonHours', 'assessment', 'specialDays', 'hasOtpNote', 'calendarNotes',
+    'isPlaceholder', 'isContinuation', 'sourceFile', 'sourceSheet',
+  ];
 
   Map<String, dynamic> toJson() {
     return {
@@ -495,6 +533,7 @@ class CurriculumOutcomeModel {
       'maarifValues': maarifValues,
       'maarifSkills': maarifSkills,
       'differentiation': differentiation,
+      ...planMeta,
     };
   }
 
@@ -546,6 +585,12 @@ class OutcomePart {
     this.text = '',
     this.steps = const [],
     this.lead,
+    this.explanation,
+    this.groupTitle,
+    this.programTitle,
+    this.skill,
+    this.programRef,
+    this.explanationRef,
   });
 
   /// Kazanım kodu (ör. "MAT.5.1.2"). Kaynakta kod yoksa null olabilir.
@@ -560,11 +605,43 @@ class OutcomePart {
   /// İlk kazanımdan önce gelen ünite/konu başlığı (yalnızca ilk blokta).
   final String? lead;
 
+  /// MEB planının "KAZANIM AÇIKLAMASI" metni (eski programlar) ya da
+  /// maddeden önceki harfsiz cümle.
+  ///
+  /// 7 Kasım 2026'ya kadar bu alan modelde YOKTU: paket taşısa bile
+  /// tohumlama `fromJson -> toMap` zincirinde sessizce düşüyordu.
+  final String? explanation;
+
+  /// MEB'in grup başlığı: "OKUMA (METNİ ANLAMA VE ÇÖZÜMLEME) KAZANIMLARI"
+  /// (TDE 12), "ARP.6.1.1. DİNLEME/İZLEME-ANLAMLANDIRMA" (Arapça).
+  final String? groupTitle;
+
+  /// Programdaki resmî kazanım adı; kazanım metni temaya özgü cümleyse
+  /// (TDE: "TDE4.4. Süreci Değerlendirebilme").
+  final String? programTitle;
+
+  /// Türkçe beceri alanı ("Dinleme/İzleme", "Okuma"…).
+  final String? skill;
+
+  /// Kazanım planda yazılı değil, programdan açıldı ("EK 6"): MEB planı
+  /// "C.1.2-C.1.17 kazanım ve açıklamaları için bkz. EK 6" diyor.
+  final String? programRef;
+
+  /// Kazanım planda, açıklaması programdan alındı ("EK 2").
+  final String? explanationRef;
+
   bool get isEmpty => (code == null || code!.isEmpty) &&
       text.trim().isEmpty && steps.isEmpty;
 
   factory OutcomePart.fromJson(Map<String, dynamic> json) {
     final rawSteps = json['steps'];
+    String? metin(String anahtar) {
+      final v = json[anahtar];
+      if (v is! String) return null;
+      final t = v.trim();
+      return t.isEmpty ? null : t;
+    }
+
     return OutcomePart(
       code: json['code'] as String?,
       text: json['text'] as String? ?? '',
@@ -572,6 +649,12 @@ class OutcomePart {
           ? rawSteps.map((e) => e.toString()).toList()
           : const [],
       lead: json['lead'] as String?,
+      explanation: metin('explanation'),
+      groupTitle: metin('groupTitle'),
+      programTitle: metin('programTitle'),
+      skill: metin('skill'),
+      programRef: metin('programRef'),
+      explanationRef: metin('explanationRef'),
     );
   }
 
@@ -580,6 +663,12 @@ class OutcomePart {
         'text': text,
         'steps': steps,
         if (lead != null) 'lead': lead,
+        if (explanation != null) 'explanation': explanation,
+        if (groupTitle != null) 'groupTitle': groupTitle,
+        if (programTitle != null) 'programTitle': programTitle,
+        if (skill != null) 'skill': skill,
+        if (programRef != null) 'programRef': programRef,
+        if (explanationRef != null) 'explanationRef': explanationRef,
       };
 
   static List<OutcomePart> listFromJson(Object? raw) {
@@ -615,6 +704,22 @@ List<String> _stringListFromJson(Object? raw) {
 }
 
 /// SQLite'ta JSON metni olarak saklanan listeyi çözer.
+String? _metinOrNull(Object? v) {
+  if (v == null) return null;
+  final t = v.toString().trim();
+  return t.isEmpty ? null : t;
+}
+
+Map<String, dynamic> _mapFromDbText(String? text) {
+  if (text == null || text.trim().isEmpty) return const {};
+  try {
+    final v = jsonDecode(text);
+    return v is Map ? Map<String, dynamic>.from(v) : const {};
+  } catch (_) {
+    return const {};
+  }
+}
+
 List<String> _stringListFromDbText(String? text) {
   if (text == null || text.trim().isEmpty) return const [];
   try {

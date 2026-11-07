@@ -710,7 +710,13 @@ class _DailyPlansViewState extends ConsumerState<DailyPlansView> {
             ?.map((e) => e.toString())
             .toList() ??
         [];
-    final ilkKazanim = ciktilar.isNotEmpty ? ciktilar.first : 'Haftalık ders işlenişi';
+    // Kazanım yoksa uydurulmaz; haftanın MEB'deki durumu yazılır.
+    final ilkKazanim = ciktilar.isNotEmpty
+        ? ciktilar.first
+        : switch (meta['durum']) {
+            'otp' => 'Okul Temelli Planlama',
+            _ => 'MEB planında bu hafta için kazanım yok',
+          };
 
     final acikMi = _acikKartHaftalari.contains(haftaNo);
 

@@ -214,51 +214,71 @@ void main() {
     });
   });
 
-  group('Etkinlik metinleri', () {
-    test('KRITIK: "ogrencilerle tanisilir" yalnizca 1. haftada', () {
-      // Resmi etkinlik alani ders haftalarinin %56'sinda bos. Eski kod
-      // bos olan HER haftaya bu cumleyi basiyordu; mart ayindaki 22.
-      // haftanin planinda da "ogretim yilinin ilk dersi" yaziyordu.
-      final yirmiIkinci = PlanWeekBuilder.etkinlikAdimlari(
-        satir: satir(weekNumber: 24, teachingWeekNumber: 22),
-        haftaNo: 22,
-        temaBasligi: 'Gelenekler',
-        surecBilesenleri: const [],
-      );
+  group('Kaynaksiz metin yok (7 Kasim 2026)', () {
+    Map<String, dynamic> uret(Map<String, dynamic> kayit, {int hafta = 22}) =>
+        PlanWeekBuilder.haftaPlani(
+          satir: kayit,
+          haftaNo: hafta,
+          sinif: 5,
+          dersKodu: 'BILISIM',
+          takvimdenTarih: (_) => '',
+          ayrintili: true,
+        );
 
-      expect(
-        yirmiIkinci.any((a) => a.contains('ilk dersi')),
-        isFalse,
-        reason: '22. haftada tanisma metni olamaz',
-      );
+    test('KRITIK: ogretmen bolumu bos; sablon cumle uretilmez', () {
+      // Eski etkinlikAdimlari() bos haftalara "Etkilesimli tahta ve ders
+      // kitabi esliginde … temel kavramlar soru-cevap yontemiyle
+      // aciklanir." gibi kaynaksiz adimlar uretiyordu; dikkat cekme sorusu
+      // ("Bilisim teknolojileri deyince aklimiza neler geliyor?"),
+      // guduleme ve farklilastirma paragraflari da sabitti.
+      final surec = uret(satir(weekNumber: 24, teachingWeekNumber: 22))['ogretim_sureci']
+          as Map<String, dynamic>;
+      expect(surec['etkinlikler'], isEmpty);
+      for (final alan in ['dikkat_cekme', 'guduleme', 'derse_gecis', 'ozet',
+          'bireysel_etkinlikler', 'grupla_etkinlikler']) {
+        expect(surec[alan], '', reason: '$alan kaynaksiz doldurulmamali');
+      }
+      final fark = surec['farklilastirma'] as Map<String, dynamic>;
+      expect(fark['zenginlestirme'], '');
+      expect(fark['destekleme'], '');
     });
 
-    test('1. haftada tanisma metni korunur', () {
-      final ilk = PlanWeekBuilder.etkinlikAdimlari(
-        satir: satir(weekNumber: 1, teachingWeekNumber: 1),
-        haftaNo: 1,
-        temaBasligi: 'Oyun Dünyası',
-        surecBilesenleri: const [],
-      );
-
-      expect(ilk.any((a) => a.contains('ilk dersi')), isTrue);
+    test('KRITIK: beceri/deger alanlari kaynakta yoksa bos', () {
+      final ozel = uret(satir(weekNumber: 5, teachingWeekNumber: 5))['ozel_alanlar']
+          as Map<String, dynamic>;
+      for (final alan in ['sosyal_duygusal_ogrenme_becerileri', 'okuryazarlik_becerileri',
+          'degerler', 'kavramsal_beceriler', 'disiplinler_arasi_iliskiler', 'alan_becerileri']) {
+        expect(ozel[alan], '', reason: '$alan uydurulmamali');
+      }
     });
 
-    test('Resmi etkinlik varsa sablon yerine o kullanilir', () {
-      final adimlar = PlanWeekBuilder.etkinlikAdimlari(
-        satir: satir(
-          weekNumber: 5,
-          teachingWeekNumber: 5,
-          officialActivity:
-              'Ogrenciler metni sessizce okur ve anahtar kelimeleri belirler. '
-              'Ardindan grup calismasiyla kavram haritasi olusturulur.',
-        ),
-        haftaNo: 5,
-        temaBasligi: 'Konu',
-        surecBilesenleri: const [],
-      );
+    test('Resmi etkinlik varsa o basilir', () {
+      final surec = uret(satir(
+        weekNumber: 5,
+        teachingWeekNumber: 5,
+        officialActivity:
+            'Ogrenciler metni sessizce okur ve anahtar kelimeleri belirler. '
+            'Ardindan grup calismasiyla kavram haritasi olusturulur.',
+      ))['ogretim_sureci'] as Map<String, dynamic>;
+      expect((surec['etkinlikler'] as List).first, contains('sessizce okur'));
+    });
 
-      expect(adimlar.first, contains('sessizce okur'));
+    test('KRITIK: MEB planinin haftalik ders saati tablodan once gelir', () {
+      final kayit = satir(weekNumber: 9, teachingWeekNumber: 8)
+        ..['plan_meta'] = '{"lessonHours": "2+(1)*", "hasOtpNote": true}';
+      final plan = uret(kayit);
+      expect((plan['meta'] as Map)['ders_saati'], '2+(1)*');
+      expect((plan['meta'] as Map)['otp_notu'], isTrue);
+    });
+
+    test('KRITIK: MEB icerik yazmamissa kazanim uydurulmaz', () {
+      final kayit = satir(weekNumber: 30, teachingWeekNumber: 27)
+        ..['outcome_description'] = ''
+        ..['plan_meta'] = '{"isPlaceholder": true}';
+      final plan = uret(kayit);
+      expect((plan['meta'] as Map)['durum'], 'bos');
+      expect((plan['kazanimlar_ve_surec'] as Map)['ogrenme_ciktilari'], isEmpty,
+          reason: '"… Hafta Ogrenme Ciktisi" uydurulmaz');
     });
   });
 

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../../outcomes/data/models/curriculum_outcome_model.dart';
 import '../../../core/utils/name_formatter.dart';
 
@@ -240,75 +242,15 @@ class PlanWeekBuilder {
 
   /// PDF'te ders saati kolonuna yazılacak metin.
   ///
-  /// Bilinmeyen derste sayı UYDURULMAZ; öğretmenin elle doldurması için
+  /// Öncelik MEB yıllık planının o haftaya yazdığı saattir ("3+(2)*":
+  /// 3 saat ders, 2 saat okul temelli planlama). Yoksa haftalık ders
+  /// çizelgesi; o da yoksa sayı UYDURULMAZ, öğretmenin doldurması için
   /// çizgi basılır.
-  static String dersSaatiMetni(int sinif, String dersKodu) {
+  static String dersSaatiMetni(int sinif, String dersKodu, {String? planSaati}) {
+    final plan = planSaati?.trim() ?? '';
+    if (plan.isNotEmpty) return plan;
     final saat = haftalikDersSaati(sinif, dersKodu);
     return saat?.toString() ?? '—';
-  }
-
-  /// Haftanın öğretim etkinlikleri.
-  ///
-  /// ## Neden hafta numarasına bakılıyor
-  /// Resmî etkinlik alanı ders haftalarının %56'sında (9065 satırın
-  /// 5043'ünde) boş. Eski kod boş olan HER haftaya "Öğretim yılının ilk
-  /// dersi olduğu için öğrencilerle tanışılır" cümlesini basıyordu —
-  /// mart ayındaki 22. haftanın planında bile. 5. sınıf Türkçe'de bu
-  /// alan 35 haftanın hepsinde boş, yani öğretmen 35 kez "ilk ders"
-  /// yazan bir plan indiriyordu.
-  ///
-  /// Tanışma metni yalnızca 1. haftada kullanılır. Diğer haftalarda
-  /// dersin kendi Maarif özeti (`maarif_summary`, veride %100 dolu)
-  /// kaynak alınır.
-  static List<String> etkinlikAdimlari({
-    required Map<String, dynamic> satir,
-    required int haftaNo,
-    required String temaBasligi,
-    required List<String> surecBilesenleri,
-  }) {
-    final resmiEtkinlik = (satir['official_activity'] ?? '').toString().trim();
-
-    if (resmiEtkinlik.isNotEmpty) {
-      final cumleler = resmiEtkinlik
-          .replaceAll(RegExp(r'FARKLILAŞTIRMA.*$', caseSensitive: false), '')
-          .replaceAll(RegExp(r'ÖĞRETMEN YANSITMALARI.*$', caseSensitive: false), '')
-          .split(RegExp(r'(?<=[.!?])\s+'))
-          .map((s) => s.trim())
-          .where((s) => s.length > 15 && !s.contains('http') && !s.contains('karekod'))
-          .toList();
-      if (cumleler.isNotEmpty) return cumleler.take(5).toList();
-    }
-
-    final adimlar = <String>[];
-
-    // Tanışma YALNIZCA gerçekten ilk haftada.
-    if (haftaNo == 1) {
-      adimlar.add(
-        'Öğretim yılının ilk dersi olduğu için öğrencilerle tanışılır, dersin içeriği ve işleyişi hakkında bilgi verilir.',
-      );
-      adimlar.add(
-        'Ders işlenişinde izlenecek yöntemler ve derslik kuralları beyin fırtınası yöntemiyle öğrencilerle birlikte belirlenir.',
-      );
-    }
-
-    final ozet = (satir['maarif_summary'] ?? '').toString().trim();
-    if (ozet.isNotEmpty) {
-      adimlar.add(ozet);
-    }
-
-    adimlar.add(
-      'Etkileşimli tahta ve ders kitabı eşliğinde $temaBasligi konusuna ilişkin temel kavramlar soru-cevap yöntemiyle açıklanır.',
-    );
-
-    for (final adim in surecBilesenleri.take(3)) {
-      adimlar.add(adim);
-    }
-
-    adimlar.add(
-      'Kazanım pekiştirme ve değerlendirme etkinlikleriyle ders sonlandırılır.',
-    );
-
-    return adimlar;
   }
 
   /// Plan üretilebilir mi?
@@ -325,23 +267,41 @@ class PlanWeekBuilder {
       'paketinde bulunmuyor. Plan üretilebilmesi için kazanım verisinin '
       'pakete eklenmesi gerekir.';
 
-  /// Bir ders haftasının tam plan haritasını kurar.
+  /// Satırın `plan_meta` sütunu (MEB yıllık planının hafta sütunları).
+  static Map<String, dynamic> planMeta(Map<String, dynamic> satir) {
+    final ham = satir['plan_meta'];
+    if (ham is Map) return Map<String, dynamic>.from(ham);
+    if (ham is String && ham.trim().isNotEmpty) {
+      try {
+        final v = jsonDecode(ham);
+        if (v is Map) return Map<String, dynamic>.from(v);
+      } catch (_) {}
+    }
+    return const {};
+  }
+
+  static String _metin(Object? v) => (v ?? '').toString().trim();
+
+  /// Bir ders haftasının plan haritasını kurar.
   ///
-  /// ## Neden burada
-  /// Bu mantık iki ekrana (`annual_plans_view`, `daily_plans_view`)
-  /// `_donustur` adıyla KOPYALANMIŞTI ve kopyalar birbirinden sapmıştı:
-  /// SDB varsayılan metni, disiplinler arası ilişki cümlesi ve yıl sonu
-  /// haftası üçü de farklıydı. Daha önce aynı kopyalardan bir tarih
-  /// hatası çıkmıştı (bkz. `tarihAraligi`).
+  /// ## 7 Kasım 2026: kaynakta olmayan satır basılmaz
+  /// Önceki sürüm boş kalan her alanı sabit cümleyle dolduruyordu: SDB,
+  /// okuryazarlık ve değer listeleri, "Kavramsal Çözümleme ve Bilgi
+  /// Toplama", disiplinler arası ilişki cümlesi, dikkat çekme sorusu
+  /// ("Bilişim teknolojileri deyince aklınıza neler geliyor?"), güdüleme,
+  /// beş genel etkinlik adımı, farklılaştırma paragrafları, boş haftaya
+  /// "… Hafta Öğrenme Çıktısı". Hiçbirinin MEB kaynağı yoktu ve planı
+  /// imzalayan öğretmen bunu bilmiyordu.
   ///
-  /// Ayrıca iki kopya da ekran DURUMUNA bağlıydı (`_seciliSinif`,
-  /// `_seciliDersKodu`…), yani ekran açmadan plan üretmek imkânsızdı.
-  /// Sohbet asistanının "5. sınıf türkçe yıllık plan" diyebilmesi için
-  /// bu bağın kopması gerekiyordu: fonksiyon artık parametre alıyor.
+  /// Artık iki bölüm var (Ders Planı Yönergesi m.6/2, 7/2, 12/1-ç):
+  ///   - MEB bölümü: kazanım, süreç bileşeni, açıklama, ders saati,
+  ///     programlar arası bileşenler, ölçme-değerlendirme, farklılaştırma,
+  ///     belirli gün — yalnızca MEB yıllık planından / öğretim programından.
+  ///   - Öğretmen bölümü: öğrenme-öğretme uygulamaları, araç-gereç,
+  ///     sınıfa özel uyarlama, yansıtma — boş; öğretmen doldurur.
+  /// Kaynağı olmayan MEB alanı BOŞ döner; PDF onu boş satır olarak basar.
   ///
-  /// [ayrintili] günlük plan içindir: dikkat çekme, güdüleme, derse
-  /// geçiş, etkinlik adımları, özet ve farklılaştırma yalnızca orada
-  /// basılır. Yıllık PDF `ogretim_sureci` alanlarını hiç okumaz.
+  /// [ayrintili] günlük plan içindir; yıllık PDF `ogretim_sureci`ni okumaz.
   static Map<String, dynamic> haftaPlani({
     required Map<String, dynamic> satir,
     required int haftaNo,
@@ -351,154 +311,93 @@ class PlanWeekBuilder {
     String? dersAdi,
     bool ayrintili = false,
   }) {
-    final ad = dersAdi ?? satir['subject_name']?.toString() ?? 'Ders';
-    final rawUnitTitle = (satir['unit_title'] ?? '').toString().trim();
-    final rawTopicTitle = (satir['topic_title'] ?? '').toString().trim();
-    final rawDesc = (satir['outcome_description'] ?? '').toString().trim();
-    final kazanimKodu = (satir['outcome_code'] ?? '').toString().trim();
+    final ad = dersAdi ?? _metin(satir['subject_name']);
+    final unite = _metin(satir['unit_title']);
+    final konuHam = _metin(satir['topic_title']);
+    final konu = konuHam.toLowerTr() == unite.toLowerTr() ? '' : konuHam;
+    final aciklamaHam = _metin(satir['outcome_description']);
     final parcalar =
         OutcomePart.listFromDbText(satir['outcome_parts'] as String?);
+    final meta = planMeta(satir);
 
-    // MEB resmî kazanımı veya ders konusu mevcut mu?
-    final bool gercekIcerik = parcalar.isNotEmpty ||
-        (kazanimKodu.isNotEmpty && kazanimKodu != 'TATIL') ||
-        (rawDesc.isNotEmpty &&
-            !rawDesc.toLowerTr().contains('planlanmamış') &&
-            !rawDesc.toLowerTr().contains('kazanım belirtilmemiş'));
+    final otpHaftasi = (satir['is_otp_week'] as int? ?? 0) == 1;
+    final otpNotu = meta['hasOtpNote'] == true;
+    final bosHafta = !otpHaftasi &&
+        (meta['isPlaceholder'] == true ||
+            (parcalar.isEmpty &&
+                aciklamaHam.isEmpty &&
+                _metin(satir['outcome_code']).isEmpty));
 
-    // Yalnızca gerçek konu/kazanım YOKSA zümre planlaması (OTP) sayılır.
-    final bool otpHaftasi = !gercekIcerik &&
-        (rawUnitTitle.toLowerTr().contains('planlanmamış') ||
-            rawTopicTitle.toLowerTr().contains('planlanmamış') ||
-            rawDesc.toLowerTr().contains('planlanmamış') ||
-            rawUnitTitle.toLowerCase().contains('okul temelli') ||
-            rawTopicTitle.toLowerCase().contains('okul temelli'));
-
-    String temizle(String s) => s
-        .replaceAll(
-            RegExp(r'OKUL TEMELLİ PLANLAMA\*?\s*[-/]?\s*',
-                caseSensitive: false),
-            '')
-        .replaceAll(RegExp(r'Planlanmamış Hafta', caseSensitive: false), '')
-        .trim();
-
-    final cleanUnit = temizle(rawUnitTitle);
-    final cleanTopic = temizle(rawTopicTitle);
-
-    final String tema;
-    if (cleanUnit.isNotEmpty && cleanTopic.isNotEmpty) {
-      tema = cleanUnit.toLowerCase() == cleanTopic.toLowerCase()
-          ? cleanUnit
-          : '$cleanUnit - $cleanTopic';
-    } else if (cleanTopic.isNotEmpty) {
-      tema = cleanTopic;
-    } else if (cleanUnit.isNotEmpty) {
-      tema = cleanUnit;
-    } else {
-      tema = haftaNo >= 35
-          ? 'Yıl Sonu Genel Değerlendirme ve Pekiştirme'
-          : 'Kazanım Pekiştirme ve Ara Değerlendirme';
-    }
-
+    // Kazanım blokları: MEB'in yazdığı yapı aynen.
+    final bloklar = <Map<String, dynamic>>[];
     final ciktilar = <String>[];
     final surec = <String>[];
-
-    if (parcalar.isNotEmpty) {
-      for (final p in parcalar) {
-        final kod = p.code?.trim() ?? '';
-        final metin = p.text.trim();
-        if (metin.isNotEmpty) {
-          ciktilar.add(
-              kod.isNotEmpty && !metin.startsWith(kod) ? '$kod. $metin' : metin);
-        }
-        for (final adim in p.steps) {
-          final t = adim.trim();
-          if (t.isNotEmpty && !surec.contains(t)) surec.add(t);
-        }
+    for (final p in parcalar) {
+      final kod = p.code?.trim() ?? '';
+      final metin = p.text.trim();
+      bloklar.add({
+        'grup': p.groupTitle ?? '',
+        'kod': kod,
+        'resmi_ad': p.programTitle ?? '',
+        'beceri': p.skill ?? '',
+        'metin': metin,
+        'adimlar': p.steps,
+        'aciklama': p.explanation ?? '',
+        'kaynak_notu': p.programRef != null
+            ? 'Öğretim programından (${p.programRef})'
+            : (p.explanationRef != null
+                ? 'Açıklama öğretim programından (${p.explanationRef})'
+                : ''),
+      });
+      if (metin.isNotEmpty || kod.isNotEmpty) {
+        ciktilar.add(kod.isNotEmpty && !metin.startsWith(kod)
+            ? '$kod. $metin'.trim()
+            : metin);
       }
-    } else if (rawDesc.isNotEmpty &&
-        !rawDesc.toLowerTr().contains('planlanmamış') &&
-        !rawDesc.toLowerTr().contains('kazanım belirtilmemiş')) {
-      ciktilar.add(rawDesc);
-    } else if (otpHaftasi) {
-      ciktilar.add(
-        'MEB resmî çerçeve planı uyarınca; zümre öğretmenler kurulunca ders '
-        'kapsamında kararlaştırılan kazanım pekiştirme, araştırma ve gözlem, '
-        'proje çalışmaları ve telafi/pekiştirme uygulamaları yürütülür.',
-      );
-      surec.addAll([
-        'a) Zümre öğretmenler kurulu kararları doğrultusunda belirlenen araştırma, gözlem ve proje hedefleri öğrencilerle paylaşılır.',
-        'b) Önceki ünitelerde yer alan temel kavram ve beceri eksiklikleri tespit edilerek kavram pekiştirme etkinlikleri yürütülür.',
-        'c) Çoklu ortam materyalleri, çalışma yaprakları ve etkileşimli tahta uygulamalarıyla pekiştirme çalışmaları tamamlanır.',
-      ]);
+      for (final adim in p.steps) {
+        final t = adim.trim();
+        if (t.isNotEmpty && !surec.contains(t)) surec.add(t);
+      }
+    }
+    // Yapılandırılmamış eski seçmeli kaydı: açıklama tek kazanım metnidir;
+    // metin yoksa yalnız MEB kodu basılır (kod da kaynaktır).
+    final kodHam = _metin(satir['outcome_code']);
+    if (parcalar.isEmpty && !otpHaftasi &&
+        (aciklamaHam.isNotEmpty || (kodHam.isNotEmpty && kodHam != 'TATIL'))) {
+      ciktilar.add(aciklamaHam.isNotEmpty ? aciklamaHam : '$kodHam.');
+      bloklar.add({
+        'grup': '',
+        'kod': kodHam,
+        'resmi_ad': '',
+        'beceri': '',
+        'metin': aciklamaHam,
+        'adimlar': const <String>[],
+        'aciklama': '',
+        'kaynak_notu': '',
+      });
     }
 
-    if (!otpHaftasi && ciktilar.isEmpty) {
-      final adimDeseni = RegExp(r'([a-z]\)\s*[^a-z\)]+)');
-      final eslesmeler = adimDeseni.allMatches(rawDesc);
-      if (eslesmeler.isNotEmpty) {
-        for (final m in eslesmeler) {
-          final s = m.group(1)?.trim();
-          if (s != null && s.isNotEmpty) surec.add(s);
-        }
-        final govde = rawDesc
-            .replaceAll(adimDeseni, '')
-            .trim()
-            .replaceAll(RegExp(r'\|\s*$'), '')
-            .trim();
-        ciktilar.add(kazanimKodu.isNotEmpty && !govde.startsWith(kazanimKodu)
-            ? '$kazanimKodu. $govde'
-            : (govde.isNotEmpty ? govde : '$ad $haftaNo. Hafta Öğrenme Çıktısı'));
+    // Programlar arası bileşenler: MEB planının kendi sütunları.
+    final sdb = <String>[], ob = <String>[], diger = <String>[];
+    for (final t in _metin(satir['maarif_skills'])
+        .split(RegExp(r',\s*|\s+(?=(?:SDB|OB|AB|KB|FBAB)\d)'))) {
+      final token = t.trim();
+      if (token.isEmpty) continue;
+      if (token.startsWith('SDB')) {
+        sdb.add(token);
+      } else if (token.startsWith('OB')) {
+        ob.add(token);
       } else {
-        ciktilar.add(kazanimKodu.isNotEmpty && !rawDesc.startsWith(kazanimKodu)
-            ? '$kazanimKodu. $rawDesc'
-            : (rawDesc.isNotEmpty
-                ? rawDesc
-                : '$ad $haftaNo. Hafta Öğrenme Çıktısı'));
+        diger.add(token);
       }
     }
 
-    // Beceriler ve değerler
-    final rawSkills = (satir['maarif_skills'] ?? '').toString().trim();
-    final rawValues = (satir['maarif_values'] ?? '').toString().trim();
-
-    var sdb = '';
-    var ob = '';
-    var abKb = '';
-    if (rawSkills.isNotEmpty) {
-      final sdbList = <String>[];
-      final obList = <String>[];
-      final digerList = <String>[];
-      for (final t in rawSkills
-          .split(RegExp(r',\s*|\s+(?=(?:SDB|OB|AB|KB|FBAB)\d)'))) {
-        final token = t.trim();
-        if (token.isEmpty) continue;
-        if (token.startsWith('SDB')) {
-          sdbList.add(token);
-        } else if (token.startsWith('OB')) {
-          obList.add(token);
-        } else {
-          digerList.add(token);
-        }
-      }
-      sdb = sdbList.join(', ');
-      ob = obList.join(', ');
-      abKb = digerList.join(', ');
-    }
-    if (sdb.isEmpty) {
-      sdb = 'SDB1.1. Kendini Tanıma (Öz Farkındalık), SDB1.2. Kendini '
-          'Düzenleme (Öz Düzenleme), SDB2.1. İletişim, SDB2.2. İş Birliği';
-    }
-    if (ob.isEmpty) {
-      ob = 'OB1. Bilgi Okuryazarlığı, OB2. Dijital Okuryazarlık, '
-          'OB4. Görsel Okuryazarlık';
-    }
-    if (abKb.isEmpty) {
-      abKb = 'Alan Becerileri ve Bilimsel Sorgulama, KB2.4. Çözümleme';
-    }
-    final degerler = rawValues.isNotEmpty
-        ? rawValues
-        : 'D3. Çalışkanlık, D4. Dostluk, D14. Saygı, D16. Sorumluluk';
+    final kaynakSayfa = _metin(meta['sourceSheet']);
+    final portal = _metin(satir['source_portal']);
+    final kaynak = _metin(meta['sourceFile']).isEmpty
+        ? ''
+        : 'MEB ${portal == 'dogm' ? 'DÖGM' : 'TTKB'} taslak çerçeve yıllık planı'
+            '${kaynakSayfa.isNotEmpty ? ' ($kaynakSayfa)' : ''}';
 
     final plan = <String, dynamic>{
       'meta': {
@@ -506,206 +405,86 @@ class PlanWeekBuilder {
         'sinif': '$sinif. Sınıf',
         'hafta': '$haftaNo. Hafta',
         'tarih_araligi': tarihAraligi(satir, takvimdenTarih),
-        'ders_saati': dersSaatiMetni(sinif, dersKodu),
-        'tema_unite': tema,
+        'ders_saati': dersSaatiMetni(sinif, dersKodu,
+            planSaati: _metin(meta['lessonHours'])),
+        'tema_unite': unite,
+        'konu': konu,
+        'durum': otpHaftasi ? 'otp' : (bosHafta ? 'bos' : 'ders'),
+        'otp_notu': otpNotu,
+        'kaynak': kaynak,
+        'tahmini_dagilim': (satir['is_estimated_schedule'] as int? ?? 0) == 1,
+        // Eski programlı ders (4, 8, 12): PDF başlığı "Maarif Modeli" demez.
+        'maarif': _metin(satir['source_program']) != 'legacy',
       },
       'kazanimlar_ve_surec': {
-        'ogrenme_ciktilari': ciktilar.isNotEmpty
-            ? ciktilar
-            : ['$ad $haftaNo. Hafta Öğrenme Çıktısı'],
+        'ogrenme_ciktilari': ciktilar,
         'surec_bilesenleri': surec,
+        'bloklar': bloklar,
       },
       'ozel_alanlar': {
-        'belirli_gun_ve_haftalar': otpHaftasi
-            ? 'Kazanım Pekiştirme ve Zümre Çalışmaları'
-            : (satir['specific_day_week']?.toString() ?? ''),
-        'alan_becerileri': abKb,
-        'kavramsal_beceriler': 'Kavramsal Çözümleme ve Bilgi Toplama',
-        'sosyal_duygusal_ogrenme_becerileri': sdb,
-        'okuryazarlik_becerileri': ob,
-        'degerler': degerler,
-        'disiplinler_arasi_iliskiler': 'Türkçe (anlama-ifade), Matematik '
-            '(mantıksal akıl yürütme), Fen Bilimleri (bilimsel sorgulama)',
+        'belirli_gun_ve_haftalar': _metin(meta['specialDays']),
+        'alan_becerileri': diger.join(', '),
+        'kavramsal_beceriler': '',
+        'sosyal_duygusal_ogrenme_becerileri': sdb.join(', '),
+        'okuryazarlik_becerileri': ob.join(', '),
+        'degerler': _metin(satir['maarif_values']),
+        'disiplinler_arasi_iliskiler': '',
+        'olcme_degerlendirme': _metin(meta['assessment']),
       },
     };
 
+    // Öğretim programının öğrenme-öğretme uygulaması (resmî metin); yoksa
+    // öğretmen bölümü boş kalır.
+    final resmiEtkinlik = _metin(satir['official_activity']);
+    final etkinlikler = resmiEtkinlik.isEmpty
+        ? <String>[]
+        : resmiEtkinlik
+            .split(RegExp(r'(?<=[.!?])\s+'))
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .toList();
+
     if (!ayrintili) {
-      plan['ogretim_sureci'] = {
-        'etkinlikler': [
-          'Dersin başında hazırbulunuşluk yoklaması ve kavramsal soru-cevap yürütülür.',
-          'Etkileşimli tahta ve ders kitabı eşliğinde temel kavramlar açıklanır.',
-          'Kazanım pekiştirme ve değerlendirme etkinlikleri tamamlanır.',
-        ],
-      };
+      plan['ogretim_sureci'] = {'etkinlikler': etkinlikler};
       return plan;
     }
 
-    // --- Günlük plan: öğretme-öğrenme süreci ---
-    final resmiEtkinlik = (satir['official_activity'] ?? '').toString().trim();
-    final maarifOzet = (satir['maarif_summary'] ?? '').toString().trim();
-
-    var dikkatCekme = '';
-    if (otpHaftasi) {
-      dikkatCekme = 'Öğrencilere bu derste Zümre Öğretmenler Kurulunca '
-          'belirlenen derinleştirme, araştırma ve kazanım pekiştirme '
-          'etkinliklerinin yürütüleceği belirtilerek dikkatleri çekilir.';
-    } else if (resmiEtkinlik.contains('?')) {
-      final soru = RegExp(r'([^.!?\n]*\?)').firstMatch(resmiEtkinlik);
-      dikkatCekme = soru
-              ?.group(1)
-              ?.replaceAll(RegExp(r'^[^“"]*[“"]'), '')
-              .replaceAll(RegExp(r'[”"].*$'), '')
-              .trim() ??
-          '';
-    }
-    if (dikkatCekme.isEmpty || dikkatCekme.length < 5) {
-      dikkatCekme = ad.toLowerCase().contains('bilişim')
-          ? 'Bilişim teknolojileri deyince aklınıza neler geliyor?'
-          : '$tema kavramı günlük yaşamımızda nerede ve nasıl karşımıza çıkar?';
-    }
-
-    final guduleme = otpHaftasi
-        ? 'Önceki haftalarda öğrenilen bilgi ve becerileri gerçek yaşam '
-            'senaryolarında, araştırma ve projelerde uygulama fırsatı '
-            'bulacakları vurgulanır.'
-        : 'Bu derste $tema konusuna ilişkin temel kavramları ve uygulama '
-            'alanlarını açıklayabilecek duruma geleceksiniz.';
-
-    final derseGecis = otpHaftasi
-        ? 'Dersin başında hazırbulunuşluk ve önceki konuların kısa bir '
-            'tekrarı yapıldıktan sonra zümre kararıyla belirlenen çalışma '
-            'basamaklarına geçilir.'
-        : 'Öğrencilerin dikkati çekildikten ve hazırbulunuşluk düzeyleri '
-            'yoklandıktan sonra konunun işlenişine geçilir.';
-
-    final adimlar = <String>[];
-    if (otpHaftasi) {
-      adimlar.addAll([
-        'Dersin başında Zümre Öğretmenler Kurulu kararıyla belirlenen konu ve pekiştirme hedefleri öğrencilerle paylaşılır.',
-        'Önceki ünitelerde öğrenilen temel kavramlar soru-cevap ve kavram yoklama yöntemleriyle gözden geçirilir.',
-        'Öğrencilerin bireysel veya grup hâlinde yürütecekleri araştırma, proje ve inceleme görevleri dağıtılır.',
-        'Etkileşimli tahta, çalışma yaprakları ve MEB dijital içerikleri eşliğinde pekiştirme çalışmaları tamamlanır.',
-        'Çalışma sonunda elde edilen ürün veya kazanım çıktıları sınıf ortamında paylaşılarak akran geri bildirimi alınır.',
-      ]);
-    } else if (resmiEtkinlik.isNotEmpty) {
-      adimlar.addAll(resmiEtkinlik
-          .replaceAll(RegExp(r'FARKLILAŞTIRMA.*$', caseSensitive: false), '')
-          .replaceAll(
-              RegExp(r'ÖĞRETMEN YANSITMALARI.*$', caseSensitive: false), '')
-          .split(RegExp(r'(?<=[.!?])\s+'))
-          .map((s) => s.trim())
-          .where((s) =>
-              s.length > 15 && !s.contains('http') && !s.contains('karekod'))
-          .take(5));
-    }
-    if (!otpHaftasi && adimlar.isEmpty) {
-      adimlar.addAll(etkinlikAdimlari(
-        satir: satir,
-        haftaNo: haftaNo,
-        temaBasligi: tema,
-        surecBilesenleri: surec,
-      ));
-    }
-
-    var ozet = otpHaftasi
-        ? 'MEB TYMM yönergesi kapsamında zümre kararıyla planlanan '
-            'etkinliklerin tamamlanması, öğrencilerin öğrenme eksikliklerinin '
-            'giderilmesi ve kavramsal pekiştirme sağlanması hedeflenir.'
-        : maarifOzet;
-    if (ozet.isNotEmpty && !otpHaftasi) {
-      ozet += '\n\nÖğrencilerin bireysel farklılıkları göz ardı '
-          'edilmemelidir. Öğrencilerin yeni kavramları önceki kavramların '
-          'üzerine eklemeleri için fırsatlar verilmeli ve '
-          'cesaretlendirilmelidir. Öğrenme-öğretme sürecinde öğrencilerin '
-          'düşüncelerini sözlü olarak ifade etmelerine imkân tanınmalıdır.';
-    }
-
-    final farkRaw = (satir['differentiation'] ?? '').toString().trim();
-    final String genelFark;
-    if (otpHaftasi) {
-      genelFark = 'MEB Maarif Modeli çerçevesinde; zümre kararıyla belirlenen '
-          'okul temelli etkinliklerde öğrencilerin hazırbulunuşluk ve ilgi '
-          'düzeylerine göre esnek çalışma grupları ve basamaklandırılmış '
-          'görevler oluşturulur.';
-    } else if (farkRaw.isNotEmpty) {
-      genelFark = farkRaw;
-    } else {
-      genelFark = 'Öğrencilerin ilgi, ihtiyaç, hazırbulunuşluk düzeyleri ve '
-          'öğrenme profillerine göre içerik, süreç ve ürün boyutlarında esnek '
-          'öğretim uyarlamaları uygulanır.';
-    }
-
     plan['ogretim_sureci'] = {
-      'dikkat_cekme': dikkatCekme,
-      'guduleme': guduleme,
-      'derse_gecis': derseGecis,
-      'etkinlikler': adimlar,
-      'bireysel_etkinlikler':
-          'Açık uçlu sorular, doğru-yanlış, boşluk doldurma, eşleştirme '
-              'soruları, MEB ders kitabı çalışma yaprakları.',
-      'grupla_etkinlikler':
-          'İşbirlikli çalışma, beyin fırtınası, istasyon tekniği, akran '
-              'öğrenmesi ve grup tartışmaları.',
-      'ozet': ozet,
-      'temel_kabuller': 'Öğrencilerin önceki sınıf ve konulara dair temel '
-          'hazırbulunuşluk düzeyleri dikkate alınır.',
-      'on_degerlendirme_sureci': 'Dersin başında hazırbulunuşluğu ölçmek üzere '
-          'soru-cevap ve kavram yoklama tartışması yürütülür.',
-      'kopru_kurma': 'Konu günlük hayat uygulamaları, güncel olaylar ve '
-          'disiplinler arası bağlantılarla ilişkilendirilir.',
-      'ogrenme_ogretme_uygulamalari': adimlar.join('\n'),
+      'dikkat_cekme': '',
+      'guduleme': '',
+      'derse_gecis': '',
+      'etkinlikler': etkinlikler,
+      'bireysel_etkinlikler': '',
+      'grupla_etkinlikler': '',
+      'ozet': '',
+      'ogrenme_ogretme_uygulamalari': etkinlikler.join('\n'),
       'farklilastirma': {
-        'genel_aciklama': genelFark,
-        'zenginlestirme': 'İleri düzeydeki ve hızlı öğrenen öğrenciler için: '
-            'Konuyu derinleştirici araştırma projeleri, üst düzey problem '
-            'çözme senaryoları, dijital ürün geliştirme ve akran rehberliği '
-            'görevleri planlanır.',
-        'destekleme': 'Öğrenme sürecinde ek zamana ve desteğe ihtiyacı olan '
-            'öğrenciler için: Görsel ve somut materyaller (şemalar, resimli '
-            'kartlar), basamaklandırılmış çalışma yaprakları, yönlendirici '
-            'ipuçları ve birebir rehberlikle tekrar uygulamaları yürütülür.',
+        'genel_aciklama': _metin(satir['differentiation']),
+        'zenginlestirme': '',
+        'destekleme': '',
       },
     };
     return plan;
   }
 
-  /// Kazanım metinlerini ve süreç bileşenlerini ayrıştırır.
+  /// Kazanım metinlerini ve süreç bileşenlerini ayrıştırır. Kaynakta
+  /// kazanım yoksa liste BOŞ döner ("… Hafta Öğrenme Çıktısı" uydurulmaz).
   static ({List<String> ciktilar, List<String> surec}) kazanimlar(
     Map<String, dynamic> satir,
     String dersAdi,
     int haftaNo,
   ) {
-    final ciktilar = <String>[];
-    final surec = <String>[];
-
-    final parcalar = OutcomePart.listFromDbText(satir['outcome_parts'] as String?);
-    final kazanimKodu = (satir['outcome_code'] ?? '').toString().trim();
-    final aciklama = (satir['outcome_description'] ?? '').toString().trim();
-
-    if (parcalar.isNotEmpty) {
-      for (final p in parcalar) {
-        final kod = p.code?.trim() ?? '';
-        final metin = p.text.trim();
-        if (metin.isNotEmpty) {
-          ciktilar.add(kod.isNotEmpty && !metin.startsWith(kod) ? '$kod. $metin' : metin);
-        }
-        for (final adim in p.steps) {
-          final temiz = adim.trim();
-          if (temiz.isNotEmpty && !surec.contains(temiz)) surec.add(temiz);
-        }
-      }
-    } else if (aciklama.isNotEmpty) {
-      ciktilar.add(
-        kazanimKodu.isNotEmpty && !aciklama.startsWith(kazanimKodu)
-            ? '$kazanimKodu. $aciklama'
-            : aciklama,
-      );
-    }
-
-    if (ciktilar.isEmpty) {
-      ciktilar.add('$dersAdi $haftaNo. Hafta Öğrenme Çıktısı');
-    }
-
-    return (ciktilar: ciktilar, surec: surec);
+    final k = haftaPlani(
+      satir: satir,
+      haftaNo: haftaNo,
+      sinif: (satir['grade_level'] as int?) ?? 0,
+      dersKodu: _metin(satir['subject_code']),
+      takvimdenTarih: (_) => '',
+      dersAdi: dersAdi,
+    )['kazanimlar_ve_surec'] as Map<String, dynamic>;
+    return (
+      ciktilar: List<String>.from(k['ogrenme_ciktilari'] as List),
+      surec: List<String>.from(k['surec_bilesenleri'] as List),
+    );
   }
 }

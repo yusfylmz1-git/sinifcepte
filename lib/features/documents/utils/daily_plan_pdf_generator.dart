@@ -53,7 +53,7 @@ class DailyPlanPdfGenerator {
         : 'Okul Müdürü';
     final yil = (academicYear != null && academicYear.trim().isNotEmpty)
         ? academicYear.trim()
-        : '2024-2025';
+        : '';
 
     // 1. Resmî Kapak Sayfası
     pdf.addPage(
@@ -102,7 +102,7 @@ class DailyPlanPdfGenerator {
     final sinif = meta['sinif']?.toString() ?? '';
     final hafta = meta['hafta']?.toString() ?? '1. Hafta';
     final tarihAraligi = meta['tarih_araligi']?.toString() ?? '';
-    final dersSaati = meta['ders_saati']?.toString() ?? '2';
+    final dersSaati = meta['ders_saati']?.toString() ?? '—';
     final temaUnite = meta['tema_unite']?.toString() ?? '';
 
     final ciktilar = (kazanimlarVeSurec['ogrenme_ciktilari'] as List<dynamic>?)
@@ -114,6 +114,16 @@ class DailyPlanPdfGenerator {
             .toList() ??
         [];
 
+    final bloklar = (kazanimlarVeSurec['bloklar'] as List<dynamic>?)
+            ?.whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList() ??
+        [];
+    final durum = meta['durum']?.toString() ?? 'ders';
+    final otpNotu = meta['otp_notu'] == true;
+    final konu = meta['konu']?.toString() ?? '';
+    final kaynak = meta['kaynak']?.toString() ?? '';
+    final olcme = ozelAlanlar['olcme_degerlendirme']?.toString() ?? '';
     final belirliGun = ozelAlanlar['belirli_gun_ve_haftalar']?.toString() ?? '';
     final alanBecerileri = ozelAlanlar['alan_becerileri']?.toString() ?? '';
     final kavramsalBeceriler = ozelAlanlar['kavramsal_beceriler']?.toString() ?? '';
@@ -154,10 +164,13 @@ class DailyPlanPdfGenerator {
         : 'Okul Müdürü';
     final yil = (academicYear != null && academicYear.trim().isNotEmpty)
         ? academicYear.trim()
-        : '2024-2025';
+        : '';
 
     pdf.addPage(
       pw.MultiPage(
+        // Varsayılan 20 sayfa sınırı aşılıyordu (TooManyPagesException):
+        // bir haftanın 24 kazanımı (Türkçe 5) birkaç sayfa tutabilir.
+        maxPages: 200,
         pageFormat: format,
         margin: const pw.EdgeInsets.symmetric(horizontal: 24, vertical: 20),
         header: (context) => _ustBilgi(
@@ -166,42 +179,54 @@ class DailyPlanPdfGenerator {
           sinif: sinif,
           hafta: hafta,
           academicYear: yil,
+          maarif: meta['maarif'] != false,
         ),
         footer: (context) => _altBilgi(context),
         build: (context) => [
           pw.SizedBox(height: 8),
 
-          // TABLO 1: DERS VE HAFTA GENEL BİLGİLERİ
+          // A. MEB BÖLÜMÜ — her satırın kaynağı MEB yıllık planı / öğretim
+          // programıdır. Kaynakta olmayan alan BOŞ basılır, uydurulmaz.
           _bilgiTablosu(
             ders: ders,
             sinif: sinif,
             hafta: hafta,
             tarih: tarihAraligi,
-            sure: '$dersSaati Ders Saati',
+            sure: dersSaati == '—' ? '' : dersSaati,
             tema: temaUnite,
+            konu: konu,
             belirliGun: belirliGun,
             academicYear: yil,
           ),
           pw.SizedBox(height: 10),
 
-          // BÖLÜM 1: ÖĞRENME ÇIKTILARI VE SÜREÇ BİLEŞENLERİ
           _bolumBasligi('1. ÖĞRENME ÇIKTILARI VE SÜREÇ BİLEŞENLERİ'),
           pw.SizedBox(height: 4),
-          _maddeKutusu(
-            baslik: 'Öğrenme Çıktıları (Kazanımlar):',
-            maddeler: ciktilar.isNotEmpty ? ciktilar : ['İlgili haftanın öğrenme çıktısı'],
-          ),
-          if (surecAdimlari.isNotEmpty) ...[
-            pw.SizedBox(height: 4),
-            _maddeKutusu(
-              baslik: 'Süreç Bileşenleri (Alt Basamaklar):',
-              maddeler: surecAdimlari,
-            ),
+          if (durum == 'otp')
+            _notKutusu('Okul Temelli Planlama haftası (MEB yıllık planı). '
+                'İçeriği zümre öğretmenler kurulu belirler.')
+          else if (durum == 'bos' && bloklar.isEmpty)
+            _notKutusu('MEB yıllık planında bu hafta için öğrenme çıktısı '
+                'yazılmamıştır.')
+          else ...[
+            for (var i = 0; i < bloklar.length; i++)
+              _kazanimBlogu(
+                bloklar[i],
+                grupGoster: i == 0 || bloklar[i]['grup'] != bloklar[i - 1]['grup'],
+              ),
+            if (bloklar.isEmpty && ciktilar.isNotEmpty)
+              _maddeKutusu(baslik: 'Öğrenme Çıktıları:', maddeler: ciktilar),
+            if (bloklar.isEmpty && surecAdimlari.isNotEmpty)
+              _maddeKutusu(baslik: 'Süreç Bileşenleri:', maddeler: surecAdimlari),
+          ],
+          if (otpNotu) ...[
+            pw.SizedBox(height: 3),
+            _notKutusu('Bu haftanın bir bölümü okul temelli planlamaya '
+                'ayrılmıştır (MEB yıllık planı).'),
           ],
           pw.SizedBox(height: 10),
 
-          // BÖLÜM 2: BECERİLER, DEĞERLER VE İLİŞKİLER
-          _bolumBasligi('2. BECERİLER, EĞİLİMLER VE DEĞERLER ÇERÇEVESİ'),
+          _bolumBasligi('2. PROGRAMLAR ARASI BİLEŞENLER VE BECERİLER'),
           pw.SizedBox(height: 4),
           _becerilerTablosu(
             alanBecerileri: alanBecerileri,
@@ -213,28 +238,42 @@ class DailyPlanPdfGenerator {
           ),
           pw.SizedBox(height: 10),
 
-          // BÖLÜM 3: ÖĞRETİM SÜRECİ (ÖĞRENME-ÖĞRETME YAŞANTILARI VE ETKİNLİKLERİ)
-          _bolumBasligi('3. ÖĞRETİM SÜRECİ (ÖĞRENME-ÖĞRETME YAŞANTILARI)'),
-          pw.SizedBox(height: 4),
-          _ogretmeOgrenmeEtkinlikleriTablosu(
-            dikkatCekme: dikkatCekme,
-            guduleme: guduleme,
-            derseGecis: derseGecis,
-            etkinlikler: etkinlikler,
-            bireyselEtkinlikler: bireyselEtkinlikler,
-            gruplaEtkinlikler: gruplaEtkinlikler,
-            ozet: ozet,
-          ),
-          pw.SizedBox(height: 10),
-
-          // BÖLÜM 4: FARKLILAŞTIRMA VE DEĞERLENDİRME
-          _bolumBasligi('4. FARKLILAŞTIRMA (ZENGİNLEŞTİRME & DESTEKLEME)'),
+          _bolumBasligi('3. ÖLÇME VE DEĞERLENDİRME / FARKLILAŞTIRMA'),
           pw.SizedBox(height: 4),
           _farklilastirmaTablosu(
+            olcme: olcme,
             genel: genelFarklilastirma,
             zenginlestirme: zenginlestirme,
             destekleme: destekleme,
           ),
+          pw.SizedBox(height: 10),
+
+          // B. ÖĞRETMEN BÖLÜMÜ — MEB bu alanları vermez (Yönerge m.6/2:
+          // plan ders öğretmenince hazırlanır). Boş satır basılır.
+          _bolumBasligi('4. ÖĞRETMEN BÖLÜMÜ (ders öğretmenince doldurulur)'),
+          pw.SizedBox(height: 4),
+          _ogretmenBolumu(
+            uygulamalar: etkinlikler.isNotEmpty
+                ? etkinlikler
+                : [
+                    for (final x in [
+                      dikkatCekme,
+                      guduleme,
+                      derseGecis,
+                      bireyselEtkinlikler,
+                      gruplaEtkinlikler,
+                      ozet,
+                    ])
+                      if (x.trim().isNotEmpty) x,
+                  ],
+          ),
+          if (kaynak.isNotEmpty) ...[
+            pw.SizedBox(height: 6),
+            pw.Text(
+              'Kaynak: $kaynak. Taslaktır; zümre öğretmenler kurulunda gözden geçirilir.',
+              style: const pw.TextStyle(fontSize: 6.5, color: PdfColors.grey700),
+            ),
+          ],
           pw.SizedBox(height: 18),
 
           // İMZA ALANI
@@ -307,7 +346,7 @@ class DailyPlanPdfGenerator {
                 textAlign: pw.TextAlign.center,
               ),
               pw.Text(
-                '(1 - 36. HAFTALAR DOSYASI)',
+                '(HAFTALIK PLANLAR DOSYASI)',
                 style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold, color: PdfColors.grey700),
                 textAlign: pw.TextAlign.center,
               ),
@@ -358,7 +397,11 @@ class DailyPlanPdfGenerator {
     required String sinif,
     required String hafta,
     String? academicYear,
+    bool maarif = true,
   }) {
+    // 4, 8 ve 12. sınıflar 2026-27'de hâlâ eski programda; onlara "Maarif
+    // Modeli" başlığı basılıyordu.
+    final tur = maarif ? 'TÜRKİYE YÜZYILI MAARİF MODELİ (TYMM) DERS İŞLENİŞ PLANI' : 'DERS PLANI';
     return pw.Column(
       children: [
         pw.Center(
@@ -385,7 +428,7 @@ class DailyPlanPdfGenerator {
         pw.SizedBox(height: 2),
         pw.Center(
           child: pw.Text(
-            '${academicYear != null && academicYear.isNotEmpty ? '$academicYear ' : ''}TÜRKİYE YÜZYILI MAARİF MODELİ (TYMM) DERS İŞLENİŞ PLANI',
+            '${academicYear != null && academicYear.isNotEmpty ? '$academicYear ' : ''}$tur',
             style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold),
             textAlign: pw.TextAlign.center,
           ),
@@ -429,50 +472,54 @@ class DailyPlanPdfGenerator {
     required String sure,
     required String tema,
     required String belirliGun,
+    String konu = '',
     String? academicYear,
   }) {
-    return pw.Table(
-      border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
-      columnWidths: {
-        0: const pw.FlexColumnWidth(1.2),
-        1: const pw.FlexColumnWidth(2.0),
-        2: const pw.FlexColumnWidth(1.2),
-        3: const pw.FlexColumnWidth(2.0),
-      },
+    final kenar = pw.TableBorder.all(color: PdfColors.grey400, width: 0.5);
+    pw.TableRow tek(String baslik, String deger) => pw.TableRow(
+          children: [_hucre(baslik, bold: true, gri: true), _hucre(deger)],
+        );
+    return pw.Column(
       children: [
-        pw.TableRow(
+        pw.Table(
+          border: kenar,
+          columnWidths: {
+            0: const pw.FlexColumnWidth(1.2),
+            1: const pw.FlexColumnWidth(2.0),
+            2: const pw.FlexColumnWidth(1.2),
+            3: const pw.FlexColumnWidth(2.0),
+          },
           children: [
-            _hucre('Ders / Sınıf', bold: true, gri: true),
-            _hucre('$ders - $sinif'),
-            _hucre('Öğretim Yılı', bold: true, gri: true),
-            _hucre(academicYear ?? '2024-2025'),
+            pw.TableRow(
+              children: [
+                _hucre('Ders / Sınıf', bold: true, gri: true),
+                _hucre('$ders - $sinif'),
+                _hucre('Öğretim Yılı', bold: true, gri: true),
+                _hucre(academicYear ?? ''),
+              ],
+            ),
+            pw.TableRow(
+              children: [
+                _hucre('Hafta / Tarih', bold: true, gri: true),
+                _hucre('$hafta (${tarih.isNotEmpty ? tarih : "-"})'),
+                _hucre('Ders Saati', bold: true, gri: true),
+                _hucre(sure),
+              ],
+            ),
           ],
         ),
-        pw.TableRow(
+        pw.Table(
+          border: kenar,
+          columnWidths: {
+            0: const pw.FlexColumnWidth(1.2),
+            1: const pw.FlexColumnWidth(5.2),
+          },
           children: [
-            _hucre('Hafta / Tarih', bold: true, gri: true),
-            _hucre('$hafta (${tarih.isNotEmpty ? tarih : "-"})'),
-            _hucre('Ders Saati', bold: true, gri: true),
-            _hucre(sure),
+            tek('Tema / Ünite', tema),
+            if (konu.isNotEmpty) tek('Konu / İçerik Çerçevesi', konu),
+            if (belirliGun.isNotEmpty) tek('Belirli Gün/Hafta', belirliGun),
           ],
         ),
-        pw.TableRow(
-          children: [
-            _hucre('Tema / Ünite', bold: true, gri: true),
-            _hucre(tema.isNotEmpty ? tema : 'Tema', colSpan: 3),
-            pw.Container(),
-            pw.Container(),
-          ],
-        ),
-        if (belirliGun.isNotEmpty)
-          pw.TableRow(
-            children: [
-              _hucre('Belirli Gün/Hafta', bold: true, gri: true),
-              _hucre(belirliGun, colSpan: 3),
-              pw.Container(),
-              pw.Container(),
-            ],
-          ),
       ],
     );
   }
@@ -524,20 +571,14 @@ class DailyPlanPdfGenerator {
     required String degerler,
     required String disiplinlerArasi,
   }) {
-    final effectiveAlan = alanBecerileri.isNotEmpty ? alanBecerileri : 'Alan Becerileri ve Bilimsel Sorgulama';
-    final effectiveKavramsal = kavramsalBeceriler.isNotEmpty ? kavramsalBeceriler : 'Kavramsal Çözümleme ve Bilgi Toplama';
-    final effectiveSdb = sdb.isNotEmpty
-        ? sdb
-        : 'SDB1.1. Kendini Tanıma (Öz Farkındalık), SDB1.2. Kendini Düzenleme, SDB2.1. İletişim, SDB2.2. İş Birliği';
-    final effectiveOb = ob.isNotEmpty
-        ? ob
-        : 'OB1. Bilgi Okuryazarlığı, OB2. Dijital Okuryazarlık, OB4. Görsel Okuryazarlık';
-    final effectiveDegerler = degerler.isNotEmpty
-        ? degerler
-        : 'D3. Çalışkanlık, D4. Dostluk, D6. Dürüstlük, D8. Mahremiyet, D14. Saygı, D16. Sorumluluk, D17. Tasarruf';
-    final effectiveDisiplinler = disiplinlerArasi.isNotEmpty
-        ? disiplinlerArasi
-        : 'Türkçe (anlama-ifade), Matematik (mantıksal akıl yürütme), Fen Bilimleri (bilimsel sorgulama)';
+    // Kaynakta yoksa BOŞ: önce SDB/OB/değer listeleri ve disiplinler arası
+    // ilişki cümlesi uyduruluyordu (7 Kasım 2026 denetimi).
+    final effectiveAlan = alanBecerileri;
+    final effectiveKavramsal = kavramsalBeceriler;
+    final effectiveSdb = sdb;
+    final effectiveOb = ob;
+    final effectiveDegerler = degerler;
+    final effectiveDisiplinler = disiplinlerArasi;
 
     return pw.Table(
       border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
@@ -586,124 +627,111 @@ class DailyPlanPdfGenerator {
     );
   }
 
-  static pw.Widget _ogretmeOgrenmeEtkinlikleriTablosu({
-    required String dikkatCekme,
-    required String guduleme,
-    required String derseGecis,
-    required List<String> etkinlikler,
-    required String bireyselEtkinlikler,
-    required String gruplaEtkinlikler,
-    required String ozet,
-  }) {
-    final effectiveDikkat = dikkatCekme.isNotEmpty
-        ? dikkatCekme
-        : 'Konuyla ilgili merak uyandırıcı soru ve günlük yaşam örnekleriyle derse başlanır.';
-    final effectiveGuduleme = guduleme.isNotEmpty
-        ? guduleme
-        : 'Bu derste hedeflenen öğrenme çıktıları ve süreç bileşenleri açıklanır.';
-    final effectiveDerseGecis = derseGecis.isNotEmpty
-        ? derseGecis
-        : 'Öğrencilerin dikkati çekildikten ve hazırbulunuşlukları yoklandıktan sonra konunun işlenişine geçilir.';
-    final effectiveEtkinlikler = etkinlikler.isNotEmpty
-        ? etkinlikler
-        : [
-            'Öğretmen rehberliğinde ders içeriği tanıtılır ve temel kavramlar açıklanır.',
-            'Etkileşimli tahta ve çoklu ortam sunuları yardımıyla soru-cevap yürütülür.',
-            'Öğrencilerin günlük yaşam deneyimlerinden örnekler vermesi sağlanır.',
-            'Kazanım pekiştirme çalışmaları ve çalışma yaprakları tamamlanır.',
-          ];
-    final effectiveBireysel = bireyselEtkinlikler.isNotEmpty
-        ? bireyselEtkinlikler
-        : 'Açık uçlu sorular, doğru-yanlış, boşluk doldurma, eşleştirme alıştırmaları, çalışma yaprakları.';
-    final effectiveGrupla = gruplaEtkinlikler.isNotEmpty
-        ? gruplaEtkinlikler
-        : 'İşbirlikli grup çalışması, beyin fırtınası, istasyon tekniği ve akran öğrenmesi.';
-    final effectiveOzet = ozet.isNotEmpty
-        ? ozet
-        : 'Öğrencilerin bireysel farklılıkları göz ardı edilmemelidir. Öğrenilen kavramların günlük hayat deneyimleriyle pekiştirilmesi ve ders sonu değerlendirmesi yapılır.';
-
+  /// Öğretmenin dolduracağı bölüm: MEB'in vermediği alanlar boş satırdır.
+  ///
+  /// Önce bu alanlar sabit cümlelerle doluydu ("Konuyla ilgili merak
+  /// uyandırıcı soru…", dört genel etkinlik, "Öğrencilerin bireysel
+  /// farklılıkları göz ardı edilmemelidir…"); kaynağı yoktu.
+  static pw.Widget _ogretmenBolumu({required List<String> uygulamalar}) {
+    pw.Widget bos(int satir) => pw.Column(
+          children: [
+            for (var i = 0; i < satir; i++)
+              pw.Container(
+                height: 13,
+                decoration: const pw.BoxDecoration(
+                  border: pw.Border(
+                    bottom: pw.BorderSide(color: PdfColors.grey300, width: 0.5),
+                  ),
+                ),
+              ),
+          ],
+        );
     return pw.Table(
-      border: pw.TableBorder.all(color: PdfColors.grey500, width: 0.6),
+      border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
       columnWidths: {
-        0: const pw.FlexColumnWidth(1.1),
-        1: const pw.FlexColumnWidth(3.8),
+        0: const pw.FlexColumnWidth(1.4),
+        1: const pw.FlexColumnWidth(3.2),
       },
       children: [
-        pw.TableRow(
-          children: [
-            _solBaslikHucre('ÖĞRETME-ÖĞRENME\nETKİNLİKLERİ'),
-            pw.Table(
-              border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
-              columnWidths: {
-                0: const pw.FlexColumnWidth(1.4),
-                1: const pw.FlexColumnWidth(3.1),
-              },
-              children: [
-                pw.TableRow(
-                  children: [
-                    _hucre('Dikkat Çekme', bold: true, gri: true),
-                    _hucre(effectiveDikkat),
-                  ],
-                ),
-                pw.TableRow(
-                  children: [
-                    _hucre('Güdüleme', bold: true, gri: true),
-                    _hucre(effectiveGuduleme),
-                  ],
-                ),
-                pw.TableRow(
-                  children: [
-                    _hucre('Derse Geçiş', bold: true, gri: true),
-                    _hucre(effectiveDerseGecis),
-                  ],
-                ),
-                pw.TableRow(
-                  children: [
-                    _hucre('Etkinlikler', bold: true, gri: true),
-                    _maddelerHucresi(effectiveEtkinlikler),
-                  ],
-                ),
-                pw.TableRow(
-                  children: [
-                    _hucre('Bireysel Öğrenme Etkinlikleri\n(Ödev, deney)', bold: true, gri: true),
-                    _hucre(effectiveBireysel),
-                  ],
-                ),
-                pw.TableRow(
-                  children: [
-                    _hucre('Grupla Öğrenme Etkinlikleri', bold: true, gri: true),
-                    _hucre(effectiveGrupla),
-                  ],
-                ),
-              ],
-            ),
-          ],
-        ),
-        pw.TableRow(
-          children: [
-            _solBaslikHucre('ÖZET VE\nDEĞERLENDİRME'),
-            _hucre(effectiveOzet),
-          ],
-        ),
+        _satirTablo('Öğrenme-Öğretme Uygulamaları',
+            uygulamalar.isNotEmpty ? _maddelerHucresi(uygulamalar) : bos(5)),
+        _satirTablo('Araç-Gereç ve Kaynaklar', bos(2)),
+        _satirTablo('Sınıfa Özel Uyarlamalar / Bireysel Farklılıklar', bos(2)),
+        _satirTablo('Uygulamaya İlişkin Açıklama / Öğretmen Yansıtması', bos(2)),
       ],
     );
   }
 
-  static pw.Widget _solBaslikHucre(String baslik) {
-    return pw.Container(
-      color: PdfColor.fromHex('#EAF2EA'),
-      alignment: pw.Alignment.center,
-      padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-      child: pw.Center(
-        child: pw.Text(
-          baslik,
-          style: pw.TextStyle(
-            fontSize: 8,
-            fontWeight: pw.FontWeight.bold,
-            color: PdfColor.fromHex('#1B3B1A'),
+  static pw.TableRow _satirTablo(String baslik, pw.Widget icerik) => pw.TableRow(
+        children: [
+          _hucre(baslik, bold: true, gri: true),
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: icerik,
           ),
-          textAlign: pw.TextAlign.center,
+        ],
+      );
+
+  /// Bilgi notu (OTP haftası, MEB'in içerik yazmadığı hafta).
+  static pw.Widget _notKutusu(String metin) => pw.Container(
+        width: double.infinity,
+        padding: const pw.EdgeInsets.all(5),
+        decoration: pw.BoxDecoration(
+          color: PdfColors.grey100,
+          border: pw.Border.all(color: PdfColors.grey400, width: 0.5),
         ),
+        child: pw.Text(metin, style: const pw.TextStyle(fontSize: 7.8)),
+      );
+
+  /// Bir kazanımın MEB'in yazdığı yapısı: grup başlığı, kod + resmî ad,
+  /// kazanım metni, süreç bileşenleri, açıklama, kaynak notu.
+  static pw.Widget _kazanimBlogu(Map<String, dynamic> b, {bool grupGoster = true}) {
+    String m(String k) => (b[k] ?? '').toString().trim();
+    final adimlar =
+        (b['adimlar'] as List?)?.map((e) => e.toString()).toList() ?? const <String>[];
+    final kod = m('kod');
+    final resmiAd = m('resmi_ad');
+    final metin = m('metin');
+    // Resmî ad varsa başlık "KOD. Resmî Ad", metin alt satırda; yoksa
+    // "KOD. Metin" tek satır.
+    final baslik = [
+      if (kod.isNotEmpty) '$kod.',
+      if (resmiAd.isNotEmpty) resmiAd else metin,
+    ].where((x) => x.isNotEmpty).join(' ');
+    return pw.Container(
+      width: double.infinity,
+      margin: const pw.EdgeInsets.only(bottom: 3),
+      padding: const pw.EdgeInsets.all(5),
+      decoration: pw.BoxDecoration(
+        border: pw.Border.all(color: PdfColors.grey300, width: 0.5),
+      ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          for (final ust in [if (grupGoster) m('grup'), m('beceri')])
+            if (ust.isNotEmpty)
+              pw.Text(ust,
+                  style: pw.TextStyle(
+                      fontSize: 7.2, fontWeight: pw.FontWeight.bold, color: PdfColors.grey700)),
+          pw.Text(baslik,
+              style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, height: 1.15)),
+          if (resmiAd.isNotEmpty && metin.isNotEmpty)
+            pw.Text(metin, style: const pw.TextStyle(fontSize: 7.8, height: 1.15)),
+          for (final a in adimlar)
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(left: 8, top: 1),
+              child: pw.Text(a, style: const pw.TextStyle(fontSize: 7.6, height: 1.15)),
+            ),
+          if (m('aciklama').isNotEmpty)
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(left: 8, top: 2),
+              child: pw.Text(m('aciklama'),
+                  style: pw.TextStyle(fontSize: 7.4, fontStyle: pw.FontStyle.italic, height: 1.15)),
+            ),
+          if (m('kaynak_notu').isNotEmpty)
+            pw.Text(m('kaynak_notu'),
+                style: const pw.TextStyle(fontSize: 6.5, color: PdfColors.grey600)),
+        ],
       ),
     );
   }
@@ -737,20 +765,15 @@ class DailyPlanPdfGenerator {
   }
 
   static pw.Widget _farklilastirmaTablosu({
+    required String olcme,
     required String genel,
     required String zenginlestirme,
     required String destekleme,
   }) {
-    final effectiveGenel = genel.isNotEmpty
-        ? genel
-        : 'Öğrencilerin ilgi, ihtiyaç, hazırbulunuşluk düzeyleri ve öğrenme profillerine göre içerik, süreç ve ürün boyutlarında esnek öğretim uyarlamaları uygulanır.';
-    final effectiveZenginlestirme = zenginlestirme.isNotEmpty
-        ? zenginlestirme
-        : 'İleri düzeydeki ve hızlı öğrenen öğrenciler için: Konuyu derinleştirici araştırma projeleri, üst düzey problem çözme senaryoları, dijital ürün geliştirme ve akran rehberliği görevleri planlanır.';
-    final effectiveDestekleme = destekleme.isNotEmpty
-        ? destekleme
-        : 'Öğrenme sürecinde ek desteğe ve zamana ihtiyacı olan öğrenciler için: Somut materyaller, görsel şemalar, basamaklandırılmış çalışma yaprakları, yönlendirici ipuçları ve birebir tekrar çalışmaları yürütülür.';
-
+    // Kaynakta yoksa BOŞ (önce farklılaştırma paragrafları uyduruluyordu).
+    final fark = [genel, zenginlestirme, destekleme]
+        .where((x) => x.trim().isNotEmpty)
+        .join('\n');
     return pw.Table(
       border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
       columnWidths: {
@@ -760,20 +783,14 @@ class DailyPlanPdfGenerator {
       children: [
         pw.TableRow(
           children: [
-            _hucre('Farklılaştırma İlkesi', bold: true, gri: true),
-            _hucre(effectiveGenel),
+            _hucre('Ölçme ve Değerlendirme', bold: true, gri: true),
+            _hucre(olcme),
           ],
         ),
         pw.TableRow(
           children: [
-            _hucre('Zenginleştirme (İleri)', bold: true, gri: true),
-            _hucre(effectiveZenginlestirme),
-          ],
-        ),
-        pw.TableRow(
-          children: [
-            _hucre('Destekleme (Pekiştirme)', bold: true, gri: true),
-            _hucre(effectiveDestekleme),
+            _hucre('Farklılaştırma (Zenginleştirme / Destekleme)', bold: true, gri: true),
+            _hucre(fark),
           ],
         ),
       ],
@@ -816,7 +833,6 @@ class DailyPlanPdfGenerator {
     String metin, {
     bool bold = false,
     bool gri = false,
-    int colSpan = 1,
   }) {
     return pw.Container(
       padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3),

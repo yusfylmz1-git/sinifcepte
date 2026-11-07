@@ -122,9 +122,6 @@ void main() {
         'bireysel_etkinlikler',
         'grupla_etkinlikler',
         'ozet',
-        'temel_kabuller',
-        'on_degerlendirme_sureci',
-        'kopru_kurma',
         'ogrenme_ogretme_uygulamalari',
         'farklilastirma',
       ]) {
@@ -174,18 +171,20 @@ void main() {
       expect((plan['meta'] as Map)['tema_unite'], 'GELENEKLERİMİZ');
     });
 
-    test('OTP haftasi zumre metnine duser', () {
-      final plan = uret(
-        kayit: satir(
-          unitTitle: 'OKUL TEMELLİ PLANLAMA',
-          topicTitle: 'Planlanmamış Hafta',
-          outcomeDescription: 'Planlanmamış',
-          outcomeCode: '',
-        ),
-      );
-      final ciktilar =
-          (plan['kazanimlar_ve_surec'] as Map)['ogrenme_ciktilari'] as List;
-      expect(ciktilar.first, contains('zümre öğretmenler kurulunca'));
+    test('KRITIK: OTP haftasi kazanim ya da zumre cumlesi uydurmaz', () {
+      // Once OTP haftasina "zumre ogretmenler kurulunca kararlastirilan …"
+      // cumlesi ve uc sabit surec bileseni yaziliyordu; MEB planinda yoktu.
+      final kayit = satir(
+        unitTitle: 'Okul Temelli Planlama',
+        topicTitle: 'Okul Temelli Planlama',
+        outcomeDescription: 'Okul Temelli Planlama',
+        outcomeCode: '',
+      )..['is_otp_week'] = 1;
+      final plan = uret(kayit: kayit);
+      final ks = plan['kazanimlar_ve_surec'] as Map;
+      expect((plan['meta'] as Map)['durum'], 'otp');
+      expect(ks['ogrenme_ciktilari'], isEmpty);
+      expect(ks['surec_bilesenleri'], isEmpty);
     });
   });
 

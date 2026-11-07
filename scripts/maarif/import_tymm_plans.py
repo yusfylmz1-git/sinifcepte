@@ -801,6 +801,12 @@ def locate_header(rows: list[tuple]) -> tuple[int, dict[str, int], str]:
             field = match_field(cell)
             if field and field not in mapping:
                 mapping[field] = col
+            elif (field == "unit" and "topic" not in mapping and mapping.get("unit") == col - 1
+                  and "icerik cercevesi" in cell):
+                # "ÜNİTE/KONU - İÇERİK ÇERÇEVESİ" iki sütuna birleşik (Arapça):
+                # ilk sütun ünite, ikincisi içerik çerçevesi (hedef kelimeler).
+                # İkinci sütun hiç okunmuyordu.
+                mapping["topic"] = col
 
         # Turkce planinda `outcome` yok ama beceri sutunlari var;
         # onlar da kazanim tasiyor.
@@ -1456,8 +1462,9 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
     son_etiket: int | None = None
     toplam_hafta = max(date_index.values()) if date_index else MAX_WEEKS
 
-    kararlar, belirsiz = _etiketsiz_kararlari(rows, header_index + 1, columns,
-                                              getattr(worksheet, "birlesik_kok", {}))
+    birlesik_kok = getattr(worksheet, "birlesik_kok", {})
+    satir_indeksi = {id(r): i for i, r in enumerate(rows)}
+    kararlar, belirsiz = _etiketsiz_kararlari(rows, header_index + 1, columns, birlesik_kok)
     problems.extend(f"{filename} / {sheet_name}: {n}" for n in belirsiz)
     ertelenen: list[tuple] = []
 
@@ -1568,12 +1575,18 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
         otp_seridi = False
         takvim_notlari: list[str] = []
         icerik_satirlari = []
+        saat_kokleri: set = set()
 
         for r in w_rows:
             s = serit(r)
             if s:
                 if otp_yazili(s):
                     otp_seridi = True
+                    # Şeridin kendi ders saati OTP payıdır; MEB gösterimiyle
+                    # "(2)*" eklenir (TDE 10: 3 saat ders + 2 saat OTP).
+                    v = cell(r, "hours")
+                    if re.fullmatch(r"\d{1,2}", v or ""):
+                        hours_list.append(f"({v})*")
                 elif s not in takvim_notlari:
                     takvim_notlari.append(s)
                 continue
@@ -1596,11 +1609,21 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
                     ham_metin.append(m)
 
             for alan, liste in (("values", values_list), ("diff", diff_list),
-                                ("hours", hours_list), ("assessment", assessment_list),
-                                ("days", days_list)):
+                                ("assessment", assessment_list), ("days", days_list)):
                 v = cell(r, alan)
                 if v and v not in liste:
                     liste.append(v)
+            # Ders saati SATIR başına: aynı birleşik hücre bir kez, ayrı
+            # hücredeki aynı sayı ayrı sayılır ("2" + "2" = "2+2"). Önce değer
+            # tekilleştiriliyor ve " / " ile birleşiyordu ("4 / 2" iki
+            # kazanımın 4 ve 2 saati; "4 ya da 2" diye okunuyordu).
+            v = cell(r, "hours")
+            if v and "hours" in columns:
+                kok = birlesik_kok.get((satir_indeksi.get(id(r), -1), columns["hours"]),
+                                       (satir_indeksi.get(id(r), -1), columns["hours"]))
+                if kok not in saat_kokleri:
+                    saat_kokleri.add(kok)
+                    hours_list.append(v)
 
             sel = cell(r, "sel")
             lit = cell(r, "literacy")
@@ -1727,7 +1750,7 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
             # Bayram şeridi: tatil bilgisi uygulamanın takviminden gelir;
             # burada yalnız denetim (MEB planı ↔ takvim) için tutulur.
             "calendarNotes": takvim_notlari or None,
-            "lessonHours": " / ".join(hours_list) or None,
+            "lessonHours": "+".join(hours_list) or None,
             "assessment": " ".join(assessment_list) or None,
             "specialDays": " ".join(days_list) or None,
             "maarifValues": values or None,

@@ -145,6 +145,11 @@ flutter:
     - assets/data/schools_data.json
     - assets/fonts/NotoSans-Regular.ttf
     - assets/fonts/NotoSans-Bold.ttf
+    # PDF yedek yazı tipleri: Arapça dersinin hedef kelimeleri ve matematik
+    # işaretleri (∈ ≠ √ ≤ ≥ ∞) NotoSans'ta yok, boş kare basılıyordu.
+    - assets/fonts/NotoNaskhArabic-Regular.ttf
+    - assets/fonts/NotoSansMath-Regular.ttf
+    - assets/fonts/OFL-Noto.txt
 
     # Buyuk veri YALNIZCA sikistirilmis olarak paketlenir.
     # `dart run tool/compress_assets.dart` ile uretilir.
