@@ -78,9 +78,16 @@ _CODE = re.compile(
     # izlemede…" yazmış. Kod görünmeyince hafta kodsuz sayılıp aynı
     # haftadaki OTP şeridiyle tam OTP haftasına çevriliyor, içerik
     # atılıyordu. Öneksiz iki parçada nokta şart ("2.5 cm" kod değil).
-    r"|[A-ZÇĞİÖŞÜ]{2,4}\d{1,2}\.\d{1,2}\.?(?=\s|$)"
-    r"|\d{1,2}\.\d{1,2}\.(?=\s|$)"
+    # Noktadan sonra tırnak da gelebilir: TDE 11 "TDE1.4.“Bir Diyeceğim
+    # Var!” temasında…". Kod görünmeyince TDE1.4 metni TDE1.3'e yapışıyor,
+    # TDE1.4 ve TDE4.1'in adımları TDE1.3'ün altına düşüyordu.
+    r"|[A-ZÇĞİÖŞÜ]{2,4}\d{1,2}\.\d{1,2}(?:\.(?=[\s“\"‘]|$)|(?=\s|$))"
+    # İnkılap 12: "3.8.Atatürk ilke ve inkılaplarını…" (boşluksuz). Kod
+    # görünmüyor; 3.8 paketten düşüyor, 4.3 ve 5.1 kodsuz kalıyordu. Bu
+    # bitişik biçim yalnız SATIR BAŞINDA kabul edilir (find_code_positions).
+    r"|\d{1,2}\.\d{1,2}\.(?=\s|$|[A-ZÇĞİÖŞÜ])"
 )
+_BITISIK_IKILI = re.compile(r"\d{1,2}\.\d{1,2}\.")
 
 # Süreç bileşeni maddesi: 'a)' 'b)' 'ç)' — Türkçe harfler dâhil.
 _STEP = re.compile(r"(?:^|\s)([a-zçğıöşü])\s*\)\s*")
@@ -100,6 +107,11 @@ def find_code_positions(text: str) -> list[tuple[int, str]]:
         # Ardından rakam geliyorsa kod değil TARİHTİR: "19.09.2022" içinde
         # "19.09.20" desene uyuyordu (pakette 320 sahte kazanım).
         if match.end() < len(text) and text[match.end()].isdigit():
+            continue
+        # Bitişik iki parçalı öneksiz kod ("3.8.Atatürk") yalnız satır başında:
+        # metin içi "Şekil 1.2.Tablo" kod değildir.
+        if (_BITISIK_IKILI.fullmatch(match.group()) and match.end() < len(text)
+                and text[match.end()].isalpha() and begin > 0 and text[begin - 1] != "\n"):
             continue
         positions.append((begin, match.group().rstrip(".")))
     return positions
@@ -145,7 +157,8 @@ def split_steps(text: str) -> tuple[str, list[str]]:
         piece = text[match.start():finish].strip(" |\n\t")
         if piece:
             # "b)Birimleri" (MEB yazımı, Fizik 9) -> "b) Birimleri"
-            steps.append(re.sub(r"^([a-zçğıöşü])\s*\)\s*", r"\1) ", re.sub(r"\s+", " ", piece)))
+            # "a) a) Die Schüler…" (Almanca 6, işaret iki kez yazılmış) -> "a) Die…"
+            steps.append(re.sub(r"^([a-zçğıöşü])\s*\)\s*(?:\1\s*\)\s*)*", r"\1) ", re.sub(r"\s+", " ", piece)))
     return head, steps
 
 
@@ -184,9 +197,10 @@ def parse_outcomes(text: str) -> list[dict]:
 
 
 def outcome_codes(text: str) -> list[str]:
-    """Metindeki benzersiz kazanım kodları (sırayı korur)."""
+    """Metindeki benzersiz kazanım kodları (sırayı korur). Satır sonları
+    korunur: bitişik kod ("3.8.Atatürk") yalnız satır başında kabul edilir."""
     return list(dict.fromkeys(code for _, code in find_code_positions(
-        re.sub(r"\s+", " ", text or ""))))
+        re.sub(r"[^\S\n]+", " ", text or ""))))
 
 
 __all__ = ["parse_outcomes", "outcome_codes", "find_code_positions", "split_steps"]

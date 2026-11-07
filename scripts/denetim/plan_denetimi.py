@@ -13,6 +13,7 @@ türüne eşlenir; eşleşme ölçülür, tahmin edilmez. Sonra her hafta için:
   metin    haftanın kazanım+süreç metni Excel'dekinden farklı (kırpma, eksik
            cümle, karışma); gevşek karşılaştırma, benzerlik < 0.97
   hafta    Excel'deki hafta pakette yok ya da tersi
+  onek     eski program kaydı MEB'in öneksiz yazdığı koda önek eklemiş
 
 ve sayfa düzeyinde:
   pakette_yok   MEB'in planı var, pakette karşılığı yok
@@ -31,7 +32,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from excel_plan import oku as excel_oku  # noqa: E402
-from program_pdf import gevsek, tema_anahtari  # noqa: E402
+from program_pdf import ESKI_TDE_EK, eski_tde_oku, gevsek, tema_anahtari  # noqa: E402
 
 KOK = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 PAKET = os.path.join(KOK, "assets", "data", "official_maarif_kazanimlar.json")
@@ -65,14 +66,16 @@ def kelimeler(metin: str) -> collections.Counter:
 
 _EK_ATIF = re.compile(r"([A-Z])\.(\d{1,2}(?:\.\d{1,2})?)\s*[-–]\s*\1\.(\d{1,2}(?:\.\d{1,2})?)\s*kazanım\s+ve\s+"
                       r"açıklamaları\s+için\s+bkz\.?\s*EK\s*\d+", re.I)
+_TATIL_NOTU = re.compile(r"^\s*(?:\d\.\s*)?(?:DÖNEM\s+)?(?:ARA\s+TATİL|YARIYIL\s+TATİL)\w*\s*[:(]?\s*\d", re.I)
 _KODLA_BASLAR = re.compile(r"^\s*(?:[A-ZÇĞİÖŞÜ]{1,6}\.?(?:[A-ZÇĞİÖŞÜ]{1,2}\.)?)?\d{1,2}(?:\.\d{1,2})+\.?\s")
 
 
 def tekil_satirlar(metinler: list[str]) -> list[str]:
     """Kodla başlayan aynı satır (kazanım başlığının iki sütunda tekrarı)
-    bir kez sayılır. Kodsuz satırlar tekrar etse de korunur: İngilizce
-    hücrede satıra kaymış ortak ifade ("school life and education…") her
-    kazanımın parçasıdır."""
+    bir kez sayılır. Kodsuz satırlar AYNI hücrede tekrar etse de korunur:
+    İngilizce hücrede satıra kaymış ortak ifade ("school life and
+    education…") her kazanımın parçasıdır. (Aynı metnin iki SÜTUNDA
+    yazılması excel_plan.al içinde ayıklanır.)"""
     gorulen: set[str] = set()
     out = []
     for m in metinler:
@@ -87,7 +90,8 @@ def tekil_satirlar(metinler: list[str]) -> list[str]:
 
 
 def adim_govdesi(a: str) -> str:
-    return gevsek(re.sub(r"^\s*[a-zçğıöşü]\)\s*", "", a))
+    # "g) g) Die Schüler…" (Almanca 5: MEB işareti iki kez yazmış) aynı adımdır.
+    return gevsek(re.sub(r"^\s*([a-zçğıöşü])\)\s*(?:\1\)\s*)*", "", a))
 
 
 def excel_haftalari(sayfa: dict) -> dict[str, dict]:
@@ -114,12 +118,39 @@ def excel_haftalari(sayfa: dict) -> dict[str, dict]:
         hucreler = set(map(tuple, h.get("hucreler") or []))
         gorulen = w.setdefault("_hucreler", set())
         if not hucreler or not hucreler <= gorulen:
-            w["adimlar"].extend(h["adimlar"])
+            if "bloklar" not in h:
+                w["adimlar"].extend(h["adimlar"])
+            else:
+                # Aynı kazanım AYNI adımlarla haftanın iki satırında yazılmışsa
+                # (Türkçe 6: T.D.6.2, T.K.6.1 …) bir kez sayılır; paket de bir
+                # kez basar. Farklı kazanımların ortak adım cümlesi korunur.
+                bloklar = w.setdefault("_bloklar", set())
+                for kod, adimlar, _ in h["bloklar"]:
+                    anahtar = (kod, tuple(adim_govdesi(a) for a in adimlar))
+                    if kod and adimlar and anahtar in bloklar:
+                        continue
+                    bloklar.add(anahtar)
+                    w["adimlar"].extend(adimlar)
+                w["adimlar"].extend(h["surec_adimlari"])
         gorulen |= hucreler
         if h["metin"].strip():
             w["bos"] = False
-            if h["metin"] not in w.setdefault("metinler", []):
-                w["metinler"].append(h["metin"])
+            metin = h["metin"]
+            if "bloklar" in h:
+                # Adımlarla aynı ölçü: haftanın önceki satırında AYNI kod ve
+                # AYNI adımlarla geçmiş kazanım bloğunun metni ikinci kez
+                # sayılmaz (Türkçe 5-7'de sahte "eksik 300 kelime").
+                gorulen_m = w.setdefault("_metin_bloklari", set())
+                parcalar = []
+                for kod, adimlar, govde in h["bloklar"]:
+                    anahtar = (kod, tuple(adim_govdesi(a) for a in adimlar))
+                    if kod and adimlar and anahtar in gorulen_m:
+                        continue
+                    gorulen_m.add(anahtar)
+                    parcalar.append(govde)
+                metin = "\n".join(x for x in parcalar + [h.get("surec_metni", "")] if x)
+            if metin.strip() and metin not in w.setdefault("metinler", []):
+                w["metinler"].append(metin)
         if h.get("fark") and h["fark"] not in w.setdefault("farklar", []):
             w["farklar"].append(h["fark"])
     return out
@@ -156,12 +187,58 @@ def okul_turu_puani(dosya: str, yayin: str) -> int:
     return 0
 
 
+def ek_denetimi(paket: list[dict], eski_programlar: dict[str, str]) -> list[dict]:
+    """Planın "bkz. EK n" ile programa gönderdiği kazanımlar Excel'de yazılı
+    değildir; pakete programdan açılır (programRef) ya da açıklaması
+    programdan tamamlanır (explanationRef). Bu parçalar Excel karşılaştırması
+    dışında kalır, burada programın BAĞIMSIZ okumasıyla karşılaştırılır:
+    EK numarası kodun bölümüne uymalı, metin/adım/açıklama programla aynı
+    olmalı."""
+    okuma = {ad: eski_tde_oku(yol) for ad, yol in eski_programlar.items()}
+    out: list[dict] = []
+    goruldu: set[tuple] = set()
+    for r in paket:
+        prog = okuma.get(r.get("subjectName"))
+        if prog is None:
+            continue
+        for p in r.get("outcomeParts") or []:
+            ref = p.get("programRef") or p.get("explanationRef")
+            if not ref:
+                continue
+            kod = p.get("code") or ""
+            anahtar = (kod, ref, bool(p.get("programRef")), gevsek(p.get("text")),
+                       tuple(gevsek(x) for x in p.get("steps") or []), gevsek(p.get("explanation")))
+            if anahtar in goruldu:
+                continue
+            goruldu.add(anahtar)
+            yer = {"kod": kod, "ref": ref, "sinif": r.get("gradeLevel"), "yayin": r.get("publisher"),
+                   "hafta": r.get("weekNumber")}
+            bolum = ESKI_TDE_EK.get(ref)
+            if not bolum or not kod.startswith(bolum + "."):
+                out.append(dict(yer, tur="ek_bolumu", beklenen=bolum))
+                continue
+            g = prog.get(kod)
+            if g is None:
+                out.append(dict(yer, tur="programda_yok"))
+                continue
+            if p.get("programRef") and gevsek(p.get("text")) != gevsek(g["baslik"]):
+                out.append(dict(yer, tur="metin", paket=p.get("text"), program=g["baslik"]))
+            if [gevsek(x) for x in p.get("steps") or []] != [gevsek(x) for x in g["adimlar"]]:
+                out.append(dict(yer, tur="adim", paket=len(p.get("steps") or []), program=len(g["adimlar"])))
+            if gevsek(p.get("explanation")) != gevsek(g["aciklama"]):
+                out.append(dict(yer, tur="aciklama", paket=(p.get("explanation") or "")[:80],
+                                program=g["aciklama"][:80]))
+    return out
+
+
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
     ap.add_argument("--kaynak", nargs="+", required=True)
     ap.add_argument("--paket", default=PAKET)
     ap.add_argument("--rapor", required=True)
+    ap.add_argument("--eski-program", nargs="*", default=[],
+                    help='"Ders adı=program.pdf": planın "bkz. EK n" ile gönderdiği eski program')
     a = ap.parse_args()
 
     paket = json.load(open(a.paket, encoding="utf-8"))
@@ -285,6 +362,17 @@ def main() -> int:
                 if set(p_kod) != set(e_kod):
                     sorunlar.append({"tur": "kod", "bas": bas, "eksik": sorted(set(e_kod) - set(p_kod)),
                                      "fazla": sorted(set(p_kod) - set(e_kod))})
+                # Eski programın resmî kodu öneksizdir: MEB "12.2.7." yazdıysa
+                # paket "COĞ.12.2.7" basmamalı (çekirdek karşılaştırması bunu
+                # görmüyordu; 228 parça). Maarif'te önek tamamlama kasıtlıdır.
+                if r.get("sourceProgram") == "legacy":
+                    e_cek = {cekirdek(k) for k in w["kodlar"]}
+                    e_onekli = {cekirdek(k) for k in w["kodlar"] if onekli(k)}
+                    eklenen = sorted(p["code"] for p in r.get("outcomeParts") or []
+                                     if p.get("code") and onekli(p["code"])
+                                     and cekirdek(p["code"]) in e_cek and cekirdek(p["code"]) not in e_onekli)
+                    if eklenen:
+                        sorunlar.append({"tur": "onek", "bas": bas, "paket": eklenen[:6]})
                 p_ad = collections.Counter(adim_govdesi(x) for p in r.get("outcomeParts") or []
                                            if not p.get("programRef") and not p.get("explanationRef")
                                            for x in p.get("steps") or [])
@@ -301,19 +389,30 @@ def main() -> int:
                 # olmayan kelime = öğretmene ulaşmayan MEB metni.
                 # Eski program planı kazanımı iki sütunda tekrar eder (KAZANIM ve
                 # KAZANIM AÇIKLAMASI aynı başlıkla başlar); aynı satır bir kez sayılır.
-                e_k = kelimeler("\n".join(tekil_satirlar(w.get("metinler", []))))
+                # Hücreye yazılmış tatil notu ("1. DÖNEM ARA TATİLİ: 16-20 Kasım
+                # 2026", Coğrafya 12) kazanım metni değildir; tatil haftası
+                # uygulamada takvimden ayrıca basılır.
+                e_k = kelimeler("\n".join(s for s in tekil_satirlar(w.get("metinler", []))
+                                          if not _TATIL_NOTU.search(s)))
                 # Paket metni YAPIDAN kurulur: `outcomeDescription` gösterim için
                 # kırpılmış olabilir ve kırpılan kelimeler sahte "eksik" sayılıyordu.
                 # Programdan açılan kazanımlar (EK atfı) Excel'de yazılı değil.
-                p_parcalar = [p for p in r.get("outcomeParts") or [] if not p.get("programRef")]
+                tum_parcalar = r.get("outcomeParts") or []
+                p_parcalar = [p for p in tum_parcalar if not p.get("programRef")]
                 # Grup başlığı her alt kazanımda tekrarlanır; MEB bir kez yazar.
-                p_gruplar = list(dict.fromkeys(p.get("groupTitle") for p in p_parcalar if p.get("groupTitle")))
-                p_k = kelimeler(" ".join(p_gruplar + [
+                # EK'ten açılan kazanımın başlığını ("YAZMA KAZANIMLARI") Excel
+                # de yazar; o yüzden grup başlıkları bütün parçalardan.
+                p_gruplar = list(dict.fromkeys(p.get("groupTitle") for p in tum_parcalar if p.get("groupTitle")))
+                p_metin = " ".join(p_gruplar + [
                     " ".join([p.get("code") or "", p.get("programTitle") or "", p.get("text") or ""]
                              # Açıklaması programdan tamamlanan kazanım (bkz. EK): açıklama Excel'de yok.
                              + ([] if p.get("explanationRef") else list(p.get("steps") or [])
                                 + [p.get("explanation") or ""]))
-                    for p in p_parcalar]) or r.get("outcomeDescription"))
+                    for p in p_parcalar])
+                # Yapı yoksa (eski kayıt) gösterim metni. Bütün parçalar EK'ten
+                # açılmışsa gösterim metni EK metnidir, Excel'le karşılaştırılmaz
+                # (önce buraya düşüyor, TDE 12'de sahte "90 fazla kelime" çıkıyordu).
+                p_k = kelimeler(p_metin if tum_parcalar else r.get("outcomeDescription"))
                 if p_otp and any(re.search(r"okultemelli", gevsek(m)) for m in w.get("metinler", [])):
                     # Uygulama OTP notunu kendi basar; MEB'in hücreye yazdığı
                     # "OKUL TEMELLİ PLANLAMA" eksik sayılmaz (şerit zaten ayrı).
@@ -341,14 +440,23 @@ def main() -> int:
                     sorunlar.append({"tur": "tema", "bas": bas, "excel": w["tema"][:80],
                                      "paket": (r.get("unitTitle") or "")[:80]})
             rap["hafta_sayisi"] = len(haftalar)
+            # MEB'in fazladan satırı (tekrarlanan hafta no, pazartesi olmayan tarih).
+            if s.get("meb_satirlari"):
+                rap["meb_satirlari"] = s["meb_satirlari"]
             rap["sayac"] = dict(collections.Counter(x["tur"] for x in sorunlar))
             rap["sorunlar"] = sorunlar
             sayfa_raporlari.append(rap)
 
     kaynaksiz = [list(k) for k, v in gruplar.items() if k not in eslenen_gruplar and v["cekirdekler"]]
     kodsuz = [list(k) for k, v in gruplar.items() if not v["cekirdekler"]]
-    json.dump({"sayfalar": sayfa_raporlari, "kaynaksiz": kaynaksiz, "kodsuz_gruplar": kodsuz},
+    ek_sorunlari = ek_denetimi(paket, dict(x.split("=", 1) for x in a.eski_program))
+    json.dump({"sayfalar": sayfa_raporlari, "kaynaksiz": kaynaksiz, "kodsuz_gruplar": kodsuz,
+               "ek_sorunlari": ek_sorunlari},
               open(a.rapor, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    if a.eski_program:
+        print(f"EK     programdan açılan parçalar: {len(ek_sorunlari)} sorun")
+        for s in ek_sorunlari[:10]:
+            print("      ", s)
 
     for r in sayfa_raporlari:
         ad = f"{os.path.basename(r['dosya'])[:38]:<38} {str(r.get('sayfa'))[:14]:<14}"

@@ -206,6 +206,26 @@ def _sample_records() -> list[dict]:
 
 
 class RebuildTests(unittest.TestCase):
+    def test_prefix_completed_only_for_maarif(self):
+        """Kimya 9 "9.1.1" -> "KİM.9.1.1" (Maarif); Coğrafya 12 eski programın
+        kodu öneksizdir, Maarif'in "COĞ." öneki yazılmaz."""
+        from build_curriculum import onek_tamamla
+
+        def kayit(ad, kod_, sinif, program, parca):
+            return {"subjectCode": kod_, "subjectName": ad, "gradeLevel": sinif,
+                    "sourceProgram": program, "outcomeParts": [{"code": parca, "text": "x"}],
+                    "outcomeCode": parca, "outcomeDescription": f"{parca}. x"}
+        kayitlar = [
+            kayit("Kimya", "KIM", 11, "maarif", "KİM.11.1.1"),
+            kayit("Kimya", "KIM", 9, "maarif", "9.1.1"),
+            kayit("Coğrafya", "COG", 10, "maarif", "COĞ.10.1.1"),
+            kayit("Coğrafya", "COG", 12, "legacy", "12.2.7"),
+        ]
+        onek_tamamla(kayitlar)
+        self.assertEqual(kayitlar[1]["outcomeParts"][0]["code"], "KİM.9.1.1")
+        self.assertEqual(kayitlar[3]["outcomeParts"][0]["code"], "12.2.7")
+        self.assertNotIn("planCode", kayitlar[3]["outcomeParts"][0])
+
     def test_rebuild_produces_unique_ids(self):
         rebuilt = rebuild(_sample_records(), "2026-2027")
         ids = [r["id"] for r in rebuilt]
@@ -364,6 +384,19 @@ class TymmPlanImportTests(unittest.TestCase):
         from import_tymm_plans import build_date_index, read_sheet
         kayitlar, _ = read_sheet(sayfa, ad, "matematik-dersi", "deneme.xlsx", build_date_index("2026-2027"))
         return {k["weekNumber"]: k for k in kayitlar}
+
+    def test_outcome_merged_into_process_column_is_not_process(self):
+        """TDE 12: kazanım hücresi F:G birleşik; G'deki kopya süreç/açıklama
+        sayılınca grup başlığı son kazanımın açıklamasına yazılıyordu."""
+        hucre = ("OKUMA (METNİ ANLAMA VE ÇÖZÜMLEME) KAZANIMLARI\n"
+                 "A.2.1. Metinde geçen kelimeleri tespit eder.\n"
+                 "A.2.15. Metinlerden hareketle dil bilgisi çalışmaları yapar.")
+        satir = ["EKİM", "4. Hafta: 5-9 Ekim", "5", "HİKÂYE", "Okuma", hucre, hucre]
+        k = self._oku(self._sayfa([satir], kok={(1, 5): (1, 5), (1, 6): (1, 5)}))
+        parcalar = {p["code"]: p for p in k[4]["outcomeParts"]}
+        self.assertEqual(sorted(parcalar), ["A.2.1", "A.2.15"])
+        self.assertFalse(parcalar["A.2.15"].get("explanation"))
+        self.assertEqual(parcalar["A.2.1"].get("groupTitle"), "OKUMA (METNİ ANLAMA VE ÇÖZÜMLEME) KAZANIMLARI")
 
     def test_prefixless_explanation_is_kept(self):
         """Öneksiz kodlu açıklama hücresi ("12.1.2.2. … e sayısının …")
@@ -856,6 +889,34 @@ class OutcomePartsTests(unittest.TestCase):
         """Satır İÇİNDEKİ "r)" formül parçasıdır ("(x − r) ± s"), madde değil."""
         blocks = self.parse("MAT.10.2.1. Çözer a) f(x) = (x − r) ± s biçimindedir.")
         self.assertEqual(len(blocks[0]["steps"]), 1)
+
+    def test_legacy_code_missing_middle_dot(self):
+        """MEB TDE 12: "A.3  2. Metnin türünün…" (A.3'ten sonra nokta yok).
+        A.3.2 tanınmıyor, metni A.3.1'in sonuna yapışıyordu."""
+        from import_tymm_plans import clean
+        metin = clean("A.3. 1. Metinde geçen kelimeleri tespit eder.\n"
+                      "A.3  2. Metnin türünün ortaya çıkışını belirler.")
+        self.assertEqual(self.codes(metin), ["A.3.1", "A.3.2"])
+        # Satır ortasındaki "Tablo 3 2." gibi yazım koda çevrilmez.
+        self.assertEqual(clean("Bkz. A.3 2 tablo"), "Bkz. A.3 2 tablo")
+
+    def test_joined_two_part_code_at_line_start(self):
+        """MEB İnkılap 12: "3.8.Atatürk ilke ve inkılaplarını…" (boşluksuz);
+        satır ortasındaki "Şekil 1.2.Tablo" kod değildir."""
+        self.assertEqual(self.codes("3.7. Sağlık alanını kavrar.\n3.8.Atatürk ilke ve inkılaplarını açıklar."),
+                         ["3.7", "3.8"])
+        self.assertEqual(self.codes("3.7. Sağlık alanını kavrar (Şekil 1.2.Tablo)."), ["3.7"])
+
+    def test_doubled_step_marker(self):
+        """MEB Almanca 6: "a) a) Die Schüler aktivieren…" -> tek işaret."""
+        blocks = self.parse("DE.6.1.SP3.1. – Vorbereitung a) a) Die Schüler aktivieren ihr Vorwissen.")
+        self.assertEqual(blocks[0]["steps"], ["a) Die Schüler aktivieren ihr Vorwissen."])
+
+    def test_code_followed_by_quote(self):
+        """MEB TDE 11: "TDE1.4.“Bir Diyeceğim Var!” temasında…" (boşluksuz tırnak)."""
+        self.assertEqual(self.codes("TDE1.3. “Bir” metinleri çözümleyebilme "
+                                    "TDE1.4.“Bir Diyeceğim Var!” temasında değerlendirebilme"),
+                         ["TDE1.3", "TDE1.4"])
 
     def test_two_part_prefixed_code_without_dot(self):
         """MEB TDE 10: "TDE4.4 Dinleme/izlemede…" noktasız; kod tanınmalı."""

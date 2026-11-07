@@ -422,6 +422,53 @@ def tde_genel_liste(metin: str) -> dict[str, list[dict]]:
     return sonuc
 
 
+# Eski (2018) TDE programının "3.2. KONU, KAZANIM VE AÇIKLAMALARI" bölümü.
+# 12. sınıf planı kazanımları bu bölüme gönderir ("bkz. EK 1" … "EK 6").
+# Kod boşluklu yazılır: "A.1. 1.", "C.1. 2.", "B.10.".
+_ESKI_KOD = re.compile(r"(?m)^[ \t]*([ABC])\.[ \t]*(\d{1,2})\.(?:[ \t]*(\d{1,2})\.)?[ \t]+(?=\S)")
+_ESKI_ADIM = re.compile(r"(?m)^[ \t]*([a-zçğıöşü])\.[ \t]+")
+# Excel'in kendi yazdığı atıflardan: "(Kazanım açıklamaları için bkz. EK 1)"
+# yalnız A.1 kodlarının yanında, EK 2 A.2, EK 3 A.3, EK 4 A.4; "B.1-B.12 …
+# bkz. EK 5", "C.1.2 -C.1.17 … bkz. EK 6". EK numarası bölümü gösterir.
+ESKI_TDE_EK = {"EK 1": "A.1", "EK 2": "A.2", "EK 3": "A.3", "EK 4": "A.4", "EK 5": "B", "EK 6": "C"}
+
+
+def eski_tde_oku(yol: str) -> dict[str, dict]:
+    """kod -> {"baslik", "aciklama", "adimlar"}.
+
+    Bölüm, metindeki SON "A) OKUMA" başlığından (öncekiler içindekilerde)
+    "3.3." bölümüne kadardır. Kodların başladığı yerlerden bölünür; her
+    parçada başlık ilk satır sonu noktasına kadardır, sonrası "a." maddeleri
+    ve maddelerden önceki açıklama paragrafıdır. Yalnız sayı olan satır
+    (sayfa no) ve küçük harf içermeyen satır (bölüm başlığı: "B) YAZMA",
+    "2. ÖYKÜLEYİCİ METİNLER") metne girmez."""
+    metin = pdf_metni(yol)
+    bas = metin.rfind("A) OKUMA")
+    son = re.search(r"(?m)^[ \t]*3\.3\.[ \t]", metin[bas:]) if bas >= 0 else None
+    if bas < 0 or not son:
+        return {}
+    bolum = "\n".join(s for s in metin[bas: bas + son.start()].split("\n")
+                      if s.strip() and not s.strip().isdigit() and re.search(r"[a-zçğıöşü]", s))
+    kodlar = list(_ESKI_KOD.finditer(bolum))
+    out: dict[str, dict] = {}
+    for i, m in enumerate(kodlar):
+        kod = f"{m.group(1)}.{m.group(2)}" + (f".{m.group(3)}" if m.group(3) else "")
+        govde = bolum[m.end(): kodlar[i + 1].start() if i + 1 < len(kodlar) else len(bolum)]
+        b = re.search(r"\.[ \t]*(?:\n|$)", govde)
+        baslik = govde[: b.end()] if b else govde
+        kalan = govde[b.end():] if b else ""
+        adimlar = list(_ESKI_ADIM.finditer(kalan))
+        aciklama = kalan[: adimlar[0].start()] if adimlar else kalan
+        out[kod] = {
+            "baslik": tek_satir(baslik),
+            "aciklama": tek_satir(aciklama),
+            "adimlar": [f"{a.group(1)}) " + tek_satir(kalan[a.end(): adimlar[j + 1].start()
+                                                         if j + 1 < len(adimlar) else len(kalan)])
+                        for j, a in enumerate(adimlar)],
+        }
+    return out
+
+
 def oku(yol: str) -> dict[str, list[dict]]:
     if "turk-dili-ve-edebiyati" in yol.lower() or "_tde" in yol.lower():
         metin = pdf_metni(yol)

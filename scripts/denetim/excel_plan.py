@@ -32,7 +32,7 @@ import openpyxl
 import xlrd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from program_pdf import KOD, SATIR_ICI, _adimlara_bol  # noqa: E402
+from program_pdf import KOD, SATIR_ICI, _adimlara_bol, gevsek  # noqa: E402
 
 AYLAR = {
     "ocak": 1, "şubat": 2, "mart": 3, "nisan": 4, "mayıs": 5, "haziran": 6,
@@ -66,8 +66,11 @@ _KOD_BUL = re.compile(rf"(?<![\w.])({KOD})(?![\w])")
 # parçalı biçim yalnız kazanım sütununda, satır başında ve noktayla biterse.
 # Cümle sonundan sonra da kod başlar: Fizik 12 "… açıklar. 12.1.5.1. Kepler…"
 # (iki kazanım aynı satırda).
+# Noktadan sonra boşluksuz büyük harf de gelir: Arapça 6 "6.1.6.4.Geniş aile…"
+# (kod görülmüyor, 25 haftada sahte "fazla 6.1.6.4" çıkıyordu).
 _ONEKSIZ_KOD = re.compile(r"(?m)(?:^|(?<=[.;:] ))[ \t]*((?:\d{1,2}|H)(?:\.\d{1,2}){2,4}|\d{1,2}\.\d{1,2}(?=\.))"
-                          r"\.?[ \t]+\S")
+                          r"(?:\.?[ \t]+\S|\.(?=[A-ZÇĞİÖŞÜ]))")
+_SUREC_BLOGU = re.compile(rf"(?m)^[ \t]*({KOD})\.?[ \t]+[–-][ \t]")
 _AYIRICI = re.compile(rf"(?<![\w.])(?:{KOD})\.?|(?:^|(?<=[.;:] ))[ \t]*(?:\d{{1,2}}|H)\.\d{{1,2}}"
                       rf"(?:\.\d{{1,2}}\.?|\.(?=[ \t]))", re.M)
 
@@ -137,16 +140,30 @@ def sayfalar(yol: str):
     return _xls_sayfalari(yol) if yol.lower().endswith(".xls") else _xlsx_sayfalari(yol)
 
 
-def hafta_baslangici(etiket: str, ogretim_yili_bas: int) -> str | None:
+def etiket_tarihi(etiket: str, ogretim_yili_bas: int) -> dt.date | None:
+    """Hafta etiketindeki ilk tarih, olduğu gibi ("15-19 Aralık" -> 15 Aralık)."""
     m = _TARIH.search(etiket.replace("\n", " "))
     if not m:
         return None
     gun, ay = int(m.group(1)), AYLAR[ay_anahtari(m.group(2))]
     yil = ogretim_yili_bas if ay >= 8 else ogretim_yili_bas + 1
     try:
-        tarih = dt.date(yil, ay, gun)
+        return dt.date(yil, ay, gun)
     except ValueError:
         return None
+
+
+def hafta_baslangici(etiket: str, ogretim_yili_bas: int) -> str | None:
+    tarih = etiket_tarihi(etiket, ogretim_yili_bas)
+    if tarih is None:
+        return None
+    # Aralık bir haftadan uzunsa başlangıç yazım hatasıdır: Türkçe 4 "3.
+    # Hafta: 22 Eylül-2 Ekim" (doğrusu 28 Eylül). Bitiş günü esas alınır.
+    tarihler = list(_TARIH.finditer(etiket.replace("\n", " ")))
+    if len(tarihler) >= 2:
+        son = etiket_tarihi(tarihler[-1].group(0), ogretim_yili_bas)
+        if son and 6 < (son - tarih).days < 14:
+            tarih = son
     # Hafta pazartesiyle anılır; hücrede başka bir gün geçiyorsa
     # ("İstiklal Marşı'nın Kabulü 12 Mart") o haftanın pazartesisine çek.
     return (tarih - dt.timedelta(days=tarih.weekday())).isoformat()
@@ -286,7 +303,24 @@ def oku(yol: str, ogretim_yili_bas: int = 2026) -> list[dict]:
         veri = [s for s in grid[hdr + 1:] if hc < len(s)]
         baslar = etiketsizleri_yerlestir(veri, [hafta_baslangici(s[hc], ogretim_yili_bas) for s in veri],
                                          hc, roller.get("saat", []))
+        meb_satirlari = []
+        onceki_no = None
         for satir, bas in zip(veri, baslar):
+            # MEB'in fazladan satırı: hafta numarası öncekini tekrarlıyor, etiketi
+            # öncekinden FARKLI ve tarihi pazartesi değil (Müzik 1-2-5-6: "14.
+            # Hafta: 21-25 Aralık"tan sonra "14. Hafta: 15-19 Aralık", içerik 5.
+            # sınıftan kopya "MÜZ. 5.1.6"). Karşılaştırmaya girmez, ayrıca
+            # raporlanır. Aynı etiketli satırlar (hafta birden çok satıra
+            # bölünmüş: Türkçe "32. Hafta: 20-21 Mayıs") bundan etkilenmez.
+            etiket = " ".join(satir[hc].split())
+            no = re.search(r"(\d{1,2})\s*\.\s*hafta", kucuk(etiket))
+            if no:
+                gun = etiket_tarihi(etiket, ogretim_yili_bas)
+                if (onceki_no and int(no.group(1)) == onceki_no[0] and etiket != onceki_no[1]
+                        and gun and gun.weekday() != 0):
+                    meb_satirlari.append(etiket)
+                    continue
+                onceki_no = (int(no.group(1)), etiket)
             # Bayram / "OKUL TEMELLİ PLANLAMA*" şeridi: bütün sütunlara
             # birleşik tek metin. Kazanım metni değil, haftanın işaretidir.
             rol_degerleri = [satir[c].strip() for rol, cs in roller.items() if rol != "hafta"
@@ -317,10 +351,20 @@ def oku(yol: str, ogretim_yili_bas: int = 2026) -> list[dict]:
                     # Eski TDE 12: "A.1. 7. Şiirde…" -> "A.1.7."
                     v = re.sub(r"(?<![\w.])([A-ZÇ])\.(\d{1,2})\.[ \t]+(\d{1,2})\.?(?=[ \t]*[A-ZÇĞİÖŞÜ“\"])",
                                r"\1.\2.\3.", v)
+                    # "A.3  2. Metnin…" (ortadaki nokta yok): A.3.2 kod sayılmıyor,
+                    # kod denetimi kaybı göremiyordu.
+                    v = "\n".join(re.sub(r"^(\s*)([A-ZÇ])\.(\d{1,2})\s+(\d{1,2})\.(?=\s+[A-ZÇĞİÖŞÜ])",
+                                         r"\1\2.\3.\4.", s) for s in v.split("\n"))
                     if v and v not in parcalar:
                         parcalar.append(v)
                 return "\n".join(parcalar)
             cikti, surec = al("cikti"), al("surec")
+            # Kazanım hücresi süreç sütununa YATAY birleşikse (TDE 12: F:G)
+            # açılan tablo aynı metni iki sütuna koyar; bir kez sayılır.
+            # Önce "SÖZLÜ İLETİŞİM KAZANIMLARI", "A.4.15.Metinlerden …" iki
+            # kez sayılıp pakette eksik görünüyordu.
+            if surec and gevsek(surec) == gevsek(cikti):
+                surec = ""
             # Süreç hücresine yazılmış farklılaştırma (SBL/FL): "Zenginleştirme:
             # …" sonrası ve "*" ile başlayan satırlar kazanım metni değildir;
             # ayrı karşılaştırılır (pakette `differentiation`).
@@ -351,18 +395,26 @@ def oku(yol: str, ogretim_yili_bas: int = 2026) -> list[dict]:
             # Kazanım kodu YALNIZCA kazanım sütunundan okunur. Süreç
             # sütunundaki kod bir süreç bileşenidir (TDE: "a) TDE2.2.1.
             # Ön bilgilerle bağlantı kurar."), ayrı kazanım değildir.
+            # İstisna: süreç hücresinde satır başında " – başlık" ile açılan
+            # kod bir kazanım BLOĞUDUR (Almanca 7: kazanım hücresinde MEB
+            # "DE.7.1.H1.1." kodunu yazmamış, süreç hücresi onu adımlarıyla
+            # "DE.7.1.H1.1. – Vorbereitung auf das Hör- …" diye açıyor).
             kodlar = []
-            for m in list(_KOD_BUL.finditer(cikti)) + list(_ONEKSIZ_KOD.finditer(cikti)):
+            for m in (list(_KOD_BUL.finditer(cikti)) + list(_ONEKSIZ_KOD.finditer(cikti))
+                      + list(_SUREC_BLOGU.finditer(surec))):
                 k = m.group(1)
                 if not _BILESEN.match(k) and k not in kodlar:
                     kodlar.append(k)
 
             def adimlara(t, koddan_bol):
+                # Koda bitişik madde: Biyoloji 10 "BİY.10.1.7.b) Hücresel…".
+                t = re.sub(rf"(?<![\w.])({KOD})\.(?=[a-zçğıöşü]\)\s)", r"\1.\n", t)
                 parcalar = _AYIRICI.split(t) if koddan_bol else [t]
                 out = []
                 for parca in parcalar:
-                    # "b)Birimleri" (boşluksuz) da maddedir (Fizik 9).
-                    _, a = _adimlara_bol("\n" + re.sub(r"(?<=\S)[ \t]+([a-zçğıöşü])\)(?:[ \t]|(?=[A-ZÇĞİÖŞÜ]))",
+                    # "b)Birimleri" (boşluksuz) da maddedir (Fizik 9); "f )"
+                    # (harfle parantez arası boşluk, İnkılap 12) da.
+                    _, a = _adimlara_bol("\n" + re.sub(r"(?<=\S)[ \t]+([a-zçğıöşü])[ \t]?\)(?:[ \t]|(?=[A-ZÇĞİÖŞÜ]))",
                                                        "\n" + SATIR_ICI + r"\1) ", parca),
                                          ilk_serbest=True)
                     # Süreç hücresinin sonunda bir sonraki kazanımın çıplak kodu
@@ -370,19 +422,37 @@ def oku(yol: str, ogretim_yili_bas: int = 2026) -> list[dict]:
                     # TDE'de sonraki kazanımın resmî adıyla birlikte gelir
                     # ("… sürdürür. TDE2.2. Anlam Oluşturabilme").
                     # Almanca: "… Inhalt. DE.5.1.H1.2. – Informationen …".
-                    out.extend(re.sub(rf"\s+(?:{KOD})\.?(?:\s+[–-]?\s*[A-ZÇĞİÖŞÜ][^.•\n]*)?\s*$", "", x)
+                    # Kod ile tire bitişik de olabilir: "… besteht. DE.6.2.SP3.1.– Vorbereitung …".
+                    out.extend(re.sub(rf"\s+(?:{KOD})\.?(?:\s*[–-]?\s*[A-ZÇĞİÖŞÜ][^.•\n]*)?\s*$", "", x)
                                for x in a)
-                return out
-            adimlar = adimlara(cikti, True) + adimlara(surec, False)
+                # İçi boş madde adım değildir: Almanca 6 "a) a) Die Schüler…"
+                # (MEB işareti iki kez yazmış) boş "a) " + adım okunuyordu.
+                return [x for x in out if re.sub(r"^\s*[a-zçğıöşü]\)\s*", "", x).strip()]
+            # Kazanım hücresi koddan bölünmüş bloklar: [kod, adımlar]. MEB
+            # haftayı iki satıra bölüp aynı kazanımı aynı adımlarla iki satırda
+            # yazabiliyor (Türkçe 6); hafta birleştirilirken bir kez sayılır.
+            bloklar = []
+            kod_yerleri = list(_AYIRICI.finditer(cikti))
+            if not kod_yerleri or cikti[: kod_yerleri[0].start()].strip():
+                bas_metni = cikti[: kod_yerleri[0].start()] if kod_yerleri else cikti
+                bloklar.append(["", adimlara(bas_metni, False), bas_metni])
+            for i, m in enumerate(kod_yerleri):
+                bitis = kod_yerleri[i + 1].start() if i + 1 < len(kod_yerleri) else len(cikti)
+                bloklar.append([m.group(0).strip().rstrip("."), adimlara(cikti[m.end(): bitis], False),
+                                cikti[m.start(): bitis]])
+            surec_adimlari = adimlara(surec, False)
+            adimlar = [a for _, b, _ in bloklar for a in b] + surec_adimlari
             # `hucreler`: birleşik hücre haftanın her satırına kopyalanır; aynı
             # hücreler bir kez sayılmalı (bkz. plan_denetimi.excel_haftalari).
             haftalar.append({"bas": bas, "etiket": " ".join(satir[hc].split()),
                              "tema": al("tema"), "konu": al("konu"), "saat": al("saat"),
                              "metin": metin, "kodlar": kodlar, "adimlar": adimlar,
+                             "bloklar": bloklar, "surec_adimlari": surec_adimlari, "surec_metni": surec,
                              "hucreler": [(rol, c, satir[c]) for rol in ("cikti", "surec")
                                           for c in roller.get(rol, []) if c < len(satir) and satir[c].strip()],
                              "fark": "\n".join(fark)})
-        out.append({"sayfa": ad, "sinif": sinif_bul(ad, yol), "haftalar": haftalar})
+        out.append({"sayfa": ad, "sinif": sinif_bul(ad, yol), "haftalar": haftalar,
+                    "meb_satirlari": meb_satirlari})
     return out
 
 

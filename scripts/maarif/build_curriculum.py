@@ -627,14 +627,25 @@ def onek_tamamla(records: list[dict]) -> None:
     oysa programdaki resmî kod "KİM.9.1.1" (aynı dersin 11. sınıf planı
     zaten "KİM.11.1.1" yazıyor). Önek, AYNI dersin başka sınıflarda
     kullandığı önekten alınır; tek ve tutarlı önek yoksa dokunulmaz.
-    Planın yazdığı hâl `planCode` alanında saklanır."""
+    Planın yazdığı hâl `planCode` alanında saklanır.
+
+    Yalnız Maarif programı: eski (2018) programın resmî kodu ÖNEKSİZDİR
+    (Coğrafya 12 "12.2.7."). Önce Maarif'in "COĞ." öneki 12. sınıfa da
+    yazılıyor, plana MEB'in hiç yazmadığı 228 kod basılıyordu."""
+    def maarif(r: dict) -> bool:
+        return r.get("sourceProgram") != "legacy"
+
     onekler: dict[str, set[str]] = {}
     for r in records:
+        if not maarif(r):
+            continue
         for p in r.get("outcomeParts") or []:
             m = _ONEKLI.match(p.get("code") or "")
             if m:
                 onekler.setdefault(r["subjectCode"], set()).add(m.group(1))
     for r in records:
+        if not maarif(r):
+            continue
         aday = onekler.get(r["subjectCode"]) or set()
         if len(aday) != 1:
             continue

@@ -195,6 +195,9 @@ def clean(value) -> str:
     # Kod tanınmıyor, kazanımlar bir öncekinin metnine yapışıyordu.
     # "A.2. 11 Metinde…" (son nokta da yok) aynı kalıp.
     metin = re.sub(r"(?<![\w.])([A-ZÇ])\.(\d{1,2})\.[ \t]+(\d{1,2})\.?(?=[ \t]*[A-ZÇĞİÖŞÜ“\"])", r"\1.\2.\3.", metin)
+    # "A.3  2. Metnin türünün…" (TDE 12, ortadaki nokta da yok): A.3.2 hiç
+    # tanınmıyor, metni A.3.1'in sonuna yapışıyordu. Yalnız satır başında.
+    metin = re.sub(r"(?m)^([ \t]*)([A-ZÇ])\.(\d{1,2})[ \t]+(\d{1,2})\.(?=[ \t]+[A-ZÇĞİÖŞÜ])", r"\1\2.\3.\4.", metin)
     return re.sub(r"[ \t]+", " ", metin).replace("\xa0", " ").strip()
 
 
@@ -1415,9 +1418,25 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
         etiket = f"SBÇ {['I', 'II', 'III'][int(duzey.group(1)) - 1]}"
         publisher = f"{publisher} · {etiket}" if publisher else etiket
 
+    def surec_kazanim_kopyasi(row: tuple) -> bool:
+        """Kazanım hücresi süreç sütununa YATAY birleşikse (TDE 12: F:G),
+        açılan tabloda süreç hücresi kazanımın kopyasıdır. Okununca kazanım
+        başlıkları "tekrar" diye silinip grup başlığı ("OKUMA (METNİ ANLAMA
+        VE ÇÖZÜMLEME) KAZANIMLARI") son kazanımın AÇIKLAMASINA yazılıyordu
+        (A.2.15, 60 kayıt). `birlesik_kok` aşağıda tanımlanır; çağrı ondan
+        sonradır."""
+        i = satir_indeksi.get(id(row))
+        po, pp = columns.get("outcome", -1), columns.get("process", -1)
+        if i is None or po < 0 or pp < 0:
+            return False
+        k = birlesik_kok.get((i, pp))
+        return k is not None and k == birlesik_kok.get((i, po))
+
     def cell(row: tuple, field: str) -> str:
         index = columns.get(field, -1)
         if index == -1 or index >= len(row):
+            return ""
+        if field == "process" and surec_kazanim_kopyasi(row):
             return ""
         return flatten(row[index])
 
@@ -1425,6 +1444,8 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
         """Satır sonları KORUNMUŞ hücre metni (yıldızlı satırı ayırmak için)."""
         index = columns.get(field, -1)
         if index == -1 or index >= len(row):
+            return ""
+        if field == "process" and surec_kazanim_kopyasi(row):
             return ""
         return clean(row[index])
 
@@ -1467,6 +1488,7 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
     kararlar, belirsiz = _etiketsiz_kararlari(rows, header_index + 1, columns, birlesik_kok)
     problems.extend(f"{filename} / {sheet_name}: {n}" for n in belirsiz)
     ertelenen: list[tuple] = []
+    onceki_hafta_hucresi = ""
 
     for satir_no in range(header_index + 1, len(rows)):
         row = rows[satir_no]
@@ -1486,6 +1508,12 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
                 "takviminin disinda (overrides endDate dogru mu?), atlandi"
             )
             week = TAKVIM_DISI
+        elif hafta_hucresi and hafta_hucresi == onceki_hafta_hucresi and current_week_num is not None:
+            # Birleşik hafta hücresinin kopyası: aynı haftanın devamı. Türkçe 2
+            # "27. Hafta: Nisan" (gün yok) 13 satıra birleşik: ilk satır göreli
+            # yerleşip 12-16 Nisan'a gidiyor, kalan 12 satır ham "27" ile
+            # takvimin 27. haftasına (15 Mart) yazılıyordu.
+            week = current_week_num
         else:
             week = parse_week(hafta_hucresi, date_index)
             etiket = parse_week_label(hafta_hucresi)
@@ -1516,6 +1544,8 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
                     week = current_week_num + 1
             if etiket is not None:
                 son_etiket = etiket
+        if hafta_hucresi:
+            onceki_hafta_hucresi = hafta_hucresi
         if week is not None:
             otp_inferred = False
         elif satir_no in kararlar:
