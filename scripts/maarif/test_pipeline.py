@@ -385,6 +385,33 @@ class TymmPlanImportTests(unittest.TestCase):
         kayitlar, _ = read_sheet(sayfa, ad, "matematik-dersi", "deneme.xlsx", build_date_index("2026-2027"))
         return {k["weekNumber"]: k for k in kayitlar}
 
+    def test_unlabeled_row_after_holiday_banner_fills_skipped_week(self):
+        """Bilişim 6: "22. Hafta 1-5 Mart" → ara tatil şeridi → etiketsiz satır →
+        "24. Hafta 22-26 Mart". Etiketsiz satır 23. haftanındır (15-19 Mart)."""
+        serit = ["2. DÖNEM ARA TATİLİ: 08 Mart - 12 Mart 2027"] * 7
+        k = self._oku(self._sayfa([
+            ["MART", "22. Hafta: 01-05 Mart", "2", "YAZILIM", "Blok", "BTY.6.6.1. Tasarlar."],
+            serit,
+            ["", "", "2", "YAZILIM", "Blok", "BTY.6.6.2. Geliştirir."],
+            ["", "24. Hafta: 22-26 Mart", "2", "YAZILIM", "Blok", "BTY.6.6.3. Sınar."],
+        ]), ad="BTY_6")
+        self.assertEqual([p["code"] for p in k[27]["outcomeParts"]], ["BTY.6.6.2"])
+        self.assertEqual([p["code"] for p in k[28]["outcomeParts"]], ["BTY.6.6.3"])
+
+    def test_two_week_label_fills_both_weeks(self):
+        """Türkçe 8: "8. Hafta 2-6 Kasım 9. Hafta 9-13 Kasım" tek etiket;
+        içerik iki haftaya da aittir (ikinci hafta planda boş kalıyordu)."""
+        k = self._oku(self._sayfa([
+            ["KASIM", "8. Hafta\n\n2-6 Kasım\n\n9. Hafta\n\n9-13 Kasım", "5", "ÜNİTE", "Konu",
+             "T.8.1.4. Dinlediklerine yönelik sorulara cevap verir."]]), ad="8. SINIF")
+        self.assertEqual(sorted(k), [8, 9])
+        self.assertEqual([p["code"] for p in k[9]["outcomeParts"]], ["T.8.1.4"])
+
+    def test_month_followed_by_year_is_read(self):
+        """Tatil şeridi "(16-20 Kasım2026)": yıl bitişik; tarih okunmalı."""
+        from import_tymm_plans import parse_week_start
+        self.assertEqual(parse_week_start("1. DÖNEM ARA TATİLİ (16-20 Kasım2026)"), (16, 11))
+
     def test_outcome_merged_into_process_column_is_not_process(self):
         """TDE 12: kazanım hücresi F:G birleşik; G'deki kopya süreç/açıklama
         sayılınca grup başlığı son kazanımın açıklamasına yazılıyordu."""
@@ -889,6 +916,12 @@ class OutcomePartsTests(unittest.TestCase):
         """Satır İÇİNDEKİ "r)" formül parçasıdır ("(x − r) ± s"), madde değil."""
         blocks = self.parse("MAT.10.2.1. Çözer a) f(x) = (x − r) ± s biçimindedir.")
         self.assertEqual(len(blocks[0]["steps"]), 1)
+
+    def test_foreign_code_with_space_before_number(self):
+        """MEB İngilizce 5: "ENG5.7.R 3. Students can…" -> ENG5.7.R3 (kod kesilmez)."""
+        from import_tymm_plans import clean
+        self.assertEqual(self.codes(clean("ENG5.7.R2. Students can bring. ENG5.7.R 3. Students can make.")),
+                         ["ENG5.7.R2", "ENG5.7.R3"])
 
     def test_legacy_code_missing_middle_dot(self):
         """MEB TDE 12: "A.3  2. Metnin türünün…" (A.3'ten sonra nokta yok).

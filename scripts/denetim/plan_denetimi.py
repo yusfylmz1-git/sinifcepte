@@ -32,7 +32,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from excel_plan import oku as excel_oku  # noqa: E402
-from program_pdf import ESKI_TDE_EK, eski_tde_oku, gevsek, tema_anahtari  # noqa: E402
+from program_pdf import ESKI_TDE_EK, KOD, eski_tde_oku, gevsek, tema_anahtari  # noqa: E402
 
 KOK = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 PAKET = os.path.join(KOK, "assets", "data", "official_maarif_kazanimlar.json")
@@ -66,6 +66,7 @@ def kelimeler(metin: str) -> collections.Counter:
 
 _EK_ATIF = re.compile(r"([A-Z])\.(\d{1,2}(?:\.\d{1,2})?)\s*[-–]\s*\1\.(\d{1,2}(?:\.\d{1,2})?)\s*kazanım\s+ve\s+"
                       r"açıklamaları\s+için\s+bkz\.?\s*EK\s*\d+", re.I)
+_BLOK_BASI = re.compile(rf"^\s*(?:{KOD})\.?\s")
 _TATIL_NOTU = re.compile(r"^\s*(?:\d\.\s*)?(?:DÖNEM\s+)?(?:ARA\s+TATİL|YARIYIL\s+TATİL)\w*\s*[:(]?\s*\d", re.I)
 _KODLA_BASLAR = re.compile(r"^\s*(?:[A-ZÇĞİÖŞÜ]{1,6}\.?(?:[A-ZÇĞİÖŞÜ]{1,2}\.)?)?\d{1,2}(?:\.\d{1,2})+\.?\s")
 
@@ -75,17 +76,36 @@ def tekil_satirlar(metinler: list[str]) -> list[str]:
     bir kez sayılır. Kodsuz satırlar AYNI hücrede tekrar etse de korunur:
     İngilizce hücrede satıra kaymış ortak ifade ("school life and
     education…") her kazanımın parçasıdır. (Aynı metnin iki SÜTUNDA
-    yazılması excel_plan.al içinde ayıklanır.)"""
+    yazılması excel_plan.al içinde ayıklanır.)
+
+    Kodla başlayan BLOĞUN TAMAMI birebir tekrarsa bir kez sayılır: İngilizce
+    6 "ENG.6.6.R2. Students can bring information…" aynı hücrede iki kez
+    (paket bir kez basar). Metni farklı aynı kodlu bloklara dokunulmaz."""
     gorulen: set[str] = set()
+    gorulen_blok: set[str] = set()
     out = []
     for m in metinler:
+        bloklar: list[list[str]] = []
         for s in m.split("\n"):
-            g = gevsek(s)
-            if _KODLA_BASLAR.match(s):
-                if g in gorulen:
+            if _BLOK_BASI.match(s) or not bloklar:
+                bloklar.append([s])
+            else:
+                bloklar[-1].append(s)
+        for b in bloklar:
+            if _BLOK_BASI.match(b[0]):
+                anahtar = gevsek(" ".join(b))
+                if anahtar in gorulen_blok:
                     continue
-                gorulen.add(g)
-            out.append(s)
+                gorulen_blok.add(anahtar)
+            for s in b:
+                # Her kod satırı (bloğun başı olmasa da: öneksiz "12.1.1.1."
+                # KOD kalıbına uymadığından blok başı sayılmaz) bir kez sayılır.
+                g = gevsek(s)
+                if _KODLA_BASLAR.match(s):
+                    if g in gorulen:
+                        continue
+                    gorulen.add(g)
+                out.append(s)
     return out
 
 
@@ -341,7 +361,9 @@ def main() -> int:
                 # "(Kazanım açıklamaları için bkz. EK 2)" bir nottur, kazanım metni değil.
                 w["metinler"] = [re.sub(r"\(?\s*Kazanım\s+açıklamaları\s+için\s+bkz\.?\s*EK\s*\d+\s*\)?", " ", x,
                                         flags=re.I) for x in w.get("metinler", [])]
-                p_kod = [kodla(p["code"]) for p in r.get("outcomeParts") or [] if p.get("code")]
+                # Maarif'te önek tamamlama (MEB "11.3.3" -> paket "KİM.11.3.3")
+                # kasıtlıdır; MEB'in yazdığı hâl `planCode`ta durur, o karşılaştırılır.
+                p_kod = [kodla(p.get("planCode") or p["code"]) for p in r.get("outcomeParts") or [] if p.get("code")]
                 # Beceri başlığı (Arapça "ARP.6.1.1. DİNLEME/…") grup başlığına taşındı.
                 for p in r.get("outcomeParts") or []:
                     m = re.match(r"^\s*([A-ZÇĞİÖŞÜ]{2,5}\.\d{1,2}\.\d{1,2}\.\d{1,2})\.", p.get("groupTitle") or "")
@@ -351,8 +373,9 @@ def main() -> int:
                 # MEB "OKUL TEMELLİ PLANLAMA" yazdıysa paket o haftayı OTP
                 # (tam hafta) ya da OTP notlu (kazanımla birlikte) işaretlemeli.
                 # gevsek() Türkçe küçültür: "PLANNING" -> "plannıng".
+                # Tema sütununa yazılmış OTP de sayılır (Görsel Sanatlar 6, 36-37. hafta).
                 e_otp = any(re.search(r"okultemelli|schoolbasedplann[iı]ng|schulbas[iı]erteplanung", gevsek(x))
-                            for x in w["seritler"] + w.get("metinler", []))
+                            for x in w["seritler"] + w.get("metinler", []) + [w.get("tema") or ""])
                 p_otp = bool(r.get("isOtpWeek") or r.get("hasOtpNote"))
                 if e_otp != p_otp:
                     sorunlar.append({"tur": "otp", "bas": bas, "excel": e_otp, "paket": p_otp})
@@ -443,6 +466,15 @@ def main() -> int:
             # MEB'in fazladan satırı (tekrarlanan hafta no, pazartesi olmayan tarih).
             if s.get("meb_satirlari"):
                 rap["meb_satirlari"] = s["meb_satirlari"]
+            # Gözden geçirme listesi (sorun sayılmaz): Excel'in hiç satır
+            # vermediği, pakette tatil/OTP olmayan BOŞ ders haftası. İki
+            # haftalık etiketin ikinci haftası böyle boş kalıyordu ve hiçbir
+            # karşılaştırmaya girmediği için görünmüyordu.
+            excel_ilk, excel_son = (min(haftalar), max(haftalar)) if haftalar else ("", "")
+            rap["bos_haftalar"] = sorted(
+                b for b, r in gd["haftalar"].items()
+                if b not in haftalar and excel_ilk < b < excel_son and not r.get("isHolidayWeek")
+                and not r.get("isOtpWeek") and not r.get("outcomeParts"))
             rap["sayac"] = dict(collections.Counter(x["tur"] for x in sorunlar))
             rap["sorunlar"] = sorunlar
             sayfa_raporlari.append(rap)
@@ -453,6 +485,10 @@ def main() -> int:
     json.dump({"sayfalar": sayfa_raporlari, "kaynaksiz": kaynaksiz, "kodsuz_gruplar": kodsuz,
                "ek_sorunlari": ek_sorunlari},
               open(a.rapor, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    bos = [(r["dosya"], r["sayfa"], b) for r in sayfa_raporlari for b in r.get("bos_haftalar") or []]
+    print(f"BOŞ    Excel'de satırı olmayan boş ders haftası (gözden geçir): {len(bos)}")
+    for d, sy, b in bos[:12]:
+        print(f"       {os.path.basename(d)[:40]:<40} {str(sy)[:22]:<22} {b}")
     if a.eski_program:
         print(f"EK     programdan açılan parçalar: {len(ek_sorunlari)} sorun")
         for s in ek_sorunlari[:10]:

@@ -195,6 +195,10 @@ def clean(value) -> str:
     # Kod tanınmıyor, kazanımlar bir öncekinin metnine yapışıyordu.
     # "A.2. 11 Metinde…" (son nokta da yok) aynı kalıp.
     metin = re.sub(r"(?<![\w.])([A-ZÇ])\.(\d{1,2})\.[ \t]+(\d{1,2})\.?(?=[ \t]*[A-ZÇĞİÖŞÜ“\"])", r"\1.\2.\3.", metin)
+    # Yabancı dil "ENG5.7.R 3. Students…" (İngilizce 5): harf ile numara
+    # arasında boşluk; kod "ENG5.7.R" diye kesilip plana yanlış basılıyordu.
+    metin = re.sub(r"(?<![\w.])([A-ZÇĞİÖŞÜ]{2,4}\.?\d{1,2}\.\d{1,2}\.[A-Z]{1,3})[ \t]+(\d{1,2})\.(?=[ \t])",
+                   r"\1\2.", metin)
     # "A.3  2. Metnin türünün…" (TDE 12, ortadaki nokta da yok): A.3.2 hiç
     # tanınmıyor, metni A.3.1'in sonuna yapışıyordu. Yalnız satır başında.
     metin = re.sub(r"(?m)^([ \t]*)([A-ZÇ])\.(\d{1,2})[ \t]+(\d{1,2})\.(?=[ \t]+[A-ZÇĞİÖŞÜ])", r"\1\2.\3.\4.", metin)
@@ -462,7 +466,9 @@ _AY_DESEN = (r"(ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|ka
              r"aralik|january|february|march|april|may|june|july|august|september|"
              r"october|november|december|"
              r"januar|februar|marz|mai|juni|juli|oktober|dezember|"
-             r"sept|sep|okt|oct|nov|dez|dec|jan|feb|mar|apr|aug|jun|jul)\b")
+             r"sept|sep|okt|oct|nov|dez|dec|jan|feb|mar|apr|aug|jun|jul)(?![a-z])")
+# Sonda \b değil: "16-20 Kasım2026" (Türkçe 8, tatil şeridi) yıl bitişik
+# yazılmış; şerit okunamayıp önceki ders haftasına ünite adı olarak düşüyordu.
 _DAY_MONTH = re.compile(
     r"(\d{1,2})\.?\s*(?:-|–|\s)\s*(?:\d{1,2}\.?\s*)?" + _AY_DESEN
 )
@@ -508,6 +514,20 @@ def parse_week_start(value: str) -> tuple[int, int] | None:
 
 
 _GUN_AY = re.compile(r"(\d{1,2})\.?\s*" + _AY_DESEN)
+
+
+def _ikinci_hafta(value: str, date_index: dict | None) -> int | None:
+    """İki haftayı tek etikette veren hücre: "8. Hafta 2-6 Kasım 9. Hafta
+    9-13 Kasım" (Türkçe 8). İçerik İKİ haftaya da aittir; ikinci haftanın
+    takvim numarası döner. Önce yalnız ilk haftaya yazılıyor, ikinci hafta
+    (9-13 Kasım, 7-11 Haziran) planda boş kalıyordu."""
+    if not date_index or len(re.findall(r"\d{1,2}\s*\.\s*(?:hafta|week)", clean(value), re.I)) < 2:
+        return None
+    gunler = list(_DAY_MONTH.finditer(_tarih_metni(value)))
+    if len(gunler) < 2:
+        return None
+    m = gunler[-1]
+    return date_index.get((int(m.group(1)), _MONTH_NAMES[m.group(2)]))
 
 
 def _bitis_gunu(value: str) -> tuple[int, int] | None:
@@ -1323,6 +1343,12 @@ def _etiketsiz_kararlari(rows: list[tuple], ilk: int, columns: dict[str, int],
             sayimlar[t] = sayimlar.get(t, 0) + 1
     haftalik = max(sayimlar, key=sayimlar.get) if sayimlar else 0.0
 
+    def _bir_hafta_bos(sira: int) -> bool:
+        """Blok `sira`dan geriye son ETİKETLİ hafta ile sonraki blok arasında
+        tam bir hafta numarası boş mu?"""
+        onceki = next((b[0] for b in reversed(bloklar[:sira + 1]) if b[0] is not None), None)
+        return onceki is not None and sira + 1 < len(bloklar) and bloklar[sira + 1][0] == onceki + 2
+
     kararlar: dict[int, str] = {}
     notlar: list[str] = []
     for onceki_sira, idx in gruplar:
@@ -1345,6 +1371,13 @@ def _etiketsiz_kararlari(rows: list[tuple], ilk: int, columns: dict[str, int],
             # SB 5 "9. Hafta 2+(1)*" → şerit → ara tatil; BEO 3 şerit → "7. Hafta
             # 2+(3)*". Şerit tatile itilip kayboluyordu (Sosyal Bilgiler 5-7).
             karar = "once" if yildiz else "sonra"
+        elif once[0] is None and sonra[0] is not None and _bir_hafta_bos(onceki_sira):
+            # Önceki blok tatil şeridi; şeritten önceki son etiketle sonraki
+            # etiket arasında bir numara boş. Bilişim 6: "22. Hafta 1-5 Mart" →
+            # ara tatil + Ramazan Bayramı şeritleri → etiketsiz satır → "24.
+            # Hafta". Satır 23. haftanındır (15-19 Mart); ders saati sezgisi onu
+            # tatil haftasına yazıyor, 15-19 Mart boş kalıyordu.
+            karar = "atla"
         elif sonra[0] is None:
             # Sonraki blok hafta değil (tatil şeridi): satır önceki haftanındır.
             karar = "once"
@@ -1489,6 +1522,7 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
     problems.extend(f"{filename} / {sheet_name}: {n}" for n in belirsiz)
     ertelenen: list[tuple] = []
     onceki_hafta_hucresi = ""
+    ek_haftalar: dict[int, int] = {}  # iki haftalık etiket: ilk hafta -> ikinci hafta
 
     for satir_no in range(header_index + 1, len(rows)):
         row = rows[satir_no]
@@ -1544,6 +1578,9 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
                     week = current_week_num + 1
             if etiket is not None:
                 son_etiket = etiket
+            ikinci = _ikinci_hafta(hafta_hucresi, date_index)
+            if week is not None and week > 0 and ikinci and ikinci != week:
+                ek_haftalar[week] = ikinci
         if hafta_hucresi:
             onceki_hafta_hucresi = hafta_hucresi
         if week is not None:
@@ -1577,6 +1614,16 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
     current_rows.extend(ertelenen)
     if current_week_num is not None and current_rows:
         week_blocks.append((current_week_num, current_rows))
+    # İki haftalık etiketin içeriği ikinci haftaya da yazılır (o hafta
+    # kendi satırıyla gelmediyse).
+    mevcut_haftalar = {w for w, _ in week_blocks}
+    for w, w_rows in list(week_blocks):
+        ek = ek_haftalar.get(w)
+        if ek and ek not in mevcut_haftalar:
+            week_blocks.append((ek, w_rows))
+            mevcut_haftalar.add(ek)
+            problems.append(f"{filename} / {sheet_name}: iki haftalık etiket, içerik {ek}. takvim "
+                            "haftasına da yazıldı")
 
     records: list[dict] = []
     seen: set[int] = set()
@@ -1730,7 +1777,10 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
         # ("OKUL TEMELLİ PLANLAMA*"); takvim dosyasından tahmin edilmez.
         # İçeriği olan hafta TAM OTP sayılmaz: kod okunamasa bile metin
         # kalır, OTP not olarak eklenir (TDE 10, 27. hafta içeriği atılıyordu).
-        otp_var = otp_seridi or otp_yazili(ham)
+        # Tema/konu sütununa yazılmış OTP de sayılır: Görsel Sanatlar 6, 36-37.
+        # hafta kazanım boş, tema "OKUL TEMELLİ PLANLAMA"; 37. haftaya önceki
+        # kazanım "devam" diye basılıyordu.
+        otp_var = otp_seridi or otp_yazili(ham) or otp_yazili(topic) or otp_yazili(" ".join(units))
         otp = (not parcalar) and otp_var
         if parcalar and not kodlu and otp_var:
             problems.append(f"{filename} / {sheet_name} / {week}. hafta: kodsuz içerik + OTP")
@@ -1738,8 +1788,12 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
         # Şerit ("SOSYAL ETKİNLİK", bayram) haftanın MEB'ce belirlenmiş
         # durumudur; o hafta önceki kazanımla doldurulmaz (Görsel Sanatlar
         # 3, 37. hafta "SOSYAL ETKİNLİK" iken G.3.3.7 taşınıyordu).
+        # Devamın KANITI gerekir: MEB konu ya da ünite yazıp öncekiyle aynı
+        # bırakmış olmalı. Hiçbir şey yazılmamış satır (Müzik 9, 36. hafta:
+        # boş birleşik şerit) devam sayılmaz; önce MÜZ.9.3.2 oraya basılıyordu.
+        devam_kaniti = (topic and topic == last_topic) or (not topic and units and unit == last_unit)
         if not parcalar and not otp and not takvim_notlari and last_parts and not tema_degisti \
-                and (not topic or topic == last_topic):
+                and devam_kaniti:
             # Birleşik olmayan boş hücre, aynı tema ve konu sürüyorsa MEB'in
             # devam kastıdır (ör. Peygamberimizin Hayatı 10: ara tatilden
             # sonraki iki hafta boş, konu sütunu aynı). Konu değiştiyse

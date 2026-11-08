@@ -54,6 +54,8 @@ def ay_anahtari(s: str) -> str:
     k = kucuk(s)
     return k if k in AYLAR else k.translate(str.maketrans("ıüşğöç", "iusgoc"))
 _TARIH = re.compile(rf"(\d{{1,2}})\s*(?:[-–—/]\s*\d{{1,2}}\s*)?\.?\s*({_AY_DESEN})", re.I)
+# Aylar arası tek aralık: "22 Eylül-2 Ekim" -> ("22 Eylül", "2 Ekim").
+_ARALIK = re.compile(rf"(\d{{1,2}}\s*(?:{_AY_DESEN}))\s*[-–—]\s*(\d{{1,2}}\s*(?:{_AY_DESEN}))", re.I)
 # Programlar arası bileşen kodları kazanım sayılmaz.
 # Yalnız bileşen BİÇİMİ ("E1.1", "SDB2.3", "D14"): İngilizce eski programın
 # "E4.1.L1" kodu "E" ile başladığı için eğilim sanılıp atılıyordu.
@@ -69,7 +71,7 @@ _KOD_BUL = re.compile(rf"(?<![\w.])({KOD})(?![\w])")
 # Noktadan sonra boşluksuz büyük harf de gelir: Arapça 6 "6.1.6.4.Geniş aile…"
 # (kod görülmüyor, 25 haftada sahte "fazla 6.1.6.4" çıkıyordu).
 _ONEKSIZ_KOD = re.compile(r"(?m)(?:^|(?<=[.;:] ))[ \t]*((?:\d{1,2}|H)(?:\.\d{1,2}){2,4}|\d{1,2}\.\d{1,2}(?=\.))"
-                          r"(?:\.?[ \t]+\S|\.(?=[A-ZÇĞİÖŞÜ]))")
+                          r"(?:\.{0,2}[ \t]+\S|\.(?=[A-ZÇĞİÖŞÜ]))")  # "12.3.1.4.. Işığın" (Fizik 12)
 _SUREC_BLOGU = re.compile(rf"(?m)^[ \t]*({KOD})\.?[ \t]+[–-][ \t]")
 _AYIRICI = re.compile(rf"(?<![\w.])(?:{KOD})\.?|(?:^|(?<=[.;:] ))[ \t]*(?:\d{{1,2}}|H)\.\d{{1,2}}"
                       rf"(?:\.\d{{1,2}}\.?|\.(?=[ \t]))", re.M)
@@ -157,11 +159,13 @@ def hafta_baslangici(etiket: str, ogretim_yili_bas: int) -> str | None:
     tarih = etiket_tarihi(etiket, ogretim_yili_bas)
     if tarih is None:
         return None
-    # Aralık bir haftadan uzunsa başlangıç yazım hatasıdır: Türkçe 4 "3.
-    # Hafta: 22 Eylül-2 Ekim" (doğrusu 28 Eylül). Bitiş günü esas alınır.
-    tarihler = list(_TARIH.finditer(etiket.replace("\n", " ")))
-    if len(tarihler) >= 2:
-        son = etiket_tarihi(tarihler[-1].group(0), ogretim_yili_bas)
+    # TEK aylar arası aralık bir haftadan uzunsa başlangıç yazım hatasıdır:
+    # Türkçe 4 "3. Hafta: 22 Eylül-2 Ekim" (doğrusu 28 Eylül); bitiş günü esas
+    # alınır. İki haftayı tek etikette yazan "8. Hafta 2-6 Kasım 9. Hafta
+    # 9-13 Kasım" bu değildir (önce yanlışlıkla 9 Kasım'a kayıyordu).
+    aralik = _ARALIK.search(etiket.replace("\n", " "))
+    if aralik:
+        son = etiket_tarihi(aralik.group(2), ogretim_yili_bas)
         if son and 6 < (son - tarih).days < 14:
             tarih = son
     # Hafta pazartesiyle anılır; hücrede başka bir gün geçiyorsa
@@ -351,6 +355,8 @@ def oku(yol: str, ogretim_yili_bas: int = 2026) -> list[dict]:
                     # Eski TDE 12: "A.1. 7. Şiirde…" -> "A.1.7."
                     v = re.sub(r"(?<![\w.])([A-ZÇ])\.(\d{1,2})\.[ \t]+(\d{1,2})\.?(?=[ \t]*[A-ZÇĞİÖŞÜ“\"])",
                                r"\1.\2.\3.", v)
+                    # "ENG5.7.R 3. Students…" (harf ile numara arası boşluk) -> "ENG5.7.R3."
+                    v = re.sub(r"(?<![\w.])([A-Z]{2,4}\.?\d{1,2}\.\d{1,2}\.[A-Z]{1,3})\s+(\d{1,2})\.(?=\s)", r"\1\2.", v)
                     # "A.3  2. Metnin…" (ortadaki nokta yok): A.3.2 kod sayılmıyor,
                     # kod denetimi kaybı göremiyordu.
                     v = "\n".join(re.sub(r"^(\s*)([A-ZÇ])\.(\d{1,2})\s+(\d{1,2})\.(?=\s+[A-ZÇĞİÖŞÜ])",
