@@ -26,17 +26,22 @@ import 'package:sinifcepte/core/pdf/pdf_tr_fonts.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  /// Kaç kez asset okunduğunu sayar.
-  var okumaSayisi = 0;
+  /// Her yazı tipi dosyasının kaç kez okunduğu. Dosya BAŞINA sayılır:
+  /// Arapça ve matematik yedek yazı tipi (NotoNaskhArabic, NotoSansMath)
+  /// eklenince toplam sayı değişti; ölçülmesi gereken "her dosya bir kez".
+  final okumalar = <String, int>{};
+
+  /// Her dosya tam bir kez okunduysa okunan dosya sayısı, değilse -1.
+  int birerKez() => okumalar.values.every((n) => n == 1) ? okumalar.length : -1;
 
   setUp(() {
-    okumaSayisi = 0;
+    okumalar.clear();
     PdfTrFonts.resetCache();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMessageHandler('flutter/assets', (message) async {
       final ad = utf8.decode(message!.buffer.asUint8List());
-      if (ad.contains('NotoSans')) {
-        okumaSayisi++;
+      if (ad.contains('assets/fonts/')) {
+        okumalar[ad] = (okumalar[ad] ?? 0) + 1;
       }
       final f = File(ad);
       if (f.existsSync()) {
@@ -56,11 +61,11 @@ void main() {
       PdfTrFonts.load(),
     ]);
 
-    // Iki font dosyasi var; her biri BIR kez okunmali.
+    // Her font dosyasi (normal, kalin, yedekler) BIR kez okunmali.
     expect(
-      okumaSayisi,
-      2,
-      reason: 'font $okumaSayisi kez okundu — yaris durumu var, '
+      birerKez(),
+      greaterThanOrEqualTo(2),
+      reason: 'okumalar $okumalar — yaris durumu var, '
           'es zamanli cagrilar ayni yuklemeyi paylasmali',
     );
 
@@ -73,11 +78,12 @@ void main() {
 
   test('onbellek sonrasi tekrar okumaz', () async {
     await PdfTrFonts.load();
-    expect(okumaSayisi, 2);
+    final ilk = Map.of(okumalar);
+    expect(birerKez(), greaterThanOrEqualTo(2));
 
     await PdfTrFonts.load();
     await PdfTrFonts.load();
-    expect(okumaSayisi, 2, reason: 'onbellek calismiyor');
+    expect(okumalar, ilk, reason: 'onbellek calismiyor');
   });
 
   test('tema es zamanli istendiginde de tek yukleme', () async {
@@ -86,6 +92,6 @@ void main() {
       PdfTrFonts.theme(),
       PdfTrFonts.document(),
     ]);
-    expect(okumaSayisi, 2);
+    expect(birerKez(), greaterThanOrEqualTo(2), reason: 'okumalar $okumalar');
   });
 }
