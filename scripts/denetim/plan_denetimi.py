@@ -117,6 +117,18 @@ def tekil_satirlar(metinler: list[str]) -> list[str]:
     return out
 
 
+def saat_anahtari(saat) -> str:
+    """Ders saati karşılaştırması: boşluk ve sayı biçimi ("5.0" = "5") yok
+    sayılır. Rakamsız metin ("SCHOOL-BASED PLANNING" sütuna yazılmış OTP
+    şeridi) saat değildir: boş."""
+    s = re.sub(r"\s+", "", str(saat if saat is not None else ""))
+    if not re.search(r"\d", s):
+        return ""
+    # Parça parça ("3+(2)*"); rakamsız parça ("ARAPÇA ÖĞRETMENİ" imza
+    # satırı saate karışmış) KORUNUR ki fark görünsün.
+    return "+".join(re.sub(r"(?<!\d)(\d+)\.0(?!\d)", r"\1", p) for p in s.split("+") if p)
+
+
 def adim_govdesi(a: str) -> str:
     # "g) g) Die Schüler…" (Almanca 5: MEB işareti iki kez yazmış) aynı adımdır.
     return gevsek(re.sub(r"^\s*([a-zçğıöşü])\)\s*(?:\1\)\s*)*", "", a))
@@ -130,6 +142,12 @@ def excel_haftalari(sayfa: dict) -> dict[str, dict]:
         w = out.setdefault(h["bas"], {"bas": h["bas"], "kodlar": [], "adimlar": [], "tema": h["tema"],
                                       "saat": h["saat"], "etiket": h["etiket"], "bos": True,
                                       "seritler": []})
+        # Haftanın ders saati: bütün satırlarının (şerit dahil) saat hücreleri,
+        # birleşik hücre bir kez; MEB'in yazdığı sırayla "+" ile.
+        saatler = w.setdefault("_saatler", {})
+        for koken, deger in h.get("saat_hucreleri") or []:
+            saatler.setdefault(tuple(koken), deger)
+        w["saat_tum"] = "+".join(saatler.values())
         if h.get("serit"):
             w["seritler"].append(h["serit"])
             continue
@@ -365,6 +383,16 @@ def main() -> int:
                         sorunlar.append({"tur": "hafta", "bas": bas, "not": "pakette tatil, Excel'de ders",
                                          "kodlar": w["kodlar"]})
                     continue
+                # Ders saati: teftişte ilk bakılan sütun. MEB o haftaya ne yazdıysa
+                # ("5", "3+(2)*", "(7)*") paket onu taşımalı; boş bırakılan saat
+                # uygulamada elle yazılmış haritayla dolduruluyordu (ÇYDEM 8'de
+                # MEB 5 saat yazmışken Orientation/Revision haftalarına "2").
+                # Sütuna yazılmış OTP metni ("SCHOOL-BASED PLANNING") saat değildir.
+                e_saat = saat_anahtari(w.get("saat_tum"))
+                p_saat = saat_anahtari(r.get("lessonHours"))
+                if (e_saat or p_saat) and e_saat != p_saat:
+                    sorunlar.append({"tur": "saat", "bas": bas, "excel": w.get("saat_tum"),
+                                     "paket": r.get("lessonHours")})
                 # Eski program planı kazanımı programa gönderir: "C.1.2 -C.1.17
                 # kazanım ve açıklamaları için bkz. EK 6" -> C.1.2 … C.1.17 beklenir.
                 atif_kodlari = []

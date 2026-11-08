@@ -25,6 +25,22 @@ class AnnualPlanPdfGenerator {
         .toUpperCase();
   }
 
+  /// Başlıktaki "Haftalık Ders Saati": haftaların EN SIK saati.
+  ///
+  /// Önce ilk haftanınki alınıyordu; ilk hafta uyum (ORIENTATION) ya da OTP
+  /// haftası olabildiği için ÇYDEM 8'de MEB her hafta 5 saat yazmışken başlık
+  /// "2 Saat" diyordu. Eşitlikte önce gelen saat seçilir.
+  static String haftalikSaat(List<Map<String, dynamic>> haftalar) {
+    final say = <String, int>{};
+    for (final h in haftalar) {
+      final s = h['meta']?['ders_saati']?.toString().trim() ?? '';
+      if (s.isEmpty || s == '—') continue;
+      say[s] = (say[s] ?? 0) + 1;
+    }
+    if (say.isEmpty) return '—';
+    return say.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+  }
+
   /// Tüm yıla ait A4 Yatay (Landscape) formatında MEB resmî yıllık plan PDF belgesini üretir.
   static Future<Uint8List> generate({
     required List<Map<String, dynamic>> allWeeksPlanData,
@@ -54,9 +70,7 @@ class AnnualPlanPdfGenerator {
         : '2026-2027';
     final saat = (weeklyLessonHours != null && weeklyLessonHours.trim().isNotEmpty)
         ? weeklyLessonHours.trim()
-        : (allWeeksPlanData.isNotEmpty
-            ? (allWeeksPlanData.first['meta']?['ders_saati']?.toString() ?? '—')
-            : '—');
+        : haftalikSaat(allWeeksPlanData);
 
     // A4 Yatay (Landscape) Sayfa Formatı
     final landscapeFormat = format.landscape;

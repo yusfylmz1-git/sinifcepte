@@ -91,6 +91,17 @@ void main() {
     }
   });
 
+  test('Baslik haftalik saati en sik hafta saatidir, ilk haftanin degil', () {
+    Map<String, dynamic> h(String saat) => {
+          'meta': {'ders_saati': saat}
+        };
+    // CYDEM 8: uyum haftasi saatsizdi, haritadan "2" geliyordu; MEB her hafta 5.
+    expect(AnnualPlanPdfGenerator.haftalikSaat([h('2'), h('5'), h('5'), h('3+2'), h('5')]), '5');
+    expect(AnnualPlanPdfGenerator.haftalikSaat([h('—'), h('')]), '—');
+    expect(AnnualPlanPdfGenerator.haftalikSaat([]), '—');
+    expect(AnnualPlanPdfGenerator.haftalikSaat([h('4'), h('2')]), '4');
+  });
+
   test('Az kazanimli hafta tek satirda kalir', () {
     final ciktilar = List.generate(4, (i) => 'T.D.6.$i. Kazanim');
     expect(AnnualPlanPdfGenerator.parcalaForTest(ciktilar), [ciktilar]);

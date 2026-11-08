@@ -273,7 +273,16 @@ class _XlsBook:
 
     def __getitem__(self, name):
         sh = self._book.sheet_by_name(name)
-        grid = [[sh.cell_value(i, j) for j in range(sh.ncols)] for i in range(sh.nrows)]
+
+        def deger(i, j):
+            # .xls sayıyı kayan noktalı saklar: MEB'in yazdığı "1" ders saati
+            # "1.0" diye basılıyordu (Görsel Sanatlar 1-8).
+            h = sh.cell(i, j)
+            if h.ctype == 2 and float(h.value).is_integer():
+                return int(h.value)
+            return h.value
+
+        grid = [[deger(i, j) for j in range(sh.ncols)] for i in range(sh.nrows)]
         kok: dict[tuple[int, int], tuple[int, int]] = {}
         for r0, r1, c0, c1 in sh.merged_cells:
             deger = grid[r0][c0]
@@ -860,6 +869,29 @@ def otp_yazili(metin: str) -> bool:
     return any(x in k for x in _OTP_IFADELERI)
 
 
+# İmza bloğu hücresi, TAMAMI bir unvan: "ARAPÇA ÖĞRETMENİ", "Zümre Başkanı",
+# "U Y G U N D U R", "OKUL MÜDÜRÜ" (boşluksuz, Türkçe küçük harf).
+_IMZA_UNVANI = re.compile(r"[a-zçğıöşü]*öğretmen(?:i|leri)?|zümrebaşkanı|uygundur"
+                          r"|(?:okul)?müdürü?(?:yardımcısı)?")
+
+
+def imza_satiri(row: tuple) -> bool:
+    """Plan tablosunun altındaki imza satırı: dolu hücrelerin hepsi unvan ya
+    da yer tutucu ("…......", "... / 09 / 2026"), en az biri unvan."""
+    hucreler = set()
+    for c in row:
+        if c is None or not str(c).strip():
+            continue
+        k = unicodedata.normalize("NFC", str(c)).replace("İ", "i").replace("I", "ı").lower()
+        hucreler.add(re.sub(r"\s+", "", k))
+    unvan = {h for h in hucreler if _IMZA_UNVANI.fullmatch(h)}
+    yer_tutucu = {h for h in hucreler if re.fullmatch(r"[.…/\d]+", h)}
+    if not hucreler or unvan | yer_tutucu != hucreler:
+        return False
+    # Yalnız imza çizgisinden oluşan satır ("…..........") da bloğun parçası.
+    return bool(unvan) or any(re.search(r"…|\.{3}", h) for h in yer_tutucu)
+
+
 _ADIM_SIRASI = "abcçdefgğhıijklmnoöprsştuüvyz"
 # Öneksiz kod da kazanım kodudur ("12.1.2.2.", Kimya "9.1.1."): MEB'in lise
 # ve eski program planları böyle yazıyor. Önce yalnız harfli kod tanınıyordu;
@@ -1349,11 +1381,30 @@ def _etiketsiz_kararlari(rows: list[tuple], ilk: int, columns: dict[str, int],
         onceki = next((b[0] for b in reversed(bloklar[:sira + 1]) if b[0] is not None), None)
         return onceki is not None and sira + 1 < len(bloklar) and bloklar[sira + 1][0] == onceki + 2
 
+    def otp_seridi_satiri(i: int) -> bool:
+        # Aynı OTP metni en az üç hücrede (birleşik şerit). Satırda OTP
+        # sözcüğü geçmesi yetmez: sayfa boyu birleşik OTP açıklama sütunu
+        # her satırda görünür (Bilişim 5).
+        degerler = [flatten(c) for c in rows[i] if c]
+        return any(degerler.count(v) >= 3 and otp_yazili(v) for v in set(degerler))
+
     kararlar: dict[int, str] = {}
     notlar: list[str] = []
     for onceki_sira, idx in gruplar:
         once = bloklar[onceki_sira] if onceki_sira >= 0 else None
         sonra = bloklar[onceki_sira + 1] if onceki_sira + 1 < len(bloklar) else None
+        # Şerit ve içerik satırı aynı etiketsiz grupta: Bilişim 5 "25. Hafta
+        # 1+1*" → OTP şeridi → etiketsiz 2 saatlik satır → "27. Hafta". Şerit
+        # "*" ile OTP payı gösteren 25. haftanın, satır atlanan 26. haftanın;
+        # grup tek karar alınca şerit 26. haftaya gidip ona OTP notu basıyordu.
+        seritler = [i for i in idx if otp_seridi_satiri(i)]
+        icerik = [i for i in idx if i not in seritler]
+        if seritler and icerik and once is not None and sonra is not None:
+            y_once, y_sonra = _otp_saati(rows, once[1], sc), _otp_saati(rows, sonra[1], sc)
+            if y_once != y_sonra:
+                for i in seritler:
+                    kararlar[i] = "once" if y_once else "sonra"
+                idx = icerik
         if once is None:
             # İlk etiketten önceki satırlar alt başlık satırıdır; eskisi gibi atlanır.
             karar = "once"
@@ -1422,6 +1473,12 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
     header_index, columns, duzen = locate_header(rows)
     if header_index == -1:
         return [], [f"{filename} / {sheet_name}: baslik satiri bulunamadi"]
+    # İmza bloğu satırları boşaltılır (silinmez: birleşik hücre kökleri satır
+    # numarasıyla tutuluyor). Etiketsiz satır sayılıp son haftaya ekleniyordu;
+    # "Zümre Başkanı" ders saati sütununa birleşik olduğu için Arapça 8'in son
+    # haftasının saati "2+(2)*+ARAPÇA ÖĞRETMENİ+Zümre Başkanı" oluyordu.
+    rows = [tuple(None for _ in r) if i > header_index and imza_satiri(r) else r
+            for i, r in enumerate(rows)]
 
     subject = detect_subject(course_slug, sheet_name, filename)
     # Yayınevi etiketi grubun kimliğini taşır: aynı sınıf-branşın farklı
@@ -1638,6 +1695,15 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
                     and not otp_inferred and current_week_num + 1 <= toplam_hafta:
                 week = current_week_num + 1
                 otp_inferred = True
+                if week != current_week_num:
+                    # Atlanan hafta açılıyor: sonraki ETİKETLİ haftaya ertelenmiş
+                    # satırlar (OTP şeridi) onu beklemeye devam eder. Bilişim 5:
+                    # "33. Hafta" → şerit → etiketsiz → "35. Hafta 1+1*"; şerit
+                    # 34. haftaya yazılıyordu.
+                    week_blocks.append((current_week_num, current_rows))
+                    current_week_num = week
+                    current_rows = [row]
+                    continue
 
         if week is not None and week == current_week_num:
             # Birleşik hafta hücresi açıldığı için haftanın HER satırı
@@ -1714,13 +1780,21 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
             if s:
                 if otp_yazili(s):
                     otp_seridi = True
-                    # Şeridin kendi ders saati OTP payıdır; MEB gösterimiyle
-                    # "(2)*" eklenir (TDE 10: 3 saat ders + 2 saat OTP).
-                    v = cell(r, "hours")
-                    if re.fullmatch(r"\d{1,2}", v or ""):
-                        hours_list.append(f"({v})*")
                 elif s not in takvim_notlari:
                     takvim_notlari.append(s)
+                # Şeridin kendi ders saati hücresi (şeride birleşik değilse) MEB'in
+                # o satıra yazdığı saattir ve OLDUĞU GİBİ alınır. Önce yalnız OTP
+                # şeridinin saati "(2)*" biçimine çevrilerek ve birleşik hücre her
+                # satırda yeniden sayılarak ("(2)*+(2)*+(2)*") alınıyor, öteki
+                # şeritlerinki atılıyordu: ÇYDEM 8 "ORIENTATION" haftasında MEB 5
+                # saat yazmışken PDF'e ders çizelgesi haritasından "2" basılıyordu.
+                v = cell(r, "hours")
+                if v and v != s and re.search(r"\d", v) and "hours" in columns:
+                    kok = birlesik_kok.get((satir_indeksi.get(id(r), -1), columns["hours"]),
+                                           (satir_indeksi.get(id(r), -1), columns["hours"]))
+                    if kok not in saat_kokleri:
+                        saat_kokleri.add(kok)
+                        hours_list.append(v)
                 continue
             icerik_satirlari.append(r)
             u = cell(r, "unit")

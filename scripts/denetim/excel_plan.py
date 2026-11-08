@@ -47,6 +47,9 @@ AYLAR.update({"mayis": 5, "subat": 2, "eylul": 9, "agustos": 8, "kasim": 11, "ar
 # Yabancı dil planlarındaki kısaltmalar: "28 SEP- 2 OKT", "29 Mär- 2 Apr".
 AYLAR.update({"sept": 9, "sep": 9, "okt": 10, "oct": 10, "nov": 11, "dez": 12, "dec": 12,
               "jan": 1, "feb": 2, "mär": 3, "apr": 4, "aug": 8})
+# MEB yazım hataları: Almanca 5-8 "9. Woche: 9-13 Nowember", Fen 5 "2. Hafta:
+# 21-25 Eylü". Tanınmayan etiket satırı önceki haftaya yığılıyordu.
+AYLAR.update({"nowember": 11, "eylü": 9})
 _AY_DESEN = "|".join(sorted(AYLAR, key=len, reverse=True))
 
 
@@ -75,6 +78,24 @@ _ONEKSIZ_KOD = re.compile(r"(?m)(?:^|(?<=[.;:] ))[ \t]*((?:\d{1,2}|H)(?:\.\d{1,2
 _SUREC_BLOGU = re.compile(rf"(?m)^[ \t]*({KOD})\.?[ \t]+[–-][ \t]")
 _AYIRICI = re.compile(rf"(?<![\w.])(?:{KOD})\.?|(?:^|(?<=[.;:] ))[ \t]*(?:\d{{1,2}}|H)\.\d{{1,2}}"
                       rf"(?:\.\d{{1,2}}\.?|\.(?=[ \t]))", re.M)
+
+
+# Hücrenin TAMAMI (boşluksuz, küçük harf) bir imza unvanı: "ARAPÇA ÖĞRETMENİ",
+# "Zümre Başkanı", "U Y G U N D U R", "OKUL MÜDÜRÜ". İçinde "öğretmen" geçen
+# sıradan metin ("Öğretmen görüşü alınır") imza değildir.
+_IMZA_HUCRESI = re.compile(r"[a-zçğıöşü]*öğretmen(i|leri)?|zümrebaşkanı|uygundur|(okul)?müdürü?(yardımcısı)?")
+
+
+def imza_satiri(satir: list[str]) -> bool:
+    """Satırın bütün dolu hücreleri imza unvanı ya da yer tutucu (nokta,
+    "... / 09 / 2026") ve en az biri imza unvanı."""
+    degerler = {re.sub(r"\s+", "", kucuk(v)) for v in satir if v.strip()}
+    unvanlar = [v for v in degerler if _IMZA_HUCRESI.fullmatch(v)]
+    tutucular = [v for v in degerler if re.fullmatch(r"[.…/\d]+", v)]
+    if not degerler or any(v not in unvanlar and v not in tutucular for v in degerler):
+        return False
+    # Yalnız imza çizgisi ("…..........") olan satır da bloğa aittir.
+    return bool(unvanlar) or any("…" in v or "..." in v for v in tutucular)
 
 
 def kucuk(s: str) -> str:
@@ -117,25 +138,29 @@ def _xlsx_sayfalari(yol: str):
     wb = openpyxl.load_workbook(yol, data_only=True)
     for ws in wb.worksheets:
         grid = [[c.value for c in row] for row in ws.iter_rows()]
+        koken = {}
         for rng in ws.merged_cells.ranges:
             deger = ws.cell(rng.min_row, rng.min_col).value
             for r in range(rng.min_row, rng.max_row + 1):
                 for c in range(rng.min_col, rng.max_col + 1):
                     if r - 1 < len(grid) and c - 1 < len(grid[r - 1]):
                         grid[r - 1][c - 1] = deger
-        yield ws.title, [["" if v is None else str(v) for v in row] for row in grid]
+                        koken[(r - 1, c - 1)] = (rng.min_row - 1, rng.min_col - 1)
+        yield ws.title, [["" if v is None else str(v) for v in row] for row in grid], koken
 
 
 def _xls_sayfalari(yol: str):
     wb = xlrd.open_workbook(yol, formatting_info=True)
     for sh in wb.sheets():
         grid = [[sh.cell_value(r, c) for c in range(sh.ncols)] for r in range(sh.nrows)]
+        koken = {}
         for r0, r1, c0, c1 in sh.merged_cells:
             deger = grid[r0][c0]
             for r in range(r0, r1):
                 for c in range(c0, c1):
                     grid[r][c] = deger
-        yield sh.name, [["" if v in (None, "") else str(v) for v in row] for row in grid]
+                    koken[(r, c)] = (r0, c0)
+        yield sh.name, [["" if v in (None, "") else str(v) for v in row] for row in grid], koken
 
 
 def sayfalar(yol: str):
@@ -214,8 +239,43 @@ def _saat(h: str) -> float:
     return sum(float(x) for x in re.findall(r"\d+", h or "") if int(x) < 40)
 
 
+def geri_giden_tarihler(veri: list[list[str]], hc: int, baslar: list[str | None]) -> list[str | None]:
+    """Numarası öncekinden BÜYÜK ama tarihi o ana kadarki en son tarihten
+    ileri olmayan etiket MEB yazım hatasıdır; en son tarihin ertesi haftası
+    alınır. Görsel Sanatlar 6: "22. Hafta: 1-5 Mart" → ara tatil (8-12 Mart)
+    → "23. Hafta: 2-6 Mart" (doğrusu 15-19 Mart); iki hafta birleşiyordu.
+    Aynı numaralı satır (birden çok satıra bölünmüş hafta, MEB'in fazladan
+    satırı) bu kurala girmez."""
+    out = list(baslar)
+    son_no = son_bas = None  # son NUMARALI etiket
+    sonraki_serit = None     # ondan sonra gelen numarasız tarihli satır (tatil şeridi)
+    for i, b in enumerate(baslar):
+        if not b:
+            continue
+        no = _etiket_no(veri[i][hc]) if hc < len(veri[i]) else None
+        if not no:
+            if son_bas and b > son_bas:
+                sonraki_serit = max(sonraki_serit or b, b)
+            continue
+        # Yalnız önceki NUMARALI haftadan ileri gitmeyen tarih yazım hatasıdır;
+        # tatil şeridiyle aynı haftaya düşen etiket (Kurban Bayramı şeridi 17
+        # Mayıs → "33. Hafta: 17-21 Mayıs") hata değildir.
+        if son_no and no > son_no and b <= son_bas:
+            b = (dt.date.fromisoformat(max(son_bas, sonraki_serit or son_bas)) + dt.timedelta(days=7)).isoformat()
+            # Aynı etiketin birleşik kopyaları da aynı haftaya.
+            for k in range(i, len(baslar)):
+                if veri[k][hc] != veri[i][hc]:
+                    break
+                out[k] = b
+        if no != son_no:
+            sonraki_serit = None
+        if not son_no or no >= son_no:
+            son_no, son_bas = no, max(son_bas or b, b)
+    return out
+
+
 def etiketsizleri_yerlestir(veri: list[list[str]], baslar: list[str | None], hc: int,
-                            saat_sut: list[int]) -> list[str | None]:
+                            saat_sut: list[int], saat_kokleri: list | None = None) -> list[str | None]:
     """Hafta hücresinde tarih olmayan satırları bir haftaya yerleştirir.
 
     MEB'in yıllık planında üç düzen var: etiket atlıyorsa (7 → 9) satırlar
@@ -264,13 +324,27 @@ def etiketsizleri_yerlestir(veri: list[list[str]], baslar: list[str | None], hc:
         j = i
         while j + 1 < len(veri) and not baslar[j + 1]:
             j += 1
-        grup = [k for k in range(i, j + 1) if any(x.strip() for x in veri[k])]
+        dolu = [k for k in range(i, j + 1) if any(x.strip() for x in veri[k])]
         p = i - 1 if i > 0 and baslar[i - 1] else None
         n = j + 1 if j + 1 < len(veri) else None
         if p is None:
             i = j + 1
             continue
+
+        def otp_seridi_mi(k):
+            # Şerit: aynı OTP metni en az üç hücreyi kaplıyor. Satırda OTP
+            # sözcüğü geçmesi yetmez: sayfa boyu birleşik "Okul temelli
+            # planlama" açıklama sütunu HER satırda görünür (Bilişim 5).
+            return any(veri[k].count(v) >= 3 and re.search(r"okul\s*temell[iİ]\s*planlama", kucuk(v))
+                       for v in set(veri[k]) if v.strip())
+        # Şerit ve içerik satırları ayrı yerleşir: Bilişim 5 "25. Hafta 1+1*" →
+        # OTP şeridi → etiketsiz 2 saatlik satır → "27. Hafta". Şerit yıldızlı
+        # 25. haftanın, satır atlanan 26. haftanın; ikisi tek grup sayılınca
+        # satır da 25. haftaya gidiyordu.
+        seritler = [k for k in dolu if otp_seridi_mi(k)]
+        grup = [k for k in dolu if k not in seritler] or dolu
         hedef = baslar[p]
+        serit_hedefi = None
         if n is not None:
             lp, ln = _etiket_no(veri[p][hc]), _etiket_no(veri[n][hc])
             # Önceki satır tatil şeridiyse (numarasız) son numaralı satıra bak:
@@ -287,15 +361,22 @@ def etiketsizleri_yerlestir(veri: list[list[str]], baslar: list[str | None], hc:
                 return len(dolu) >= 3 and all(c < len(veri[b]) and veri[b][c] == v for c, v in dolu)
             def yildizli(idx):  # ders saatinde OTP payı ("2+1*")
                 return sc is not None and any("*" in veri[k][sc] for k in idx if sc < len(veri[k]))
-            otp_seridi = all(re.search(r"okul\s*temell[iİ]\s*planlama", kucuk(" ".join(veri[k]))) for k in grup)
-            if otp_seridi and yildizli(blok(p)):
-                # "OKUL TEMELLİ PLANLAMA*" şeridi, OTP payını "*" ile gösteren
-                # haftanındır (SB 5: "26. Hafta 2+1*" → şerit → "27. Hafta 3").
-                hedef = baslar[p]
-            elif otp_seridi and yildizli(blok(n)):
-                hedef = baslar[n]
+            # "OKUL TEMELLİ PLANLAMA*" şeridi, OTP payını "*" ile gösteren
+            # haftanındır (SB 5: "26. Hafta 2+1*" → şerit → "27. Hafta 3").
+            if seritler and yildizli(blok(p)):
+                serit_hedefi = baslar[p]
+            elif seritler and yildizli(blok(n)):
+                serit_hedefi = baslar[n]
+            if grup == dolu and serit_hedefi:
+                hedef = serit_hedefi  # grup yalnız şeritten oluşuyor
             elif lp and ln and ln == lp + 2:
                 hedef = (dt.date.fromisoformat(baslar[p]) + dt.timedelta(days=7)).isoformat()
+            elif saat_kokleri and saat_kokleri[grup[-1]] == saat_kokleri[n] != saat_kokleri[p]:
+                # Ders saati hücresi sonraki haftanın satırıyla BİRLEŞİK: satır
+                # o haftanındır (Fen 4: "34. Hafta" 3 → etiketsiz 3 ↔ "35. Hafta").
+                hedef = baslar[n]
+            elif saat_kokleri and saat_kokleri[grup[0]] == saat_kokleri[p] != saat_kokleri[n]:
+                hedef = baslar[p]
             elif tam_kopya(grup[-1], n) and not tam_kopya(grup[0], p):
                 # Beden Eğitimi 6: etiketsiz BES.6.3.2 satırı "16. Hafta: 4-8 Ocak"
                 # ile aynı birleşik hücreleri paylaşıyor; satır o haftanındır.
@@ -309,14 +390,14 @@ def etiketsizleri_yerlestir(veri: list[list[str]], baslar: list[str | None], hc:
             elif sc is not None and saat(grup[0]) and veri[grup[0]][sc] == veri[p][sc]:
                 hedef = baslar[p]
         for k in range(i, j + 1):
-            out[k] = hedef
+            out[k] = serit_hedefi if (k in seritler and serit_hedefi) else hedef
         i = j + 1
     return out
 
 
 def oku(yol: str, ogretim_yili_bas: int = 2026) -> list[dict]:
     out = []
-    for ad, grid in sayfalar(yol):
+    for ad, grid, koken in sayfalar(yol):
         if not grid:
             continue
         hdr = None
@@ -338,12 +419,25 @@ def oku(yol: str, ogretim_yili_bas: int = 2026) -> list[dict]:
             continue
         haftalar = []
         hc = roller["hafta"][0]
-        veri = [s for s in grid[hdr + 1:] if hc < len(s)]
-        baslar = etiketsizleri_yerlestir(veri, [hafta_baslangici(s[hc], ogretim_yili_bas) for s in veri],
-                                         hc, roller.get("saat", []))
+        # İmza bloğu ("ARAPÇA ÖĞRETMENİ", "Zümre Başkanı", "U Y G U N D U R",
+        # "OKUL MÜDÜRÜ", nokta ve tarih yer tutucusu) hafta satırı değildir;
+        # etiketsiz satır olarak son haftaya ekleniyor, "Zümre Başkanı" saat
+        # sütununa birleşik olduğu için o haftanın saatine giriyordu (Arapça 8).
+        satir_nolari = [i for i in range(hdr + 1, len(grid)) if hc < len(grid[i]) and not imza_satiri(grid[i])]
+        veri = [grid[i] for i in satir_nolari]
+        sc0 = (roller.get("saat") or [None])[0]
+        saat_kokleri = [koken.get((i, sc0), (i, sc0)) if sc0 is not None else None for i in satir_nolari]
+        baslar = etiketsizleri_yerlestir(veri, geri_giden_tarihler(veri, hc, [
+            hafta_baslangici(s[hc], ogretim_yili_bas) for s in veri]), hc, roller.get("saat", []), saat_kokleri)
         meb_satirlari = []
         onceki_no = None
-        for satir, bas in zip(veri, baslar):
+        for satir_no, satir, bas in zip(satir_nolari, veri, baslar):
+            # Ders saati hücreleri, birleşik hücrenin kökeniyle: haftanın
+            # saati satırlardan bir kez sayılarak kurulur (bkz.
+            # plan_denetimi.excel_haftalari). Şerit satırında da saat yazılı
+            # olabilir (ÇYDEM 8 "ORIENTATION" haftası: 5 saat).
+            saat_hucreleri = [[list(koken.get((satir_no, c), (satir_no, c))), satir[c].strip()]
+                              for c in roller.get("saat", []) if c < len(satir) and satir[c].strip()]
             # MEB'in fazladan satırı: hafta numarası öncekini tekrarlıyor, etiketi
             # öncekinden FARKLI ve tarihi pazartesi değil (Müzik 1-2-5-6: "14.
             # Hafta: 21-25 Aralık"tan sonra "14. Hafta: 15-19 Aralık", içerik 5.
@@ -375,7 +469,9 @@ def oku(yol: str, ogretim_yili_bas: int = 2026) -> list[dict]:
             if serit:
                 haftalar.append({"bas": bas, "etiket": " ".join(satir[hc].split()), "tema": "",
                                  "konu": "", "saat": "", "metin": "", "kodlar": [], "adimlar": [],
-                                 "serit": " ".join(rol_degerleri[0].split())})
+                                 "serit": " ".join(rol_degerleri[0].split()),
+                                 "saat_hucreleri": [h for h in saat_hucreleri
+                                                    if " ".join(h[1].split()) != " ".join(baskin.split())]})
                 continue
 
             def al(rol):
@@ -490,6 +586,7 @@ def oku(yol: str, ogretim_yili_bas: int = 2026) -> list[dict]:
             # hücreler bir kez sayılmalı (bkz. plan_denetimi.excel_haftalari).
             haftalar.append({"bas": bas, "etiket": " ".join(satir[hc].split()),
                              "tema": al("tema"), "konu": al("konu"), "saat": al("saat"),
+                             "saat_hucreleri": saat_hucreleri,
                              "metin": metin, "kodlar": kodlar, "adimlar": adimlar,
                              "bloklar": bloklar, "surec_adimlari": surec_adimlari, "surec_metni": surec,
                              "hucreler": [(rol, c, satir[c]) for rol in ("cikti", "surec")

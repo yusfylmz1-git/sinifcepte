@@ -452,6 +452,73 @@ class TymmPlanImportTests(unittest.TestCase):
         hafta = next(v for v in k.values() if (v["outcomeCode"] or "").startswith("12.2"))
         self.assertNotIn("KURBAN", hafta["unitTitle"] + (hafta["lessonHours"] or ""))
 
+    def test_banner_week_keeps_hours_meb_wrote(self):
+        """ÇYDEM 8: "Week 1 … ORIENTATION" şeridinin ders saati hücresi 5;
+        paket boş bırakıyor, PDF'e ders çizelgesi haritasından "2" basılıyordu."""
+        o = "ORIENTATION"
+        k = self._oku(self._sayfa([
+            ["SEPTEMBER", "Week 1: 14-18 September", "5", o, o, o, o],
+            ["OCTOBER", "Week 4: 5-9 October", "5", "THEME 1", "Sub", "ENG.8.1.L1. Students can prepare."]]),
+            ad="ÇYDEM 8")
+        self.assertEqual(k[1]["lessonHours"], "5")
+        self.assertEqual(k[4]["lessonHours"], "5")
+
+    def test_merged_otp_banner_hours_counted_once_as_written(self):
+        """Arapça 5: üç satıra birleşik OTP şeridinin saati "2" iken paket
+        "(2)*+(2)*+(2)*" yazıyordu (biçim değiştirilmiş, hücre üç kez sayılmış)."""
+        otp = "OKUL TEMELLİ PLANLAMA"
+        kok = {(r, 2): (2, 2) for r in (2, 3, 4)}
+        k = self._oku(self._sayfa([
+            ["OCAK", "18. Hafta: 18-22 Ocak", "3", "TEMA", "Konu", "MAT.9.1.1. Bir."],
+            ["OCAK", "", "2", otp, otp, otp, otp],
+            ["OCAK", "", "2", otp, otp, otp, otp],
+            ["OCAK", "", "2", otp, otp, otp, otp]], kok=kok), ad="9. SINIF")
+        hafta = next(v for v in k.values() if v["outcomeCode"] == "MAT.9.1.1")
+        self.assertEqual(hafta["lessonHours"], "3+2")
+        self.assertTrue(hafta["hasOtpNote"])
+
+    def test_otp_banner_and_skipped_week_row_are_placed_separately(self):
+        """Bilişim 5: "25. Hafta 1+1*" → OTP şeridi → etiketsiz satır → "27.
+        Hafta". Şerit yıldızlı 25. haftanın; satır atlanan 26. haftanın ve
+        ona OTP notu düşmez. Ters düzen: "33. Hafta" → şerit → etiketsiz →
+        "35. Hafta 1+1*": şerit 35'in, satır 34'ün."""
+        otp = "OKUL TEMELLİ PLANLAMA*"
+        k = self._oku(self._sayfa([
+            ["MART", "24. Hafta: 22-26 Mart", "2", "YAZILIM", "Konu", "BTY.5.6.1. Bir."],
+            ["MART", "25. Hafta: 29 Mart-02 Nisan", "1+1*", "YAZILIM", "Konu", "BTY.5.6.2. İki."],
+            ["", "", otp, otp, otp, otp, otp],
+            ["", "", "2", "YAZILIM", "Konu", "BTY.5.6.3. Üç."],
+            ["NİSAN", "27. Hafta: 12-16 Nisan", "2", "YAZILIM", "Konu", "BTY.5.6.4. Dört."],
+            ["MAYIS", "33. Hafta: 24-28 Mayıs", "2", "YAZILIM", "Konu", "BTY.5.6.5. Beş."],
+            ["", "", otp, otp, otp, otp, otp],
+            ["", "", "2", "YAZILIM", "Konu", "BTY.5.6.6. Altı."],
+            ["HAZİRAN", "35. Hafta: 07-11 Haziran", "1+1*", "YAZILIM", "Konu", "BTY.5.6.7. Yedi."]]),
+            ad="BTY_5")
+        hafta = {v["outcomeCode"]: (w, v) for w, v in k.items()}
+        self.assertTrue(hafta["BTY.5.6.2"][1]["hasOtpNote"])
+        self.assertFalse(hafta["BTY.5.6.3"][1]["hasOtpNote"])
+        self.assertEqual(hafta["BTY.5.6.3"][0], hafta["BTY.5.6.2"][0] + 1)
+        self.assertFalse(hafta["BTY.5.6.6"][1]["hasOtpNote"])
+        self.assertTrue(hafta["BTY.5.6.7"][1]["hasOtpNote"])
+        self.assertEqual(hafta["BTY.5.6.6"][0], hafta["BTY.5.6.5"][0] + 1)
+        self.assertEqual(hafta["BTY.5.6.7"][0], hafta["BTY.5.6.6"][0] + 1)
+
+    def test_signature_block_is_not_last_weeks_content(self):
+        """Arapça 8: tablo altındaki "ARAPÇA ÖĞRETMENİ" / "Zümre Başkanı" /
+        "U Y G U N D U R" satırları etiketsiz satır sayılıp son haftaya
+        ekleniyordu; "Zümre Başkanı" ders saati sütununa birleşik olduğu için
+        saat "2+ARAPÇA ÖĞRETMENİ+Zümre Başkanı" oluyordu."""
+        k = self._oku(self._sayfa([
+            ["HAZİRAN", "36. Hafta: 21-25 Haziran", "2", "İLETİŞİM", "Mektup", "ARP.8.1.1. Bir."],
+            ["", "ARAPÇA ÖĞRETMENİ", "ARAPÇA ÖĞRETMENİ", "", "….........", "", "... / 09 / 2026"],
+            ["", "Zümre Başkanı", "Zümre Başkanı", "", "", "U Y G U N D U R"],
+            ["", "", "", "", "", "…..............."],
+            ["", "", "", "", "", "OKUL MÜDÜRÜ"]]), ad="ARAPÇA 8")
+        son = k[max(k)]
+        self.assertEqual(son["lessonHours"], "2")
+        self.assertNotIn("Zümre", json.dumps(son, ensure_ascii=False))
+        self.assertNotIn("ÖĞRETMENİ", json.dumps(son, ensure_ascii=False))
+
     def test_school_based_planning_is_otp(self):
         """İngilizce planlar OTP'yi "SCHOOL-BASED PLANNING" yazar."""
         from import_tymm_plans import otp_yazili

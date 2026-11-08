@@ -170,7 +170,10 @@ class PlanWeekBuilder {
         'ARAPCA': [2, 2, 2, 2],
         'ALMANCA': [2, 2, 2, 2],
         'ALMANCA_CYDEM': [2, 2, 2, 2],
-        'INGILIZCE_CYDEM': [2, 2, 2, 2],
+        // Kaynak: MEB ÇYDEM İngilizce 2026-27 çerçeve yıllık planı, her
+        // haftanın ders saati (ÇYDEM 5: 14, 6: 8, 7: 7, 8: 5). Önce genel
+        // seçmeli yabancı dil gibi 2 yazılıydı.
+        'INGILIZCE_CYDEM': [14, 8, 7, 5],
         'KURAN': [2, 2, 2, 2],
         'PEYGAMBER': [2, 2, 2, 2],
         'TEMEL_DINI': [2, 2, 2, 2],
