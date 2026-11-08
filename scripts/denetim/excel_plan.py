@@ -266,6 +266,12 @@ def etiketsizleri_yerlestir(veri: list[list[str]], baslar: list[str | None], hc:
         hedef = baslar[p]
         if n is not None:
             lp, ln = _etiket_no(veri[p][hc]), _etiket_no(veri[n][hc])
+            # Önceki satır tatil şeridiyse (numarasız) son numaralı satıra bak:
+            # Bilişim 6 "22. Hafta" → ara tatil → etiketsiz → "24. Hafta".
+            q = p
+            while not lp and q > 0:
+                q -= 1
+                lp = _etiket_no(veri[q][hc]) if q < len(veri) and hc < len(veri[q]) else None
             p_blok, n_blok = blok(p), blok(n)
             if lp and ln and ln == lp + 2:
                 hedef = (dt.date.fromisoformat(baslar[p]) + dt.timedelta(days=7)).isoformat()
@@ -352,6 +358,8 @@ def oku(yol: str, ogretim_yili_bas: int = 2026) -> list[dict]:
                     v = re.sub(r"_x[0-9A-Fa-f]{4}_", "", v)
                     # "MAT. 1.3.4." -> "MAT.1.3.4." (MEB yazımı, Matematik 1)
                     v = re.sub(r"(?<![\w.])([A-ZÇĞİÖŞÜ]{2,6})\.[ \t]+(?=\d{1,2}\.\d{1,2}\.\d)", r"\1.", v)
+                    # "TT 7.9.1. Yapay zekâ…" (nokta yerine boşluk, Teknoloji ve Tasarım 7)
+                    v = re.sub(r"(?<![\w.])([A-ZÇĞİÖŞÜ]{2,5}) (?=\d{1,2}\.\d{1,2}\.\d{1,2}\.)", r"\1.", v)
                     # Eski TDE 12: "A.1. 7. Şiirde…" -> "A.1.7."
                     v = re.sub(r"(?<![\w.])([A-ZÇ])\.(\d{1,2})\.[ \t]+(\d{1,2})\.?(?=[ \t]*[A-ZÇĞİÖŞÜ“\"])",
                                r"\1.\2.\3.", v)

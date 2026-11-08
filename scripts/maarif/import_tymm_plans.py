@@ -1523,6 +1523,18 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
     ertelenen: list[tuple] = []
     onceki_hafta_hucresi = ""
     ek_haftalar: dict[int, int] = {}  # iki haftalık etiket: ilk hafta -> ikinci hafta
+    son_etiket_haftasi: int | None = None  # son etiketli satırın takvim haftası
+
+    def _sonraki_etiket(i: int) -> int | None:
+        """i'den sonraki, metni farklı ilk hafta etiketinin numarası."""
+        bu = cell(rows[i], "week")
+        for j in range(i + 1, len(rows)):
+            h = cell(rows[j], "week")
+            if h and h != bu:
+                e = parse_week_label(h)
+                if e is not None:
+                    return e
+        return None
 
     for satir_no in range(header_index + 1, len(rows)):
         row = rows[satir_no]
@@ -1576,8 +1588,35 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
                     problems.append(f"{filename} / {sheet_name}: '{hafta_hucresi[:30]}' başlangıç "
                                     "tarihi önceki haftada, bitiş tarihi esas alındı")
                     week = current_week_num + 1
+            if (week is not None and week > 0 and son_etiket_haftasi is not None and week <= son_etiket_haftasi
+                    and etiket is not None and son_etiket is not None and etiket > son_etiket
+                    and _sonraki_etiket(satir_no) != etiket):
+                # (Sonraki satır AYNI numarayı taşıyorsa hatalı olan numaradır,
+                # tarih değil: Bilişim 6 "29. Hafta: 20-24 Nisan" + "29. Hafta:
+                # 26-30 Nisan". Satır tarihine göre kalır.)
+                # Etiket İLERİ, tarih son ETİKETLİ haftadan geride: tarih yazım
+                # hatası. Görsel Sanatlar 6 "22. Hafta 1-5 Mart" → ara tatil → "23.
+                # Hafta: 2-6 Mart" (doğrusu 15-19 Mart); 22. haftayla aynı haftaya
+                # düşüp 15-19 Mart boş kalıyordu. Araya giren tatil bloğu da
+                # sayılarak göreli yerleşir. (Ölçü son etiketli haftadır, önceki
+                # blok değil: Beden Eğitimi 8'de yanlış yere konmuş bayram şeridi
+                # sonraki bütün haftaları kaydırıyordu.)
+                problems.append(f"{filename} / {sheet_name}: '{hafta_hucresi[:30]}' tarihi önceki haftadan "
+                                "geride, etikete göre yerleşti")
+                week = max(current_week_num or 0, son_etiket_haftasi) + (etiket - son_etiket)
+            if (week is not None and week > 0 and current_week_num is not None and week < current_week_num
+                    and etiket is not None and etiket == son_etiket and hafta_hucresi != onceki_hafta_hucresi):
+                # MEB'in fazladan satırı: numara öncekiyle aynı, etiket farklı,
+                # tarih geride (Müzik 1-2-5-6 "14. Hafta: 21-25 Aralık"tan sonra
+                # "14. Hafta: 15-19 Aralık", içerik 5. sınıftan kopya "MÜZ.
+                # 5.1.6"). Plana alınmaz; denetim de ayrıca raporlar.
+                problems.append(f"{filename} / {sheet_name}: '{hafta_hucresi[:30]}' MEB'in fazladan satırı "
+                                "(hafta numarası tekrar, tarih geride), alınmadı")
+                continue
             if etiket is not None:
                 son_etiket = etiket
+                if week is not None and week > 0:
+                    son_etiket_haftasi = week
             ikinci = _ikinci_hafta(hafta_hucresi, date_index)
             if week is not None and week > 0 and ikinci and ikinci != week:
                 ek_haftalar[week] = ikinci
@@ -1614,6 +1653,19 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
     current_rows.extend(ertelenen)
     if current_week_num is not None and current_rows:
         week_blocks.append((current_week_num, current_rows))
+    # Aynı takvim haftasına düşen ayrı bloklar birleşir. Beden Eğitimi 8:
+    # MEB Kurban Bayramı şeridini (15-19 Mayıs) "31. Hafta: 10-14 Mayıs"ın
+    # ÖNÜNE koymuş; şerit 36. haftayı açıyor, "32. Hafta: 17-21 Mayıs"
+    # ikinci bir 36. hafta bloğu oluyor ve sonra eleniyordu (BES.8.4.1 kayıp).
+    birlesik_bloklar: dict[int, list[tuple]] = {}
+    for w, w_rows in week_blocks:
+        if w in birlesik_bloklar:
+            birlesik_bloklar[w].extend(w_rows)
+            if w > 0:
+                problems.append(f"{filename} / {sheet_name}: {w}. takvim haftası iki ayrı yerde, birleştirildi")
+        else:
+            birlesik_bloklar[w] = list(w_rows)
+    week_blocks = list(birlesik_bloklar.items())
     # İki haftalık etiketin içeriği ikinci haftaya da yazılır (o hafta
     # kendi satırıyla gelmediyse).
     mevcut_haftalar = {w for w, _ in week_blocks}
