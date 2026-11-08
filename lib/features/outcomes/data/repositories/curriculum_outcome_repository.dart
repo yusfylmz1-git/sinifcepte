@@ -11,7 +11,8 @@ class CurriculumOutcomeRepository {
   CurriculumOutcomeRepository({DatabaseHelper? dbHelper})
       : _dbHelper = dbHelper ?? DatabaseHelper.instance;
 
-  static const String _favoritePrefKey = 'sinifcepte_favorite_subjects';
+  // Paket değişince DatabaseHelper bu anahtardaki favorileri taşır.
+  static const String _favoritePrefKey = DatabaseHelper.kazanimFavoriAnahtari;
 
   // Hız ve sıfır gecikme için RAM önbelleği
   bool _isSeeded = false;

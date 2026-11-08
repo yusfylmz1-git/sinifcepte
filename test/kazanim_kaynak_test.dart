@@ -153,13 +153,24 @@ void main() {
           reason: 'her kayıt Maarif işaretli — eski durum geri gelmiş');
     });
 
-    test('KRITIK: 12. sinifta Maarif kaydi YOK', () {
+    test('KRITIK: 12. sinifta Maarif kaydi YOK (TDB Islam 1/2 haric)', () {
       // Ölçüm: MEB 12. sınıf için hâlâ eski programı yayımlıyor.
       // Rozet basmak öğretmeni yanıltır.
+      //
+      // İstisna (8 Kasım 2026): Temel Dinî Bilgiler "İslam 1/2" seçmelisi
+      // ortaöğretimin HER sınıfında okutulan yeni (Maarif) programdır; MEB
+      // tek TYMM planı yayımlıyor. Rozet orada doğru. Yeni bir ders bu
+      // listeye ancak kaynağı gösterilerek eklenir.
+      const butunSiniflaraAcik = {'Temel Dinî Bilgiler'};
       final onikinci = kayitlar.where((e) => e['gradeLevel'] == 12);
       expect(onikinci, isNotEmpty);
-      expect(onikinci.every((e) => e['isMaarif'] == false), isTrue,
-          reason: '12. sınıfta Maarif rozeti basılıyor');
+      final maarifli = onikinci
+          .where((e) => e['isMaarif'] == true)
+          .map((e) => e['subjectName'])
+          .toSet()
+          .difference(butunSiniflaraAcik);
+      expect(maarifli, isEmpty,
+          reason: '12. sınıfta Maarif rozeti basılıyor: $maarifli');
     });
 
     test('KRITIK: her kayitta kaynak alani VAR', () {

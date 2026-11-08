@@ -1170,8 +1170,13 @@ class WeekSummaryTests(unittest.TestCase):
         self.assertTrue(all(r.get("spanTotal") == 3 for r in records[:3]))
         self.assertIsNone(records[3].get("spanTotal"))
 
-    def test_shipped_summaries_are_more_varied(self):
-        """Yayın verisinde özet çeşitliliği kabul edilebilir olmalı."""
+    def test_shipped_summaries_are_not_generated(self):
+        """Yayın verisinde ÜRETİLMİŞ özet olmaz.
+
+        7 Kasım 2026'ya kadar her haftaya "Bu hafta '…' konusu; …" kalıbıyla
+        özet üretiliyordu ve bu test onların çeşitliliğini ölçüyordu. Kalıp
+        kaynaksızdı (MEB'in yazmadığı cümle); kural: PDF'e basılan her satırın
+        MEB kaynağı olur. Özet artık üretilmiyor."""
         import json
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             "..", "..", "assets", "data",
@@ -1184,9 +1189,8 @@ class WeekSummaryTests(unittest.TestCase):
         lessons = [r for r in records
                    if not (r.get("isHolidayWeek") or r.get("isOtpWeek")
                            or r.get("isSocialEventWeek"))]
-        unique = len({r.get("maarifSummary") for r in lessons})
-        self.assertGreater(unique, 2000,
-                           f"yalnızca {unique} benzersiz özet var")
+        uretilmis = [r["id"] for r in lessons if r.get("maarifSummary")]
+        self.assertEqual(uretilmis, [], f"{len(uretilmis)} kayıtta üretilmiş özet var")
 
 
 class PdfActivityTests(unittest.TestCase):
@@ -1236,7 +1240,12 @@ class PdfActivityTests(unittest.TestCase):
         self.assertEqual(found, {})
 
     def test_shipped_records_carry_official_activity(self):
-        """Yayın verisinde resmî anlatım kazanım koduyla eşleşmeli."""
+        """Yayın verisindeki resmî anlatım DENETLENMİŞ olmalı; yoksa basılmaz.
+
+        Ağustos 2026 program PDF'lerinden çıkarılan anlatımlar (1000+ kayıt)
+        hiç denetlenmemişti; 7 Kasım'da yayın paketinden çıkarıldı. Yeni tema
+        çıkarıcısı ve bağımsız denetimiyle geri gelecek. O zamana kadar hiçbir
+        kayıtta olmamalı; geri geldiğinde her biri kazanım koduyla eşleşmeli."""
         import json
         base = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
         data_path = os.path.join(base, "assets", "data",
@@ -1251,8 +1260,8 @@ class PdfActivityTests(unittest.TestCase):
             activities = json.load(handle)
 
         enriched = [r for r in records if r.get("officialActivity")]
-        self.assertGreater(len(enriched), 1000,
-                           f"yalnızca {len(enriched)} kayıt zenginleştirilmiş")
+        self.assertEqual(enriched, [],
+                         f"{len(enriched)} kayıtta denetlenmemiş anlatım var")
 
         # Eşleşen metin gerçekten o kazanıma ait olmalı.
         for record in enriched[:30]:
@@ -1337,7 +1346,12 @@ class OutcomeCodeFormatTests(unittest.TestCase):
         # 21-25 Haziran haftalarında resmî planlar önceki haftanın
         # kazanımını sürdürüyor (38 grubun 24-26'sında). 1-38. haftalarda
         # oran değişmedi (%60.85); tamamı %59.3.
-        self.assertGreater(average, 0.55,
+        # 8 Kasım 2026: paket MEB'in DÖGM planlarından yeniden kuruldu ve
+        # Excel denetiminden geçti; oran %46. MEB Arapça planlarında temanın
+        # kazanımını temanın HER haftasına aynen yazıyor (Arapça 6: 1-9.
+        # hafta 6.1.1.1; grup oranı %14). Eşik, testin asıl yakaladığı
+        # kusura (tek metin bütün yıla: ~%3) göre: %35.
+        self.assertGreater(average, 0.35,
                            f"İHÖ çeşitliliği yalnızca %{average * 100:.0f}")
 
 

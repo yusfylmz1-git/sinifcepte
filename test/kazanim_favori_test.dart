@@ -1,3 +1,8 @@
+// Her testten önce gerçek paket (12.341 kayıt, 49 MB) tohumlanıyor; tam
+// takım paralel koşarken varsayılan 30 sn yetmiyordu (8 Kasım 2026).
+@Timeout(Duration(minutes: 3))
+library;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 

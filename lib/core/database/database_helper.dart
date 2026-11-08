@@ -1667,6 +1667,104 @@ class DatabaseHelper {
 
   static const String _kKazanimPaketKey = 'curriculum_asset_version';
 
+  /// Kazanım favorilerinin tercih anahtarı (CurriculumOutcomeRepository
+  /// de bunu kullanır; paket değişince [_dersAnahtarlariniUyarla] taşır).
+  static const String kazanimFavoriAnahtari = 'sinifcepte_favorite_subjects';
+
+  /// Paket değişince ders anahtarı (sınıf, kod, yayınevi) değişen derste
+  /// öğretmen verisinin gideceği yeni yayınevi; dokunulmayacaksa `null`.
+  ///
+  /// ## Neden
+  /// Haftalık notlar ve favoriler dersi bu üçlüyle tutuyor. Kasım 2026
+  /// paketinde 34 dersin yayınevi alanı değişti (Fıkıh 10: "" → "Anadolu
+  /// İmam Hatip Lisesi"; Görgü Kuralları: "" → "I. Düzey"/"II. Düzey").
+  /// Eski anahtarla açılan ders boş geliyor (yalnız takvimin 40. hafta
+  /// kartı), notlar görünmez oluyordu. Aynı kodun yeni pakette TEK
+  /// yayınevi varsa ona taşınır; birden çoksa (ders düzeylere bölündü)
+  /// hangisi olduğu bilinemez, dokunulmaz.
+  static String? yeniYayinevi(
+    Map<String, Set<String>> yayinevleri,
+    int sinif,
+    String kod,
+    String? yayinevi,
+  ) {
+    final s = yayinevleri['$sinif|$kod'];
+    if (s == null || s.contains(yayinciNormalize(yayinevi))) return null;
+    return s.length == 1 ? s.first : null;
+  }
+
+  /// Favori anahtarını ("5_BILISIM_", "10_FIKIH_Anadolu İmam Hatip Lisesi")
+  /// yeni pakete uyarlar; eşleşmiyorsa aynen döner.
+  static String favoriAnahtariniUyarla(
+    String anahtar,
+    Map<String, Set<String>> yayinevleri,
+  ) {
+    final i = anahtar.indexOf('_');
+    final sinif = i > 0 ? int.tryParse(anahtar.substring(0, i)) : null;
+    if (sinif == null) return anahtar;
+    final kalan = anahtar.substring(i + 1);
+    // Ders kodu alt çizgi içerebilir (GORGU_KURALLARI_VE_NEZAK): bu
+    // sınıfta paketteki en uzun uyan kod.
+    String? kod;
+    for (final k in yayinevleri.keys) {
+      if (!k.startsWith('$sinif|')) continue;
+      final c = k.substring('$sinif|'.length);
+      if (kalan.startsWith('${c}_') && (kod == null || c.length > kod.length)) kod = c;
+    }
+    if (kod == null) return anahtar;
+    final eski = kalan.substring(kod.length + 1);
+    final yeni = yeniYayinevi(yayinevleri, sinif, kod, eski) ?? yayinciNormalize(eski);
+    return '${sinif}_${kod}_$yeni';
+  }
+
+  /// Tohumlamadan sonra notları ve favorileri yeni paketin ders
+  /// anahtarlarına taşır (bkz. [yeniYayinevi]). Hata tohumlamayı bozmaz.
+  Future<void> _dersAnahtarlariniUyarla(Database db) async {
+    try {
+      final satirlar = await db.rawQuery(
+          "SELECT DISTINCT grade_level, subject_code, COALESCE(publisher, '') AS publisher "
+          'FROM curriculum_outcomes');
+      final yayinevleri = <String, Set<String>>{};
+      for (final s in satirlar) {
+        yayinevleri
+            .putIfAbsent('${s['grade_level']}|${s['subject_code']}', () => <String>{})
+            .add(yayinciNormalize(s['publisher'] as String?));
+      }
+
+      final notlar = await db.query('outcome_notes',
+          columns: ['id', 'grade', 'subject_code', 'publisher']);
+      var tasinan = 0;
+      for (final n in notlar) {
+        final yeni = yeniYayinevi(
+          yayinevleri,
+          (n['grade'] as num?)?.toInt() ?? -1,
+          '${n['subject_code'] ?? ''}',
+          n['publisher'] as String?,
+        );
+        if (yeni == null) continue;
+        // Aynı haftaya yeni anahtarla yazılmış not varsa o korunur.
+        tasinan += await db.update('outcome_notes', {'publisher': yeni},
+            where: 'id = ?',
+            whereArgs: [n['id']],
+            conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+
+      final prefs = await PrefsService.instance();
+      final favoriler = prefs?.getStringList(kazanimFavoriAnahtari);
+      if (prefs != null && favoriler != null && favoriler.isNotEmpty) {
+        final yeni = {for (final f in favoriler) favoriAnahtariniUyarla(f, yayinevleri)}.toList();
+        if (!listEquals(yeni, favoriler)) {
+          await prefs.setStringList(kazanimFavoriAnahtari, yeni);
+        }
+      }
+      if (tasinan > 0) {
+        debugPrint('DatabaseHelper: $tasinan kazanım notu yeni paketin ders anahtarına taşındı');
+      }
+    } catch (e, st) {
+      debugPrint('DatabaseHelper._dersAnahtarlariniUyarla: $e\n$st');
+    }
+  }
+
   /// APK'daki resmî kazanım paketini SQLite'a aktarır (%100 çevrimdışı).
   ///
   /// Paket sürümü değişmişse veri yeniden yazılır; öğretmenin kendi
@@ -1725,6 +1823,7 @@ class DatabaseHelper {
         _kKazanimPaketKey,
         kazanimPaketSurumu,
       );
+      await _dersAnahtarlariniUyarla(db);
       debugPrint('DatabaseHelper: ${satirlar.length} resmî kazanım assets üzerinden SQLite veritabanına başarıyla yüklendi 🚀');
     } catch (e, stackTrace) {
       debugPrint('---------------- HATA DETAYI (DatabaseHelper.seedCurriculumOutcomesFromAssets) ----------------');

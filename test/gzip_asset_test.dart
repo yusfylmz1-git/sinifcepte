@@ -67,11 +67,23 @@ void main() {
 
       final veri = jsonDecode(utf8.decode(gzip.decode(gz.readAsBytesSync())))
           as List<dynamic>;
-
+      // Uygulama .gz'yi okur; düz dosya güncellenip .gz eski kalırsa
+      // telefona eski paket gider (tool/compress_assets.dart unutulursa).
+      // Araç JSON'u küçülterek yazar: bayt değil içerik karşılaştırılır.
+      final duz = File('assets/data/official_maarif_kazanimlar.json');
+      if (duz.existsSync()) {
+        final duzVeri = jsonDecode(duz.readAsStringSync()) as List<dynamic>;
+        expect(veri.length, duzVeri.length,
+            reason: '.gz düz paketle aynı değil: dart run tool/compress_assets.dart');
+        expect(veri, equals(duzVeri),
+            reason: '.gz düz paketle aynı değil: dart run tool/compress_assets.dart');
+      }
+      // MEB planından gelen beceri alanı (eskiden üretilmiş özet
+      // ölçülüyordu; 7 Kasım 2026'dan beri özet üretilmiyor).
       final maarifli = veri.where((r) {
         final m = r as Map<String, dynamic>;
-        final ozet = m['maarifSummary'];
-        return ozet is String && ozet.isNotEmpty;
+        final beceri = m['maarifSkills'];
+        return beceri is String && beceri.isNotEmpty;
       });
 
       expect(maarifli, isNotEmpty,
