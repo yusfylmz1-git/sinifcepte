@@ -64,8 +64,9 @@ class AnnualPlanPdfGenerator {
     pdf.addPage(
       pw.MultiPage(
         // Varsayılan 20 sayfa sınırı aşılıyordu (TooManyPagesException):
-        // yıllık plan 41 haftayı ve haftada 24'e varan kazanımı (TDE 12, Türkçe 5) taşır.
-        maxPages: 200,
+        // yıllık plan 41 haftayı ve haftada 50'ye varan kazanımı (Türkçe,
+        // TDE 12) KESİLMEDEN taşır (bkz. _haftaTabloSatirlari).
+        maxPages: 400,
         pageFormat: landscapeFormat,
         margin: const pw.EdgeInsets.symmetric(horizontal: 20, vertical: 18),
         header: (context) => _tabloUstBasligi(
@@ -239,7 +240,7 @@ class AnnualPlanPdfGenerator {
         for (int i = 0; i < haftalar.length; i++)
           // Hafta numarası PLANDAN okunur, sıra indeksinden değil
           // (bkz. PlanWeekBuilder.dersHaftaNo).
-          _haftaTabloSatiri(
+          ..._haftaTabloSatirlari(
             haftalar[i],
             int.tryParse(RegExp(r'\d+').firstMatch(
                         (haftalar[i]['meta'] as Map?)?['hafta']?.toString() ?? '')
@@ -268,13 +269,67 @@ class AnnualPlanPdfGenerator {
     );
   }
 
-  static pw.TableRow _haftaTabloSatiri(
+  /// Bir haftanın tablo satırları: ilk satır haftanın bütün sütunlarını,
+  /// devam satırları kalan kazanım ve süreç bileşenlerini taşır.
+  ///
+  /// Tablo satırı sayfalar arasında BÖLÜNEMEZ; bir hafta tek satıra
+  /// basılınca Türkçe'de (haftada 40-50 kazanım, MEB tema kazanımlarının
+  /// tamamını yazar) satır sayfadan uzun oluyor, PDF üretilemiyordu
+  /// (TooManyPagesException; Çoklu Yabancı Dil İngilizce 5-8, Almanca 8).
+  /// Önce ilk 8 madde basılıp "… ve N kazanım daha" yazılıyordu: resmî
+  /// yıllık planda kazanım EKSİK kalıyordu. Artık hiçbir kazanım kesilmez.
+  static List<pw.TableRow> _haftaTabloSatirlari(
     Map<String, dynamic> plan,
     int haftaNo,
     String varsayilanSaat,
   ) {
-    final meta = plan['meta'] as Map<String, dynamic>? ?? {};
     final kazanimlarVeSurec = plan['kazanimlar_ve_surec'] as Map<String, dynamic>? ?? {};
+    List<String> liste(String alan) => (kazanimlarVeSurec[alan] as List<dynamic>?)
+            ?.map((e) => e.toString().trim())
+            .where((s) => s.isNotEmpty)
+            .toList() ??
+        [];
+    final ciktiParcalari = _parcala(liste('ogrenme_ciktilari'));
+    final surecParcalari = _parcala(liste('surec_bilesenleri'));
+    final satirSayisi = [1, ciktiParcalari.length, surecParcalari.length].reduce((a, b) => a > b ? a : b);
+    final zemin = pw.BoxDecoration(
+      color: haftaNo.isEven ? const PdfColor(0.98, 0.98, 0.99) : PdfColors.white,
+    );
+    return [
+      _haftaTabloSatiri(plan, haftaNo, varsayilanSaat,
+          ciktilar: ciktiParcalari.isEmpty ? const [] : ciktiParcalari.first,
+          surecler: surecParcalari.isEmpty ? const [] : surecParcalari.first),
+      for (var i = 1; i < satirSayisi; i++)
+        pw.TableRow(
+          decoration: zemin,
+          children: [
+            _devamHucresi('$haftaNo. Hafta\n(devam)'),
+            pw.SizedBox(),
+            pw.SizedBox(),
+            _devamHucresi(i < ciktiParcalari.length ? _hucreListesi(ciktiParcalari[i]) : '', fontSize: 6.2),
+            _devamHucresi(i < surecParcalari.length ? _hucreListesi(surecParcalari[i]) : '', fontSize: 6.0),
+            pw.SizedBox(),
+            pw.SizedBox(),
+            pw.SizedBox(),
+            pw.SizedBox(),
+          ],
+        ),
+    ];
+  }
+
+  static pw.Widget _devamHucresi(String metin, {double fontSize = 6.2}) => pw.Container(
+        padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 3),
+        child: pw.Text(metin, style: pw.TextStyle(fontSize: fontSize)),
+      );
+
+  static pw.TableRow _haftaTabloSatiri(
+    Map<String, dynamic> plan,
+    int haftaNo,
+    String varsayilanSaat, {
+    required List<String> ciktilar,
+    required List<String> surecler,
+  }) {
+    final meta = plan['meta'] as Map<String, dynamic>? ?? {};
     final ozelAlanlar = plan['ozel_alanlar'] as Map<String, dynamic>? ?? {};
 
     final temaUnite = meta['tema_unite']?.toString() ?? '';
@@ -285,12 +340,7 @@ class AnnualPlanPdfGenerator {
     // Ay Tespiti
     final ayAdi = _tarihtenAyCikar(tarihAraligi, haftaNo);
 
-    // Kazanımlar
-    final ciktilar = (kazanimlarVeSurec['ogrenme_ciktilari'] as List<dynamic>?)
-            ?.map((e) => e.toString().trim())
-            .where((s) => s.isNotEmpty)
-            .toList() ??
-        [];
+    // Kazanımlar (bu satıra düşen parça; bkz. _haftaTabloSatirlari).
     // Kaynakta yoksa uydurulmaz ("Haftalık program kazanımları işlenir."
     // her boş haftaya basılıyordu).
     final ciktilarMetni = ciktilar.isNotEmpty
@@ -298,11 +348,6 @@ class AnnualPlanPdfGenerator {
         : (durum == 'otp' ? 'Okul Temelli Planlama (MEB yıllık planı)' : '');
 
     // Konular / Süreç Bileşenleri
-    final surecler = (kazanimlarVeSurec['surec_bilesenleri'] as List<dynamic>?)
-            ?.map((e) => e.toString().trim())
-            .where((s) => s.isNotEmpty)
-            .toList() ??
-        [];
     final surecMetni = surecler.isNotEmpty ? _hucreListesi(surecler) : '';
 
     // Yöntem-teknik ve araç-gereç MEB planında yok: öğretmen doldurur
@@ -449,27 +494,48 @@ class AnnualPlanPdfGenerator {
     );
   }
 
-  /// Yıllık plan tablosunda bir hücreye sığacak madde listesi.
+  /// Maddeleri, her parçası BİR tablo satırına (ve sayfaya) sığacak
+  /// gruplara böler; hiçbir madde atılmaz. Bütçe karakter cinsindendir
+  /// (yatay A4, 6.2 punto, kazanım sütunu ≈ 50 karakter/satır: 1000
+  /// karakter sayfanın üçte birinden kısadır). Bütçeden uzun TEK madde
+  /// kelime sınırından bölünür, devamı "(devam) " önekiyle (madde imi
+  /// olmadan) sonraki parçada sürer.
   ///
-  /// ## Neden sınır var
-  /// Yıllık plan A4 YATAY tabloda her haftayı TEK SATIRA basar. Kazanım
-  /// listesi sınırsız yazılınca satır taşıyor ve sayfa okunmaz hâle
-  /// geliyordu. Risk gerçek: müfredat paketinde 566 kayıtta 15'ten çok
-  /// kazanım var; 6. sınıf Türkçe'de bir hafta 33 kazanım taşıyor
-  /// (dört beceri alanı birden).
-  ///
-  /// Günlük planda böyle bir sınır YOKTUR ve olmamalıdır: orada her
-  /// hafta ayrı sayfadır, kazanımların tamamı yazılır.
-  ///
-  /// Kesilen maddeler sayıyla bildirilir; öğretmen eksik olduğunu
-  /// görsün, sessizce kaybolmasın.
-  /// Test erişimi: sınırın davranışı PDF baytları üzerinden değil,
-  /// doğrudan metin olarak doğrulanabilsin.
-  ///
-  /// (`@visibleForTesting` kullanılmıyor: `meta` bu projede doğrudan
-  /// bağımlılık değil ve başka hiçbir dosya onu import etmiyor.)
-  static String hucreListesiForTest(List<String> maddeler, {int sinir = 8}) =>
-      _hucreListesi(maddeler, sinir: sinir);
+  /// Test erişimi: davranış PDF baytları üzerinden değil, doğrudan
+  /// doğrulanabilsin. (`@visibleForTesting` kullanılmıyor: `meta` bu
+  /// projede doğrudan bağımlılık değil.)
+  static List<List<String>> parcalaForTest(List<String> maddeler, {int butce = 1000}) =>
+      _parcala(maddeler, butce: butce);
+
+  static List<List<String>> _parcala(List<String> maddeler, {int butce = 1000}) {
+    final parcalar = <List<String>>[];
+    var simdiki = <String>[];
+    var uzunluk = 0;
+    void ekle(String m) {
+      if (simdiki.isNotEmpty && uzunluk + m.length + 2 > butce) {
+        parcalar.add(simdiki);
+        simdiki = [];
+        uzunluk = 0;
+      }
+      simdiki.add(m);
+      uzunluk += m.length + 2;
+    }
+
+    for (final m in maddeler) {
+      var kalan = m;
+      while (kalan.length > butce) {
+        // "(devam) " önekinin kendi boşluğunda kesmek ilerlemez (sonsuz
+        // döngü); kesim noktası bütçenin en az yarısı kadar ileride olmalı.
+        final kes = kalan.lastIndexOf(' ', butce);
+        final i = kes > butce ~/ 2 ? kes : butce;
+        ekle(kalan.substring(0, i));
+        kalan = '(devam) ${kalan.substring(i).trim()}';
+      }
+      ekle(kalan);
+    }
+    if (simdiki.isNotEmpty) parcalar.add(simdiki);
+    return parcalar;
+  }
 
   static String _kisalt(String metin, {int sinir = 260}) {
     if (metin.length <= sinir) return metin;
@@ -477,14 +543,8 @@ class AnnualPlanPdfGenerator {
     return '${metin.substring(0, kes > 0 ? kes : sinir)} … (tamamı günlük planda)';
   }
 
-  static String _hucreListesi(List<String> maddeler, {int sinir = 8}) {
-    if (maddeler.length <= sinir) {
-      return maddeler.map((m) => '• $m').join('\n');
-    }
-    final gosterilen = maddeler.take(sinir).map((m) => '• $m').join('\n');
-    final kalan = maddeler.length - sinir;
-    return '$gosterilen\n• (… ve $kalan kazanım daha — ayrıntı günlük planda)';
-  }
+  static String _hucreListesi(List<String> maddeler) =>
+      maddeler.map((m) => m.startsWith('(devam) ') ? m : '• $m').join('\n');
 
   /// Belge Altı Resmî Onay ve İmza Bloğu
   static pw.Widget _onayVeImzaBlogu({

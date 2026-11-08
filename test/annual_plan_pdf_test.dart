@@ -72,29 +72,69 @@ void main() {
     expect(bytes[3], 0x46); // F
   });
 
-  test('KRITIK: 33 kazanimli hafta tabloyu tasirmadan uretilir', () {
-    // 6. sinif Turkce'de gercek durum: dort beceri alani birden.
+  test('KRITIK: 33 kazanimli hafta KESILMEDEN devam satirlarina bolunur', () {
+    // 6. sinif Turkce'de gercek durum: dort beceri alani birden. Eskiden
+    // ilk 8 madde basilip "… ve 25 kazanım daha" yaziliyordu; PDF kapisi
+    // yillik planlarda 7619 kodun hic basilmadigini buldu.
     final ciktilar = List.generate(
       33,
       (i) => 'T.D.6.${i + 1}. Dinledigini/izledigini cozumleyebilme becerisi',
     );
 
-    final metin = AnnualPlanPdfGenerator.hucreListesiForTest(ciktilar);
-    final satirlar = metin.split('\n');
+    final parcalar = AnnualPlanPdfGenerator.parcalaForTest(ciktilar);
+    final hepsi = parcalar.expand((p) => p).toList();
 
-    expect(satirlar.length, lessThanOrEqualTo(9),
-        reason: 'A4 yatay tabloda bir hafta tek satira basilir; '
-            '33 madde sayfayi okunmaz yapiyordu');
-    expect(metin, contains('25 kazanım daha'),
-        reason: 'Kesilen kazanimlar SAYIYLA bildirilmeli, sessizce kaybolmamali');
+    expect(hepsi, ciktilar, reason: 'Her kazanim, sirasiyla ve eksiksiz basilmali');
+    for (final p in parcalar) {
+      expect(p.fold<int>(0, (t, m) => t + m.length + 2), lessThanOrEqualTo(1000),
+          reason: 'Bir satir bir sayfadan uzun olursa pdf paketi TooManyPagesException atar');
+    }
   });
 
-  test('Az kazanimli haftada liste kisaltilmaz', () {
+  test('Az kazanimli hafta tek satirda kalir', () {
     final ciktilar = List.generate(4, (i) => 'T.D.6.$i. Kazanim');
-    final metin = AnnualPlanPdfGenerator.hucreListesiForTest(ciktilar);
+    expect(AnnualPlanPdfGenerator.parcalaForTest(ciktilar), [ciktilar]);
+  });
 
-    expect(metin.split('\n'), hasLength(4));
-    expect(metin, isNot(contains('daha')));
+  test('Butceden uzun tek kazanim kelime sinirindan bolunur, metin kaybolmaz', () {
+    final uzun = 'ENG.8.1.R1. ${List.generate(400, (i) => 'kelime$i').join(' ')}';
+    final parcalar = AnnualPlanPdfGenerator.parcalaForTest([uzun]);
+    final maddeler = parcalar.expand((p) => p).toList();
+
+    expect(maddeler.length, greaterThan(1));
+    expect(maddeler.skip(1).every((m) => m.startsWith('(devam) ')), isTrue);
+    final birlesik = [
+      maddeler.first,
+      ...maddeler.skip(1).map((m) => m.substring('(devam) '.length)),
+    ].join(' ');
+    expect(birlesik, uzun);
+    for (final m in maddeler) {
+      expect(m.length, lessThanOrEqualTo(1000));
+    }
+  });
+
+  test('Bosluksuz uzun madde sonsuz donguye girmez', () {
+    final parcalar = AnnualPlanPdfGenerator.parcalaForTest(['x' * 2500]);
+    expect(parcalar.expand((p) => p).join().replaceAll('(devam) ', ''), 'x' * 2500);
+  });
+
+  test('Uzun Ingilizce kazanimli haftalar PDF olarak uretilir (sayfadan uzun satir yok)', () async {
+    // Coklu Yabanci Dil Ingilizce 5 / Ingilizce 8 / Almanca 8 bu yuzden
+    // TooManyPagesException veriyordu.
+    final ciktilar = List.generate(
+      40,
+      (i) => 'ENG.8.${i + 1}.R1. ${List.generate(45, (j) => 'Students will be able to $j').join(' ')}',
+    );
+    final bytes = await AnnualPlanPdfGenerator.generate(
+      allWeeksPlanData: [hafta(1, ciktilar), hafta(2, ciktilar)],
+      teacher: teacher,
+      ders: 'İngilizce',
+      sinif: '8. Sınıf',
+      academicYear: '2026-2027',
+    );
+
+    expect(bytes.length, greaterThan(1000));
+    expect(bytes[0], 0x25);
   });
 
   test('33 kazanimli hafta PDF olarak da uretilebilir', () async {
