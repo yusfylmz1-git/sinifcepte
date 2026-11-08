@@ -8,9 +8,11 @@ bu kapı onları PyMuPDF ile okur ve beklenen içeriği PAKETTEN alır (uygulama
 kurduğu plan verisinden değil). Karşılaştırma gevşektir (boşluk, satır kayması,
 noktalama yok sayılır; harf farkı yakalanır):
 
-  günlük  haftanın her kazanımının kodu, metni, adımları, açıklaması
+  günlük  haftanın her kazanımının kodu, metni, adımları, açıklaması;
+          haftanın ölçme, farklılaştırma ve belirli gün/hafta metni
   yıllık  her haftanın kazanım kodu, metni, adımları (bir satıra sığmayıp
-          "(devam)" satırına bölünen madde parça parça örtülmeli)
+          "(devam)" satırına bölünen madde parça parça örtülmeli); belirli
+          gün/hafta; ölçmenin başı (hücre kısaltılır, tamamı günlükte)
 
 Kırpılan adım, sayfa sınırında düşen satır, basılamayan harf (yazı tipinde
 olmayan glif) böyle görünür.
@@ -103,6 +105,23 @@ def main() -> int:
                         continue
                     sorunlar.append({"dosya": d["dosya"], "tur": d["tur"], "sinif": d["sinif"], "ders": d["ders"],
                                      "yayin": d["yayin"], "hafta": h, "alan": tur, "kod": p.get("code"),
+                                     "eksik": (deger or "")[:160]})
+            # Haftanın MEB alanları: günlükte tamamı; yıllıkta belirli gün tamamı,
+            # ölçme hücresi kısaltılır ("… (tamamı günlük planda)") → başı.
+            alanlar = [("belirli_gun", r.get("specialDays"))]
+            if d["tur"] == "gunluk":
+                alanlar += [("olcme", r.get("assessment")), ("farklilastirma", r.get("differentiation"))]
+            else:
+                o = (r.get("assessment") or "").strip()
+                alanlar.append(("olcme_basi", o if len(o) <= 200 else o[:max(o.rfind(" ", 0, 200), 1)]))
+            for tur, deger in alanlar:
+                g = gevsek(deger)
+                if not g:
+                    continue
+                sayac[d["tur"] + "_" + tur] += 1
+                if g not in metin:
+                    sorunlar.append({"dosya": d["dosya"], "tur": d["tur"], "sinif": d["sinif"], "ders": d["ders"],
+                                     "yayin": d["yayin"], "hafta": h, "alan": tur, "kod": None,
                                      "eksik": (deger or "")[:160]})
     json.dump({"sorunlar": sorunlar, "denetlenen": dict(sayac), "uretim_hatalari": dizin.get("hatalar", [])},
               open(a.rapor, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
