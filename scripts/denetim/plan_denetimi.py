@@ -159,7 +159,13 @@ def excel_haftalari(sayfa: dict) -> dict[str, dict]:
                         continue
                     bloklar.add(anahtar)
                     w["adimlar"].extend(adimlar)
-                w["adimlar"].extend(h["surec_adimlari"])
+                # Süreç hücresinin adım listesi haftanın başka satırında AYNEN
+                # yazılmışsa bir kez sayılır (SB 6, 32. hafta: iki satır, aynı 5 adım).
+                surec_anahtari = tuple(adim_govdesi(a) for a in h["surec_adimlari"])
+                surecler = w.setdefault("_surecler", set())
+                if not surec_anahtari or surec_anahtari not in surecler:
+                    surecler.add(surec_anahtari)
+                    w["adimlar"].extend(h["surec_adimlari"])
         gorulen |= hucreler
         if h["metin"].strip():
             w["bos"] = False
@@ -463,7 +469,10 @@ def main() -> int:
                 if p_otp and any(re.search(r"okultemelli", gevsek(m)) for m in w.get("metinler", [])):
                     # Uygulama OTP notunu kendi basar; MEB'in hücreye yazdığı
                     # "OKUL TEMELLİ PLANLAMA" eksik sayılmaz (şerit zaten ayrı).
-                    p_k.update(kelimeler("Okul Temelli Planlama"))
+                    # Bir kez: OTP haftasının gösterim metni zaten "Okul Temelli
+                    # Planlama" (Coğrafya 10) ise iki kez sayılıyordu.
+                    for k_, v_ in kelimeler("Okul Temelli Planlama").items():
+                        p_k[k_] = max(p_k[k_], v_)
                 # Farklılaştırma: MEB'in süreç hücresine yazdığı zenginleştirme
                 # pakette `differentiation` alanında olmalı (kelimeleri eksiksiz).
                 e_f = kelimeler("\n".join(w.get("farklar", [])))
@@ -473,6 +482,11 @@ def main() -> int:
                     if sum(f_eksik.values()) > max(2, 0.03 * sum(e_f.values())):
                         sorunlar.append({"tur": "fark", "bas": bas, "eksik_kelime": sum(f_eksik.values()),
                                          "eksik_ornek": [x for x, _ in f_eksik.most_common(8)]})
+                # Kodsuz OTP haftası: Excel hücresindeki OTP tanımı ("Zümre
+                # öğretmenler kurulu tarafından … kararlaştırılan çalışmalar",
+                # Teknoloji ve Tasarım 7) kazanım değildir; pakette OTP kartı basılır.
+                if r.get("isOtpWeek") and not w["kodlar"]:
+                    e_k = collections.Counter()
                 if e_k and p_k:
                     eksik = e_k - p_k
                     fazla = p_k - e_k

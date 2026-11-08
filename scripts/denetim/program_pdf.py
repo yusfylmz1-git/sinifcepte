@@ -60,7 +60,8 @@ _BOLUM_SON = re.compile(
 # maddenin işareti (bkz. excel_plan). Gerçek satır başı madde her harfle
 # ilerleyebilir; satır içi madde sıra kuralına tabidir.
 SATIR_ICI = "⁣"
-_ADIM = re.compile(rf"(?m)^[ \t]*({SATIR_ICI}?)([a-zçğıöşü])\)[ \t]*")
+# "f )" (harfle parantez arası boşluk, MEB İnkılap 12) de maddedir.
+_ADIM = re.compile(rf"(?m)^[ \t]*({SATIR_ICI}?)([a-zçğıöşü])[ \t]?\)[ \t]*")
 _TANIM = re.compile(rf"(?m)^[ \t]*({KOD})\.?[ \t]+(?=\S)")
 _TABLO_KOD = re.compile(rf"(?m)^[ \t]*({KOD})\.?[ \t]*$")
 _TEMA = re.compile(r"(?m)^[ \t]*(\d{1,2})\.[ \t]*(TEMA|ÜNİTE|ÖĞRENME ALANI)[ \t]*[:：]?[ \t]*(.*)$")

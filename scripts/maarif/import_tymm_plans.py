@@ -1836,6 +1836,11 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
         # hafta kazanım boş, tema "OKUL TEMELLİ PLANLAMA"; 37. haftaya önceki
         # kazanım "devam" diye basılıyordu.
         otp_var = otp_seridi or otp_yazili(ham) or otp_yazili(topic) or otp_yazili(" ".join(units))
+        if parcalar and not kodlu and (otp_yazili(topic) or otp_yazili(" ".join(units))):
+            # Tema "Okul Temelli Planlama", kazanım hücresinde OTP'nin TANIMI
+            # ("Zümre öğretmenler kurulu tarafından … kararlaştırılan çalışmalar",
+            # Teknoloji ve Tasarım 7, 36. hafta): kazanım değildir, hafta OTP'dir.
+            parcalar = []
         otp = (not parcalar) and otp_var
         if parcalar and not kodlu and otp_var:
             problems.append(f"{filename} / {sheet_name} / {week}. hafta: kodsuz içerik + OTP")

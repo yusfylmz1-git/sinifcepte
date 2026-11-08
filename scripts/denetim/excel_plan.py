@@ -193,6 +193,13 @@ def sinif_bul(sayfa_adi: str, dosya_adi: str) -> str | None:
     s = re.sub(r"20\d\d\s*[-_ ]\s*20\d\d", " ", s)
     m = re.search(r"(\d{1,2})\s*\.?\s*(sınıf|sinif|klasse|grade)", s) or re.search(r"(?<!\d)(\d{1,2})(?!\d)", s)
     if m and 1 <= int(m.group(1)) <= 12:
+        # Dosya adı TEK sınıf diyorsa sayfa adı yanlış olabilir: MEB'in Arapça 9 ve
+        # Mesleki Arapça 11 dosyalarında sekme "2026 2027 ARAPCA 10"; iki plan
+        # 10. sınıf sanılıp hiç denetlenmiyordu.
+        ad = re.sub(r"20\d\d\s*[-_ ]\s*20\d\d", " ", kucuk(os.path.basename(dosya_adi)))
+        dosya_sinif = {x for x in re.findall(r"(?<![\d,])(\d{1,2})(?![\d,])", ad) if 1 <= int(x) <= 12}
+        if len(dosya_sinif) == 1 and m.group(1) not in dosya_sinif and "," not in ad:
+            return dosya_sinif.pop()
         return m.group(1)
     m = re.search(r"(\d{1,2})\s*\.?\s*(sınıf|sinif)", kucuk(dosya_adi))
     return m.group(1) if m else None
@@ -458,7 +465,9 @@ def oku(yol: str, ogretim_yili_bas: int = 2026) -> list[dict]:
                     # ("… sürdürür. TDE2.2. Anlam Oluşturabilme").
                     # Almanca: "… Inhalt. DE.5.1.H1.2. – Informationen …".
                     # Kod ile tire bitişik de olabilir: "… besteht. DE.6.2.SP3.1.– Vorbereitung …".
-                    out.extend(re.sub(rf"\s+(?:{KOD})\.?(?:\s*[–-]?\s*[A-ZÇĞİÖŞÜ][^.•\n]*)?\s*$", "", x)
+                    # Sonraki kazanımın açıklama cümlesi de yapışabilir: Matematik 8
+                    # "… girilmez. M.8.2.2.1. Bu sınıf düzeyinde … yer verilir."
+                    out.extend(re.sub(rf"\s+(?:{KOD})\.?(?:\s*[–-]?\s*[A-ZÇĞİÖŞÜ][^.•\n]*\.?)?\s*$", "", x)
                                for x in a)
                 # İçi boş madde adım değildir: Almanca 6 "a) a) Die Schüler…"
                 # (MEB işareti iki kez yazmış) boş "a) " + adım okunuyordu.
