@@ -294,6 +294,9 @@ def main() -> int:
                 sayfa_raporlari.append(rap)
                 continue
             haftalar = excel_haftalari(s)
+            sayfada_otp = any(re.search(r"okultemelli", gevsek(x))
+                              for h in s["haftalar"] for x in [h.get("serit") or "", h.get("metin") or "",
+                                                               h.get("tema") or ""])
             tum_kodlar = [k for w in haftalar.values() for k in w["kodlar"]]
             # Önek karşılaştırması: Excel kodları önekliyse TAM kodla eşle
             # (TDB.1.2.1 ile BEO.1.2.1 çakışmasın); öneksizse çekirdekle.
@@ -387,8 +390,13 @@ def main() -> int:
                 # (tam hafta) ya da OTP notlu (kazanımla birlikte) işaretlemeli.
                 # gevsek() Türkçe küçültür: "PLANNING" -> "plannıng".
                 # Tema sütununa yazılmış OTP de sayılır (Görsel Sanatlar 6, 36-37. hafta).
+                # Sayfa sonundaki dayanak notu ("Bu çerçeve yıllık plan; 1) 19.09.2022
+                # …") OTP'yi anlatır, haftayı OTP yapmaz (Kur'an 6).
                 e_otp = any(re.search(r"okultemelli|schoolbasedplann[iı]ng|schulbas[iı]erteplanung", gevsek(x))
-                            for x in w["seritler"] + w.get("metinler", []) + [w.get("tema") or ""])
+                            for x in w["seritler"] + w.get("metinler", []) + [w.get("tema") or ""]
+                            if not re.match(r"\s*bu\s+(?:çerçeve\s+)?yıllık\s+plan", x.lower()))
+                # Ders saatindeki "*" sayfanın OTP dipnotudur ("2+1*", SB 7 8. hafta).
+                e_otp = e_otp or (sayfada_otp and "*" in (w.get("saat") or ""))
                 p_otp = bool(r.get("isOtpWeek") or r.get("hasOtpNote"))
                 if e_otp != p_otp:
                     sorunlar.append({"tur": "otp", "bas": bas, "excel": e_otp, "paket": p_otp})

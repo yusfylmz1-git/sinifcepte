@@ -1517,6 +1517,9 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
     toplam_hafta = max(date_index.values()) if date_index else MAX_WEEKS
 
     birlesik_kok = getattr(worksheet, "birlesik_kok", {})
+    # Sayfada "OKUL TEMELLİ PLANLAMA*" dipnotu/şeridi var mı ("*" ancak o
+    # zaman OTP payı demektir).
+    sayfada_otp = any(otp_yazili(str(c)) for r in rows[header_index + 1:] for c in r if c)
     satir_indeksi = {id(r): i for i, r in enumerate(rows)}
     kararlar, belirsiz = _etiketsiz_kararlari(rows, header_index + 1, columns, birlesik_kok)
     problems.extend(f"{filename} / {sheet_name}: {n}" for n in belirsiz)
@@ -1881,7 +1884,10 @@ def read_sheet(worksheet, sheet_name: str, course_slug: str,
             # MEB bazı haftalarda kazanımla BİRLİKTE "OKUL TEMELLİ
             # PLANLAMA*" satırı koyuyor (Beden Eğitimi ve Oyun 2, 16. hafta):
             # haftanın bir kısmı okul temelli planlamaya ayrılmış.
-            "hasOtpNote": bool(parcalar) and otp_var,
+            # Ders saatindeki "*" sayfanın "OKUL TEMELLİ PLANLAMA*" dipnotudur:
+            # SB 7 "8. Hafta 2+1*" OTP payı taşıyor, şerit ise tatilden sonraya
+            # konmuş; not düşüyordu.
+            "hasOtpNote": bool(parcalar) and (otp_var or (sayfada_otp and "*" in "".join(hours_list))),
             "isContinuation": devam,
             # Bayram şeridi: tatil bilgisi uygulamanın takviminden gelir;
             # burada yalnız denetim (MEB planı ↔ takvim) için tutulur.

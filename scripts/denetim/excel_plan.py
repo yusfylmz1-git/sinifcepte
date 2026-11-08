@@ -278,7 +278,16 @@ def etiketsizleri_yerlestir(veri: list[list[str]], baslar: list[str | None], hc:
                 # açılmış kopyası (yalnız benzer metin değil).
                 dolu = [(c, v) for c, v in enumerate(veri[a]) if c != hc and v.strip()]
                 return len(dolu) >= 3 and all(c < len(veri[b]) and veri[b][c] == v for c, v in dolu)
-            if lp and ln and ln == lp + 2:
+            def yildizli(idx):  # ders saatinde OTP payı ("2+1*")
+                return sc is not None and any("*" in veri[k][sc] for k in idx if sc < len(veri[k]))
+            otp_seridi = all(re.search(r"okul\s*temell[iİ]\s*planlama", kucuk(" ".join(veri[k]))) for k in grup)
+            if otp_seridi and yildizli(blok(p)):
+                # "OKUL TEMELLİ PLANLAMA*" şeridi, OTP payını "*" ile gösteren
+                # haftanındır (SB 5: "26. Hafta 2+1*" → şerit → "27. Hafta 3").
+                hedef = baslar[p]
+            elif otp_seridi and yildizli(blok(n)):
+                hedef = baslar[n]
+            elif lp and ln and ln == lp + 2:
                 hedef = (dt.date.fromisoformat(baslar[p]) + dt.timedelta(days=7)).isoformat()
             elif tam_kopya(grup[-1], n) and not tam_kopya(grup[0], p):
                 # Beden Eğitimi 6: etiketsiz BES.6.3.2 satırı "16. Hafta: 4-8 Ocak"
