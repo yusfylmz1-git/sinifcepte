@@ -142,6 +142,12 @@ def split_steps(text: str) -> tuple[str, list[str]]:
     for m in _STEP.finditer(text):
         s = sira.find(m.group(1))
         satir_basi = not text[:m.start(1)].strip(" \t") or text[:m.start(1)].rstrip(" \t").endswith("\n")
+        # Açık parantez içindeki "b)" formül parçasıdır: Matematik 8 "a) (a ± b)²
+        # = a² ± 2ab + b²…" adımı "a) (a ±" ve "b) ² = …" diye bölünüyordu.
+        if not satir_basi:
+            onceki_metin = text[marks[-1].end() if marks else 0: m.start(1)]
+            if onceki_metin.count("(") > onceki_metin.count(")"):
+                continue
         if m.group(1) == "a" or (onceki is not None and onceki < s <= onceki + 3) \
                 or (onceki is None and (s <= 3 or satir_basi)) \
                 or (satir_basi and onceki is not None and s > onceki):

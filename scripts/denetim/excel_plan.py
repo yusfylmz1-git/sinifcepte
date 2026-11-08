@@ -273,13 +273,25 @@ def etiketsizleri_yerlestir(veri: list[list[str]], baslar: list[str | None], hc:
                 q -= 1
                 lp = _etiket_no(veri[q][hc]) if q < len(veri) and hc < len(veri[q]) else None
             p_blok, n_blok = blok(p), blok(n)
+            def tam_kopya(a, b):
+                # a'nın BÜTÜN dolu hücreleri b'de aynen var: birleşik hücrelerin
+                # açılmış kopyası (yalnız benzer metin değil).
+                dolu = [(c, v) for c, v in enumerate(veri[a]) if c != hc and v.strip()]
+                return len(dolu) >= 3 and all(c < len(veri[b]) and veri[b][c] == v for c, v in dolu)
             if lp and ln and ln == lp + 2:
                 hedef = (dt.date.fromisoformat(baslar[p]) + dt.timedelta(days=7)).isoformat()
+            elif tam_kopya(grup[-1], n) and not tam_kopya(grup[0], p):
+                # Beden Eğitimi 6: etiketsiz BES.6.3.2 satırı "16. Hafta: 4-8 Ocak"
+                # ile aynı birleşik hücreleri paylaşıyor; satır o haftanındır.
+                hedef = baslar[n]
+            elif haftalik and blok_saati(p_blok) >= haftalik and blok_saati(grup) + blok_saati(n_blok) <= haftalik:
+                # Önceki hafta saatini doldurmuş, satır sonrakini tamamlıyor: Beden
+                # Eğitimi 6 "15. Hafta" (2 saat) → etiketsiz BES.6.3.2 (2) → "16.
+                # Hafta" (saat hücresi boş). Aynı saat DEĞERİ ("2" = "2") birleşik
+                # hücre sanılıp satır önceki haftaya yazılıyordu.
+                hedef = baslar[n]
             elif sc is not None and saat(grup[0]) and veri[grup[0]][sc] == veri[p][sc]:
                 hedef = baslar[p]
-            elif haftalik and blok_saati(p_blok) >= haftalik and \
-                    blok_saati(grup) + blok_saati(n_blok) <= haftalik:
-                hedef = baslar[n]
         for k in range(i, j + 1):
             out[k] = hedef
         i = j + 1

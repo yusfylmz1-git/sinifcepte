@@ -912,6 +912,13 @@ class OutcomePartsTests(unittest.TestCase):
                          ["d)", "ı)", "k)"])
         self.assertEqual(self.parse("MAT.3.2.6. Çözer\nh) Genellemenin…")[0]["steps"], ["h) Genellemenin…"])
 
+    def test_parenthesized_formula_letter_is_not_a_step(self):
+        """Matematik 8: "a) (a ± b)² = a² ± 2ab + b² …" bölünmez."""
+        blocks = self.parse("M.8.1.1. Özdeşlikleri açıklar. a) (a ± b)² = a² ± 2ab + b² ile sınırlı kalınır. "
+                            "b) Katsayılar tam sayılardan seçilir.")
+        self.assertEqual(len(blocks[0]["steps"]), 2)
+        self.assertTrue(blocks[0]["steps"][0].startswith("a) (a ± b)²"))
+
     def test_formula_letter_is_not_a_step(self):
         """Satır İÇİNDEKİ "r)" formül parçasıdır ("(x − r) ± s"), madde değil."""
         blocks = self.parse("MAT.10.2.1. Çözer a) f(x) = (x − r) ± s biçimindedir.")

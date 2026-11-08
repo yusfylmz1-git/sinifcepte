@@ -61,7 +61,11 @@ def onekli(kod: str) -> bool:
 
 
 def kelimeler(metin: str) -> collections.Counter:
-    return collections.Counter(w for w in (gevsek(x) for x in re.split(r"\s+", metin or "")) if w)
+    # Bitişik yazım ayrılır (iki tarafa da): "b)çözünürlüğe" -> "b) çözünürlüğe",
+    # "MÜZ.9.2.3.Batı" -> "MÜZ.9.2.3. Batı" (Kimya 10, Müzik 9, Matematik 5).
+    metin = re.sub(r"(?<![\w(])([a-zçğıöşü])\)(?=\S)", r"\1) ", metin or "")
+    metin = re.sub(rf"(?<![\w.])({KOD})\.(?=[A-Za-zÇĞİÖŞÜçğıöşü])", r"\1. ", metin)
+    return collections.Counter(w for w in (gevsek(x) for x in re.split(r"\s+", metin)) if w)
 
 
 _EK_ATIF = re.compile(r"([A-Z])\.(\d{1,2}(?:\.\d{1,2})?)\s*[-–]\s*\1\.(\d{1,2}(?:\.\d{1,2})?)\s*kazanım\s+ve\s+"
@@ -101,6 +105,10 @@ def tekil_satirlar(metinler: list[str]) -> list[str]:
                 # Her kod satırı (bloğun başı olmasa da: öneksiz "12.1.1.1."
                 # KOD kalıbına uymadığından blok başı sayılmaz) bir kez sayılır.
                 g = gevsek(s)
+                # Açıklama sütununda yalnız kodu tekrar eden satır ("F.8.2.1.2.",
+                # Fen 8) metin değildir.
+                if re.fullmatch(rf"\s*(?:{KOD})\.?\s*", s) and any(x.startswith(g) for x in gorulen):
+                    continue
                 if _KODLA_BASLAR.match(s):
                     if g in gorulen:
                         continue
@@ -362,8 +370,13 @@ def main() -> int:
                 w["metinler"] = [re.sub(r"\(?\s*Kazanım\s+açıklamaları\s+için\s+bkz\.?\s*EK\s*\d+\s*\)?", " ", x,
                                         flags=re.I) for x in w.get("metinler", [])]
                 # Maarif'te önek tamamlama (MEB "11.3.3" -> paket "KİM.11.3.3")
-                # kasıtlıdır; MEB'in yazdığı hâl `planCode`ta durur, o karşılaştırılır.
-                p_kod = [kodla(p.get("planCode") or p["code"]) for p in r.get("outcomeParts") or [] if p.get("code")]
+                # kasıtlıdır; MEB'in yazdığı hâl `planCode`ta durur. Excel o hafta
+                # hangisini yazdıysa o karşılaştırılır (Teknoloji ve Tasarım 7: MEB
+                # "TT 7.9.1" yazmış, denetim "TT.7.9.1" okuyor; paket planCode "7.9.1").
+                e_kodlar = {kodla(k) for k in w["kodlar"]}
+                p_kod = [kodla(p["code"]) if kodla(p["code"]) in e_kodlar or not p.get("planCode")
+                         else kodla(p["planCode"])
+                         for p in r.get("outcomeParts") or [] if p.get("code")]
                 # Beceri başlığı (Arapça "ARP.6.1.1. DİNLEME/…") grup başlığına taşındı.
                 for p in r.get("outcomeParts") or []:
                     m = re.match(r"^\s*([A-ZÇĞİÖŞÜ]{2,5}\.\d{1,2}\.\d{1,2}\.\d{1,2})\.", p.get("groupTitle") or "")
@@ -426,8 +439,11 @@ def main() -> int:
                 # EK'ten açılan kazanımın başlığını ("YAZMA KAZANIMLARI") Excel
                 # de yazar; o yüzden grup başlıkları bütün parçalardan.
                 p_gruplar = list(dict.fromkeys(p.get("groupTitle") for p in tum_parcalar if p.get("groupTitle")))
+                def yazilan_kod(p):  # Excel'in o hafta yazdığı biçim (önek tamamlama, planCode)
+                    k = p.get("code") or ""
+                    return k if not p.get("planCode") or kodla(k) in e_kodlar else p["planCode"]
                 p_metin = " ".join(p_gruplar + [
-                    " ".join([p.get("code") or "", p.get("programTitle") or "", p.get("text") or ""]
+                    " ".join([yazilan_kod(p), p.get("programTitle") or "", p.get("text") or ""]
                              # Açıklaması programdan tamamlanan kazanım (bkz. EK): açıklama Excel'de yok.
                              + ([] if p.get("explanationRef") else list(p.get("steps") or [])
                                 + [p.get("explanation") or ""]))
