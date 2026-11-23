@@ -18,6 +18,7 @@ import '../../utils/bep_coarse_pdf_generator.dart';
 import '../widgets/bep_short_goal_editor.dart';
 import '../../data/bep_option_banks.dart';
 import '../widgets/bep_option_chips.dart';
+import '../../data/bep_egitsel_tani.dart';
 
 /// Kaba değerlendirme: Yapıyor / Yapamıyor → plana al → PDF.
 class BepPlanView extends StatefulWidget {
@@ -38,28 +39,30 @@ class BepPlanView extends StatefulWidget {
   State<BepPlanView> createState() => _BepPlanViewState();
 }
 
-class _BepPlanViewState extends State<BepPlanView>
-    with SingleTickerProviderStateMixin {
-  /// İki sekme: hızlı "BEP" ve isteğe bağlı "Detaylı BEP".
+class _BepPlanViewState extends State<BepPlanView> {
+  /// Ekran üç görünümden biridir (23 Kasım 2026).
   ///
-  /// ## Neden bölündü
-  /// Ekran açılınca öğretmeni üç boş metin kutusu (okul, RAM kararı,
-  /// performans) ve üç çip bloğu karşılıyordu; asıl iş olan kazanım
-  /// işaretleme en alttaydı. Bu alanların hepsi İSTEĞE BAĞLI —
-  /// zorunlu olan tek şey amaçları belirlemek.
-  ///
-  /// Artık ilk sekme doğrudan kazanım listesini açıyor, künye ve
-  /// ortam düzenlemeleri ikinci sekmede duruyor.
-  late final TabController _tab;
+  /// ## Neden sekmeler kalktı
+  /// Üç sekme ("Amaçlar", "Plan Bilgileri", "Belgeler") öğretmene sıra
+  /// göstermiyordu: künye ikinci sekmedeydi ve oradaki düğme "amaçlara
+  /// geç" diye geri gönderiyordu; kaba değerlendirme, plana alma ve
+  /// dönem sonu değerlendirmesi aynı satırda iç içeydi. Öğretmen
+  /// "çok karışık" dedi ve adım adım ilerleyen bir BEP programını
+  /// örnek gösterdi. Artık:
+  ///  * yeni plan 6 adımlık sihirbazla kurulur,
+  ///  * kurulmuş plan özetle açılır (düzenle / dönem sonu / belgeler),
+  ///  * dönem sonu değerlendirmesi ayrı bir görünümdür.
+  _Gorunum _gorunum = _Gorunum.sihirbaz;
+  int _adim = 0;
 
-  /// Açılış sekmesi bir kez seçilir; sonraki yenilemelerde öğretmeni
-  /// bulunduğu sekmeden koparmayız.
-  bool _ilkSekmeSecildi = false;
+  /// Açılış görünümü bir kez seçilir; sonraki yenilemelerde öğretmen
+  /// bulunduğu yerden koparılmaz.
+  bool _gorunumSecildi = false;
 
-  /// Yeni planda seçili gelen ortam düzenlemeleri.
+  /// 4. adımdaki "Sık kullanılanları seç" düğmesinin seçtikleri.
   ///
   /// Sahada neredeyse her BEP'te geçen maddeler; öğretmen ekleyip
-  /// çıkarabilir. `bep_option_banks.dart` listelerinden birebir
+  /// çıkarabilir. Kendiliğinden SEÇİLMEZ. `bep_option_banks.dart` listelerinden birebir
   /// alınmıştır (yazım farkı olursa çip seçili görünmez).
   static const _varsayilanFiziksel =
       'Öğretmene yakın oturtma, Dikkat dağıtıcı uyaranların azaltılması';
@@ -85,7 +88,10 @@ class _BepPlanViewState extends State<BepPlanView>
   String _materyal = '';
   String _olcme = '';
   final _school = TextEditingController();
-  final _diag = TextEditingController();
+  /// Eğitsel tanı: virgülle ayrılmış seçim (yönetmelik listesi +
+  /// RAM raporundan yazılanlar). Modeldeki `diagnosis` alanının kendisi.
+  String _tani = '';
+  final _digerTani = TextEditingController();
 
   /// Plan genelindeki olcut ve tarihler.
   ///
@@ -108,17 +114,15 @@ class _BepPlanViewState extends State<BepPlanView>
   @override
   void initState() {
     super.initState();
-    _tab = TabController(length: 3, vsync: this);
     _reload();
   }
 
   @override
   void dispose() {
-    _tab.dispose();
     _ram.dispose();
     _perf.dispose();
     _school.dispose();
-    _diag.dispose();
+    _digerTani.dispose();
     _olcutAlani.dispose();
     super.dispose();
   }
@@ -148,58 +152,32 @@ class _BepPlanViewState extends State<BepPlanView>
     if (plan != null) {
       _ram.text = plan.ramDecision;
       _perf.text = plan.performanceLevel;
-      // Ortam düzenlemeleri: YENİ planda yaygın olanlar seçili gelir.
+      // Ortam düzenlemeleri kayıtta ne ise o (23 Kasım 2026).
       //
-      // ## Neden varsayılan veriliyor
-      // Bu üç alan neredeyse her BEP'te aynı birkaç maddeyi taşıyor
-      // (öne oturtma, akran desteği, etkileşimli tahta). Boş
-      // bırakıldığında PDF'te yedek sabit metin basılıyordu; öğretmen
-      // de onlarca çip arasından aynı üç-dört şeyi her seferinde
-      // yeniden seçiyordu.
-      //
-      // Yalnızca alan BOŞKEN dolduruluyor: öğretmen bir kez
-      // düzenlediyse (hatta hepsini kaldırdıysa) seçimi korunur.
-      _fiziksel = plan.physicalArrangements.trim().isEmpty
-          ? _varsayilanFiziksel
-          : plan.physicalArrangements;
-      _sosyal = plan.socialArrangements.trim().isEmpty
-          ? _varsayilanSosyal
-          : plan.socialArrangements;
-      _dijital = plan.digitalSupports.trim().isEmpty
-          ? _varsayilanDijital
-          : plan.digitalSupports;
+      // Eskiden boş planda yaygın seçenekler hazır seçili geliyordu.
+      // Adım geçişlerinde otomatik kayıt başlayınca bunlar öğretmen 4.
+      // adımı hiç açmadan plana yazılıp PDF'e basılıyordu. Artık 4.
+      // adımdaki "Sık kullanılanları seç" düğmesiyle bilerek seçilir.
+      _fiziksel = plan.physicalArrangements;
+      _sosyal = plan.socialArrangements;
+      _dijital = plan.digitalSupports;
       _yontem = plan.teachingMethods;
       _materyal = plan.teachingMaterials;
       _olcme = plan.assessmentMethods;
       _school.text = plan.schoolName.isNotEmpty
           ? plan.schoolName
           : widget.teacher.schoolName;
-      _diag.text = plan.diagnosis;
+      _tani = plan.diagnosis;
       _olcut = plan.defaultCriterion;
       _olcutAlani.text = _olcut;
       _baslangic = _tarihCoz(plan.startDate);
       _bitis = _tarihCoz(plan.endDate);
     }
-    // İLK AÇILIŞTA hangi sekme?
-    //
-    // Sıra bilinçli olarak "BEP" (amaçlar) önde: künye yılda bir kez
-    // doldurulur, amaç işaretleme ve değerlendirme ise defalarca
-    // yapılır. Sık yapılan işi bir sekme arkasına atmak yanlış olurdu.
-    //
-    // Ama YENİ planda künye tamamen boş oluyor ve öğretmen nereden
-    // başlayacağını bilemiyordu. Bu durumda ekran kendisi künyeyi
-    // açar; kaydedince amaçlara döner. Bir kez doldurulmuş planda
-    // doğrudan amaçlar görünür.
-    final kunyeBos = plan != null &&
-        plan.schoolName.trim().isEmpty &&
-        plan.diagnosis.trim().isEmpty &&
-        plan.ramDecision.trim().isEmpty &&
-        plan.performanceLevel.trim().isEmpty;
-    if (kunyeBos && _goals.isEmpty && !_ilkSekmeSecildi) {
-      _ilkSekmeSecildi = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _tab.animateTo(1);
-      });
+    // Açılış: amaç girilmiş plan özetle, yeni plan 1. adımla açılır.
+    if (!_gorunumSecildi && plan != null) {
+      _gorunumSecildi = true;
+      final amacVar = goals.any((g) => g.shorts.isNotEmpty);
+      _gorunum = amacVar ? _Gorunum.ozet : _Gorunum.sihirbaz;
     }
 
     setState(() {
@@ -209,18 +187,6 @@ class _BepPlanViewState extends State<BepPlanView>
       _coarse = coarse;
       _loading = false;
     });
-  }
-
-  Set<String> get _selectedCodes {
-    final codes = <String>{};
-    for (final g in _goals) {
-      for (final s in g.shorts) {
-        if (s.outcomeCode != null && s.outcomeCode!.isNotEmpty) {
-          codes.add(s.outcomeCode!);
-        }
-      }
-    }
-    return codes;
   }
 
   BepShortGoal? _goalFor(UniqueOutcomeHit hit) {
@@ -530,7 +496,7 @@ class _BepPlanViewState extends State<BepPlanView>
   Future<void> _saveMeta() async {
     final plan = _plan;
     if (plan == null) return;
-    await _repo.updatePlan(plan.copyWith(
+    final guncel = plan.copyWith(
       ramDecision: _ram.text,
       performanceLevel: _perf.text,
       physicalArrangements: _fiziksel,
@@ -540,18 +506,15 @@ class _BepPlanViewState extends State<BepPlanView>
       teachingMaterials: _materyal,
       assessmentMethods: _olcme,
       schoolName: _school.text,
-      diagnosis: _diag.text,
+      diagnosis: _tani,
       defaultCriterion: _olcut,
       startDate: _tarihYaz(_baslangic),
       endDate: _tarihYaz(_bitis),
-    ));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Bilgiler kaydedildi')),
     );
-    // Künye tamamlandıktan sonraki adım amaçları belirlemek;
-    // öğretmeni orada bırakmak yerine doğrudan götürüyoruz.
-    _tab.animateTo(0);
+    await _repo.updatePlan(guncel);
+    // Bellekteki plan da güncellenir: PDF ekrandakini bassın.
+    if (mounted) _plan = guncel;
+    // Bildirim yok: adım geçişlerinde sessizce kaydedilir.
   }
 
   Future<void> _customGoal() async {
@@ -589,479 +552,853 @@ class _BepPlanViewState extends State<BepPlanView>
     return map;
   }
 
+  int get _planlanan => _goals.fold<int>(0, (a, g) => a + g.shorts.length);
+
+  /// Planda en az bir amaç varsa plan "kurulmuş" sayılır; ekran
+  /// özetle açılır.
+  bool get _planDolu => _planlanan > 0;
+
+  /// Adımın doldurulup doldurulmadığı (adım çubuğundaki işaret).
+  ///
+  /// Kaydedilmiş plana değil EKRANDAKİ değerlere bakar: öğretmen
+  /// seçtiği anda işaret dolar.
+  bool _adimDolu(int i) {
+    switch (i) {
+      case 0:
+        return _tani.trim().isNotEmpty ||
+            _ram.text.trim().isNotEmpty ||
+            _baslangic != null ||
+            _bitis != null;
+      case 1:
+        return _coarse.isNotEmpty || _planDolu;
+      case 2:
+        return _planDolu;
+      case 3:
+        // Kaydedilmiş plana bakılır: ekranda yaygın seçenekler hazır
+        // seçili gelir (öğretmen kaydetmeden) ve işaret yanıltırdı.
+        final p = _plan;
+        return p != null &&
+            (p.physicalArrangements.trim().isNotEmpty ||
+                p.socialArrangements.trim().isNotEmpty ||
+                p.digitalSupports.trim().isNotEmpty);
+      case 4:
+        return _yontem.trim().isNotEmpty ||
+            _materyal.trim().isNotEmpty ||
+            _olcme.trim().isNotEmpty ||
+            _olcut.trim().isNotEmpty;
+      default:
+        return false;
+    }
+  }
+
+  /// Adımlar arası geçiş: önce ekrandaki bilgiler kaydedilir.
+  ///
+  /// Kaydetme düğmesi yok; öğretmen "İleri"ye, "Geri"ye ya da adım
+  /// çubuğuna bastığında yazılan kaybolmaz.
+  Future<void> _adimaGit(int i) async {
+    await _saveMeta();
+    if (!mounted) return;
+    setState(() {
+      _gorunum = _Gorunum.sihirbaz;
+      _adim = i.clamp(0, _adimlar.length - 1);
+    });
+  }
+
+  Future<void> _ozeteDon() async {
+    await _saveMeta();
+    if (!mounted) return;
+    setState(() => _gorunum = _Gorunum.ozet);
+  }
+
+  /// Üstteki geri düğmesi ve telefonun geri tuşu aynı şeyi yapar
+  /// (bkz. PopScope): sihirbazda bir önceki adım, ilk adımda özet;
+  /// değerlendirmede özet.
+  Future<void> _geri() async {
+    if (_gorunum == _Gorunum.degerlendirme) {
+      setState(() => _gorunum = _Gorunum.ozet);
+      return;
+    }
+    if (_gorunum == _Gorunum.sihirbaz && _adim > 0) {
+      await _adimaGit(_adim - 1);
+      return;
+    }
+    await _ozeteDon();
+  }
+
+  /// RAM raporundaki, listede olmayan tanıyı ekler.
+  void _digerTaniEkle() {
+    final yeni = _digerTani.text.trim().replaceAll(',', ' ');
+    if (yeni.isEmpty) return;
+    final liste = _tani
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (!liste.contains(yeni)) liste.add(yeni);
+    setState(() {
+      _tani = liste.join(', ');
+      _digerTani.clear();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final plan = _plan;
-    final selected = _selectedCodes;
-    final grouped = _grouped;
 
-    return Scaffold(
-      backgroundColor: isDark ? AppColors.darkBackground : Colors.white,
-      appBar: CustomAppBar(
-        title: plan == null ? 'BEP' : 'BEP · ${plan.subject}',
-        showProfileAvatar: false,
+    // Yeni planda (amaç yokken) ilk adımda geri tuşu ekranı kapatır;
+    // kurulmuş planda önce özete döner.
+    final kapanabilir = _gorunum == _Gorunum.ozet ||
+        (_gorunum == _Gorunum.sihirbaz && _adim == 0 && !_planDolu);
+
+    return PopScope(
+      canPop: kapanabilir,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) {
+          // Ekran kapanırken de yazılanlar kaybolmasın.
+          _saveMeta();
+          return;
+        }
+        _geri();
+      },
+      child: Scaffold(
+        backgroundColor: isDark ? AppColors.darkBackground : Colors.white,
+        appBar: CustomAppBar(
+          title: plan == null ? 'BEP' : 'BEP · ${plan.subject}',
+          showProfileAvatar: false,
+        ),
+        body: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : plan == null
+                ? const Center(child: Text('Plan bulunamadı'))
+                : switch (_gorunum) {
+                    _Gorunum.ozet => _ozet(isDark, plan),
+                    _Gorunum.sihirbaz => _sihirbaz(isDark, plan),
+                    _Gorunum.degerlendirme => _degerlendirme(isDark, plan),
+                  },
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : plan == null
-              ? const Center(child: Text('Plan bulunamadı'))
-              : Column(
-                  children: [
-                    _kunye(isDark, plan),
-                    TabBar(
-                      controller: _tab,
-                      labelColor: AppColors.primary,
-                      unselectedLabelColor:
-                          isDark ? Colors.white60 : Colors.black54,
-                      indicatorColor: AppColors.primary,
-                      labelStyle: const TextStyle(
-                          fontSize: 13, fontWeight: FontWeight.w700),
-                      isScrollable: false,
-                      tabs: const [
-                        Tab(text: 'Amaçlar'),
-                        Tab(text: 'Plan Bilgileri'),
-                        Tab(text: 'Belgeler'),
-                      ],
-                    ),
-                    Expanded(
-                      child: TabBarView(
-                        controller: _tab,
-                        children: [
-                          // 1. sekme — asıl iş: amaçları belirle.
-                          ListView(
-                            padding:
-                                const EdgeInsets.fromLTRB(16, 12, 16, 28),
-                            children: [
-                              _hizliIslemler(isDark, selected),
-                                  if (_bank.isNotEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.only(bottom: 8),
-                                      child: Text(
-                                        '${selected.length} / ${_bank.length} amaç plana alındı',
-                                        style: const TextStyle(fontWeight: FontWeight.w700),
-                                      ),
-                                    ),
-                                  if (_bank.isEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(vertical: 24),
-                                      child: Text(
-                                        plan.programKind == BepProgramKind.developmental
-                                            ? 'Bu gelişim alanı için banka boş. Özel amaç yazabilirsiniz.'
-                                            : '${plan.gradeLabel} ${plan.subject} için pakette kazanım yok. Özel amaç yazabilirsiniz.',
-                                        style: TextStyle(
-                                          color: isDark
-                                              ? Colors.white70
-                                              : AppColors.textSecondaryLight,
-                                        ),
-                                      ),
-                                    ),
-                                  for (final entry in grouped.entries) ...[
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 10, bottom: 2),
-                                      child: Row(
-                                        children: [
-                                          // Ünite başlığı = UZUN DÖNEMLİ AMAÇ.
-                                          //
-                                          // Hiyerarşi veritabanında zaten var
-                                          // (bep_long_goals / bep_short_goals)
-                                          // ama ekranda düz liste gibi
-                                          // görünüyordu; öğretmen resmî
-                                          // karşılığını tanıyamıyordu.
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  'UZUN DÖNEMLİ AMAÇ',
-                                                  style: TextStyle(
-                                                    fontSize: 9.5,
-                                                    fontWeight: FontWeight.w800,
-                                                    letterSpacing: 0.4,
-                                                    color: AppColors.primary,
-                                                  ),
-                                                ),
-                                                Text(
-                                                  entry.key,
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.w800,
-                                                    fontSize: 14,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          TextButton(
-                                            onPressed: _busy
-                                                ? null
-                                                : () => _markUnit(entry.value, canDo: false),
-                                            child: const Text('Hepsini al'),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    for (final hit in entry.value)
-                                      _GoalTile(
-                                        hit: hit,
-                                        canDo: _canDo(hit),
-                                        goal: _goalFor(hit),
-                                        enabled: !_busy,
-                                        onCoarse: (v) => _setCoarse(hit, v),
-                                        onStatus: (status) {
-                                          final g = _goalFor(hit);
-                                          if (g != null) _setStatus(g, status);
-                                        },
-                                      ),
-                                  ],
-                                  TextButton.icon(
-                                    onPressed: _customGoal,
-                                    icon: const Icon(Icons.edit_outlined),
-                                    label: const Text('Listede yoksa özel amaç yaz'),
-                                  ),
-                            ],
-                          ),
-                          // 2. sekme — künye ve ortam düzenlemeleri.
-                          // Hepsi isteğe bağlı; PDF bunlar boşken de
-                          // üretilir.
-                          ListView(
-                            padding:
-                                const EdgeInsets.fromLTRB(16, 12, 16, 28),
-                            children: [
-                                  const SizedBox(height: 12),
-                                  TextField(
-                                    controller: _school,
-                                    maxLength: 120,
-                                    maxLines: 1,
-                                    inputFormatters: [LengthLimitingTextInputFormatter(120)],
-                                    decoration: const InputDecoration(
-                                      labelText: 'Okul',
-                                      border: OutlineInputBorder(),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  TextField(
-                                    controller: _diag,
-                                    maxLength: 400,
-                                    maxLines: 2,
-                                    inputFormatters: [LengthLimitingTextInputFormatter(400)],
-                                    decoration: const InputDecoration(
-                                      labelText: 'Eğitsel tanı (RAM)',
-                                      border: OutlineInputBorder(),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  TextField(
-                                    controller: _ram,
-                                    maxLength: 400,
-                                    maxLines: 2,
-                                    inputFormatters: [LengthLimitingTextInputFormatter(400)],
-                                    decoration: const InputDecoration(
-                                      labelText: 'RAM kararı (cihazda kalır)',
-                                      border: OutlineInputBorder(),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  TextField(
-                                    controller: _perf,
-                                    maxLength: 400,
-                                    maxLines: 2,
-                                    inputFormatters: [LengthLimitingTextInputFormatter(400)],
-                                    decoration: const InputDecoration(
-                                      labelText: 'Mevcut performans',
-                                      border: OutlineInputBorder(),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 14),
-                                  // Plan tarihi.
-                                  //
-                                  // Once tarih ogretim yilindan
-                                  // HESAPLANIYORDU ve bitis her zaman
-                                  // 31 Mayis'ti; RAM karari donem
-                                  // ortasinda biten bir plan
-                                  // ongoruyorsa yazilamiyordu.
-                                  Text(
-                                    'Plan tarihi',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelLarge
-                                        ?.copyWith(
-                                            fontWeight: FontWeight.w700),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'Boş bırakırsanız okul takvimine '
-                                    'göre hesaplanır.',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall,
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: OutlinedButton.icon(
-                                          onPressed: () =>
-                                              _tarihSec(baslangic: true),
-                                          icon: const Icon(
-                                              Icons.event_outlined, size: 18),
-                                          // Bos ise HESAPLANANI goster:
-                                          // ogretmen belgeye ne
-                                          // basilacagini secmeden
-                                          // gormeli.
-                                          label: Text(
-                                            _baslangic == null
-                                                ? _hesaplanan(true)
-                                                : _tarihYaz(_baslangic),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: _baslangic == null
-                                                  ? Theme.of(context)
-                                                      .hintColor
-                                                  : null,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: OutlinedButton.icon(
-                                          onPressed: () =>
-                                              _tarihSec(baslangic: false),
-                                          icon: const Icon(
-                                              Icons.event_available_outlined,
-                                              size: 18),
-                                          label: Text(
-                                            _bitis == null
-                                                ? _hesaplanan(false)
-                                                : _tarihYaz(_bitis),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: _bitis == null
-                                                  ? Theme.of(context)
-                                                      .hintColor
-                                                  : null,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      if (_baslangic != null ||
-                                          _bitis != null)
-                                        IconButton(
-                                          tooltip: 'Tarihi temizle',
-                                          icon: const Icon(
-                                              Icons.backspace_outlined,
-                                              size: 18),
-                                          onPressed: () => setState(() {
-                                            _baslangic = null;
-                                            _bitis = null;
-                                          }),
-                                        ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 14),
-                                  // Plan genelinde olcut.
-                                  //
-                                  // Her satira "4/5 (%80)" sabiti
-                                  // basiliyordu; ogretmen sinifin
-                                  // duzeyine gore degistiremiyordu.
-                                  // Tek tek amaca girilen olcut
-                                  // buradakinden ustundur.
-                                  BepSingleChips(
-                                    baslik: 'Varsayılan ölçüt',
-                                    banka: bepOlcutBankasi,
-                                    secili: _olcut,
-                                    // Cip ile kutu ayni degeri
-                                    // gosterir; biri degisince oteki de
-                                    // guncellenmeli, yoksa ogretmen
-                                    // cipi secip kutuda eskisini gorur.
-                                    onChanged: (v) => setState(() {
-                                      _olcut = v;
-                                      _olcutAlani.text = v;
-                                    }),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  TextField(
-                                    key: const ValueKey('bep_olcut_alani'),
-                                    controller: _olcutAlani,
-                                    maxLength: 60,
-                                    onChanged: (v) => _olcut = v,
-                                    decoration: const InputDecoration(
-                                      labelText: 'Kendi ölçütünüz',
-                                      hintText: '%70 / 7 denemenin 5\'inde',
-                                      helperText:
-                                          'Boş bırakılırsa 4/5 (%80) '
-                                          'kullanılır.',
-                                      border: OutlineInputBorder(),
-                                      counterText: '',
-                                    ),
-                                  ),
-                                  const SizedBox(height: 14),
-                                  // Egitim ortami duzenlemeleri.
-                                  //
-                                  // PDF'in alt blogundaki uc kutu once SADECE BASLIK
-                                  // basiyordu; "one oturtma", "akran destegi" gibi
-                                  // asil BEP tedbirleri belgeye hic yazilamiyordu.
-                                  BepOptionChips(
-                                    baslik: 'Fiziksel Ortam Düzenlemeleri',
-                                    banka: bepFizikselBankasi,
-                                    secili: _fiziksel,
-                                    onChanged: (v) => setState(() => _fiziksel = v),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  BepOptionChips(
-                                    baslik: 'Sosyal Etkileşim Ortamı',
-                                    banka: bepSosyalBankasi,
-                                    secili: _sosyal,
-                                    onChanged: (v) => setState(() => _sosyal = v),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  BepOptionChips(
-                                    baslik: 'Dijital Destekler',
-                                    banka: bepDijitalBankasi,
-                                    secili: _dijital,
-                                    onChanged: (v) => setState(() => _dijital = v),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  // Yöntem, materyal, ölçme — planın
-                                  // geneli. Eskiden seçilemiyordu; PDF
-                                  // her BEP'e bilişim dersine göre
-                                  // yazılmış sabit liste basıyordu.
-                                  BepOptionChips(
-                                    baslik: 'Öğretim Yöntem ve Teknikleri',
-                                    banka: bepYontemBankasi,
-                                    secili: _yontem,
-                                    onChanged: (v) => setState(() => _yontem = v),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  BepOptionChips(
-                                    baslik: 'Kullanılacak Materyaller',
-                                    banka: bepMateryalBankasi,
-                                    secili: _materyal,
-                                    onChanged: (v) => setState(() => _materyal = v),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  BepOptionChips(
-                                    baslik: 'Ölçme-Değerlendirme',
-                                    banka: bepOlcmeBankasi,
-                                    secili: _olcme,
-                                    onChanged: (v) => setState(() => _olcme = v),
-                                  ),
-                                  const SizedBox(height: 18),
-                                  // Metin düğmesi yerine tam genişlikte
-                                  // birincil eylem: bu sekmenin bittiği
-                                  // ve sıranın amaçlara geldiği belli
-                                  // olsun.
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: FilledButton.icon(
-                                      onPressed: _saveMeta,
-                                      icon: const Icon(
-                                          Icons.arrow_forward_rounded,
-                                          size: 18),
-                                      label: const Text(
-                                          'Kaydet ve amaçlara geç'),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    'Bu sayfadaki alanlar isteğe bağlıdır; '
-                                    'boş bırakıp devam edebilirsiniz.',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: isDark
-                                          ? Colors.white54
-                                          : Colors.black54,
-                                    ),
-                                  ),
-                            ],
-                          ),
-                          // 3. sekme — belgeler.
-                          //
-                          // Once iki genis kayan dugme listenin
-                          // uzerine biniyordu ve ikisi de pasifken
-                          // NEDEN pasif olduklarini soylemiyordu.
-                          _belgelerSekmesi(isDark, selected),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
     );
   }
 
-  /// Belgeler sekmesi: bu plandan üretilebilecek resmî evraklar.
-  ///
-  /// ## Neden ayrı sekme
-  /// İki belge de tek bir düğmeye sığmıyordu: koşulları farklı
-  /// (KDF işaretlenmiş amaç ister, BEP plana alınmış amaç) ve
-  /// sırası önemli — kaba değerlendirme BEP'in girdisi.
-  /// Kartlarda hazır olup olmadığı ve hazır değilse ne yapılması
-  /// gerektiği yazıyor.
-  Widget _belgelerSekmesi(bool isDark, Set<String> selected) {
-    final isaretli = _coarse.length;
-    final yapamiyor = _coarse.values.where((v) => !v).length;
-    final planlanan = _goals.fold<int>(0, (a, g) => a + g.shorts.length);
+  // ---------------------------------------------------------------
+  // Sihirbaz: 6 adım
+  // ---------------------------------------------------------------
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+  Widget _sihirbaz(bool isDark, BepPlan plan) {
+    final sonAdim = _adim == _adimlar.length - 1;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Bu plandan üretilebilecek belgeler',
-          style: TextStyle(
-            fontSize: 12,
-            color: isDark ? Colors.white60 : AppColors.textSecondaryLight,
+        _kunye(isDark, plan),
+        _AdimCubugu(
+          adimlar: _adimlar,
+          etkin: _adim,
+          dolu: [for (var i = 0; i < _adimlar.length; i++) _adimDolu(i)],
+          onSec: _busy ? null : _adimaGit,
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: ListView(
+            key: PageStorageKey('bep_adim_$_adim'),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+            children: switch (_adim) {
+              0 => _adimTani(isDark, plan),
+              1 => _adimKaba(isDark, plan),
+              2 => _adimIcerik(isDark, plan),
+              3 => _adimOrtam(),
+              4 => _adimYontem(),
+              _ => _adimBelgeler(isDark),
+            },
           ),
         ),
-        const SizedBox(height: 12),
-        // Sıra önemli: kaba değerlendirme BEP'in girdisidir.
-        _BelgeKarti(
-          isDark: isDark,
-          sira: 1,
-          renk: const Color(0xFF0F766E),
-          simge: Icons.fact_check_outlined,
-          baslik: 'Kaba Değerlendirme Formu',
-          aciklama:
-              'Kazanımların "Yapıyor / Yapamıyor" değerlendirmesi. '
-              'BEP amaçları bu formdan çıkar.',
-          durum: isaretli == 0
-              ? 'Henüz değerlendirme yapılmadı'
-              : '$isaretli kazanım değerlendirildi · '
-                  '$yapamiyor tanesi "Yapamıyor"',
-          hazir: isaretli > 0,
-          engelMetni:
-              'Amaçlar sekmesinde kazanımları + / − olarak işaretleyin.',
-          onTap: _kabaDegerlendirmePdf,
-        ),
-        const SizedBox(height: 12),
-        _BelgeKarti(
-          isDark: isDark,
-          sira: 2,
-          renk: AppColors.primary,
-          simge: Icons.picture_as_pdf_outlined,
-          baslik: 'BEP Takip Formu',
-          aciklama:
-              'Uzun ve kısa dönemli amaçlar, ölçüt ve dönem '
-              'değerlendirmeleriyle birlikte.',
-          durum: planlanan == 0
-              ? 'Plana alınmış amaç yok'
-              : '$planlanan kısa dönemli amaç planda',
-          hazir: selected.isNotEmpty || planlanan > 0,
-          engelMetni:
-              'Amaçlar sekmesinde en az bir kazanımı plana alın.',
-          onTap: _pdf,
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+            child: Row(
+              children: [
+                if (_adim > 0)
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : () => _adimaGit(_adim - 1),
+                    icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                    label: const Text('Geri'),
+                  ),
+                const Spacer(),
+                FilledButton.icon(
+                  key: const ValueKey('bep_ileri'),
+                  onPressed: _busy
+                      ? null
+                      : (sonAdim ? _ozeteDon : () => _adimaGit(_adim + 1)),
+                  icon: Icon(
+                    sonAdim ? Icons.check_rounded : Icons.arrow_forward_rounded,
+                    size: 18,
+                  ),
+                  label: Text(sonAdim ? 'Bitir' : 'İleri'),
+                ),
+              ],
+            ),
+          ),
         ),
       ],
     );
   }
 
-  /// Öğrenci ve ders künyesi — iki sekmede de üstte sabit durur.
-  Widget _kunye(bool isDark, BepPlan plan) {
+  TextStyle _soluk(bool isDark) => TextStyle(
+        fontSize: 12,
+        height: 1.35,
+        color: isDark ? Colors.white60 : AppColors.textSecondaryLight,
+      );
+
+  /// 1. adım: öğrenci ve tanı.
+  List<Widget> _adimTani(bool isDark, BepPlan plan) => [
+        TextField(
+          controller: _school,
+          maxLength: 120,
+          maxLines: 1,
+          inputFormatters: [LengthLimitingTextInputFormatter(120)],
+          decoration: const InputDecoration(
+            labelText: 'Okul',
+            border: OutlineInputBorder(),
+            counterText: '',
+          ),
+        ),
+        const SizedBox(height: 16),
+        BepOptionChips(
+          baslik: 'Eğitsel tanı',
+          banka: bepEgitselTaniBankasi,
+          secili: _tani,
+          ipucu: 'Seçenekler Özel Eğitim Hizmetleri Yönetmeliği\'nden. '
+              'Birden fazla seçebilirsiniz.',
+          onChanged: (v) => setState(() => _tani = v),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextField(
+                key: const ValueKey('bep_diger_tani'),
+                controller: _digerTani,
+                maxLength: 120,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _digerTaniEkle(),
+                decoration: const InputDecoration(
+                  labelText: 'Listede olmayan tanı',
+                  hintText: 'RAM raporundaki ifadeyle',
+                  helperText: 'ör. Özel öğrenme güçlüğü',
+                  border: OutlineInputBorder(),
+                  counterText: '',
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            IconButton.filledTonal(
+              tooltip: 'Tanıyı ekle',
+              onPressed: _digerTaniEkle,
+              icon: const Icon(Icons.add_rounded),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _ram,
+          maxLength: 400,
+          maxLines: 2,
+          inputFormatters: [LengthLimitingTextInputFormatter(400)],
+          decoration: const InputDecoration(
+            labelText: 'RAM kararı (cihazda kalır)',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 8),
+        // Plan tarihi.
+        //
+        // Once tarih ogretim yilindan HESAPLANIYORDU ve bitis her zaman
+        // 31 Mayis'ti; RAM karari donem ortasinda biten bir plan
+        // ongoruyorsa yazilamiyordu.
+        Text(
+          'Plan tarihi',
+          style: Theme.of(context)
+              .textTheme
+              .labelLarge
+              ?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 2),
+        Text('Boş bırakırsanız okul takvimine göre hesaplanır.',
+            style: _soluk(isDark)),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => _tarihSec(baslangic: true),
+                icon: const Icon(Icons.event_outlined, size: 18),
+                // Bos ise HESAPLANANI goster: ogretmen belgeye ne
+                // basilacagini secmeden gormeli.
+                label: Text(
+                  _baslangic == null
+                      ? _hesaplanan(true)
+                      : _tarihYaz(_baslangic),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: _baslangic == null
+                        ? Theme.of(context).hintColor
+                        : null,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => _tarihSec(baslangic: false),
+                icon: const Icon(Icons.event_available_outlined, size: 18),
+                label: Text(
+                  _bitis == null ? _hesaplanan(false) : _tarihYaz(_bitis),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: _bitis == null ? Theme.of(context).hintColor : null,
+                  ),
+                ),
+              ),
+            ),
+            if (_baslangic != null || _bitis != null)
+              IconButton(
+                tooltip: 'Tarihi temizle',
+                icon: const Icon(Icons.backspace_outlined, size: 18),
+                onPressed: () => setState(() {
+                  _baslangic = null;
+                  _bitis = null;
+                }),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'Bu adımdaki alanlar isteğe bağlıdır; boş bırakıp devam '
+          'edebilirsiniz. Bilgiler cihazınızda kalır.',
+          style: _soluk(isDark),
+        ),
+      ];
+
+  /// 2. adım: kaba değerlendirme (Yapıyor / Yapamıyor).
+  List<Widget> _adimKaba(bool isDark, BepPlan plan) {
+    final grouped = _grouped;
+    final degerlendirilen =
+        _bank.where((h) => _canDo(h) != null).length;
+    return [
+      Text(
+        'Öğrencinin bugün her kazanımı yapıp yapamadığını işaretleyin. '
+        '"Yapamıyor" dedikleriniz 3. adımda BEP amacı olur.',
+        style: _soluk(isDark),
+      ),
+      const SizedBox(height: 10),
+      if (_bank.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Text(
+            plan.programKind == BepProgramKind.developmental
+                ? 'Bu gelişim alanı için hazır liste yok. 3. adımda özel '
+                    'amaç yazabilirsiniz.'
+                : '${plan.gradeLabel} ${plan.subject} için pakette kazanım '
+                    'yok. 3. adımda özel amaç yazabilirsiniz.',
+            style: _soluk(isDark),
+          ),
+        )
+      else
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '$degerlendirilen / ${_bank.length} kazanım değerlendirildi',
+                style: const TextStyle(
+                    fontWeight: FontWeight.w800, fontSize: 13),
+              ),
+            ),
+            TextButton(
+              onPressed: _busy ? null : _tumunuPlanaAl,
+              child: const Text('Tümü yapamıyor'),
+            ),
+          ],
+        ),
+      for (final entry in grouped.entries) ...[
+        Padding(
+          padding: const EdgeInsets.only(top: 12, bottom: 2),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  entry.key,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 14),
+                ),
+              ),
+              TextButton(
+                onPressed:
+                    _busy ? null : () => _markUnit(entry.value, canDo: false),
+                child: const Text('Hepsi yapamıyor'),
+              ),
+            ],
+          ),
+        ),
+        for (final hit in entry.value)
+          _KabaSatiri(
+            hit: hit,
+            canDo: _canDo(hit),
+            enabled: !_busy,
+            onCoarse: (v) => _setCoarse(hit, v),
+          ),
+      ],
+      const SizedBox(height: 16),
+      TextField(
+        controller: _perf,
+        maxLength: 400,
+        maxLines: 2,
+        inputFormatters: [LengthLimitingTextInputFormatter(400)],
+        decoration: const InputDecoration(
+          labelText: 'Mevcut performans (isteğe bağlı)',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      const SizedBox(height: 4),
+      OutlinedButton.icon(
+        onPressed: _coarse.isEmpty ? null : _kabaDegerlendirmePdf,
+        icon: const Icon(Icons.fact_check_outlined, size: 18),
+        label: const Text('Kaba Değerlendirme Formu (PDF)'),
+      ),
+    ];
+  }
+
+  /// 3. adım: BEP içeriği — plana giren uzun ve kısa dönemli amaçlar.
+  List<Widget> _adimIcerik(bool isDark, BepPlan plan) {
+    final dolu = _goals.where((g) => g.shorts.isNotEmpty).toList();
+    return [
+      Text(
+        'Ünite uzun dönemli, kazanım kısa dönemli amaçtır. Bir amacı '
+        'çıkarmak için 2. adımda "Yapıyor" işaretleyin.',
+        style: _soluk(isDark),
+      ),
+      const SizedBox(height: 10),
+      if (dolu.isEmpty)
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text(
+            'Henüz amaç yok. 2. adımda "Yapamıyor" işaretlediğiniz '
+            'kazanımlar burada BEP amacı olur.',
+            style: _soluk(isDark),
+          ),
+        )
+      else
+        Text(
+          '$_planlanan kısa dönemli amaç',
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+        ),
+      for (final long in dolu) ...[
+        Padding(
+          padding: const EdgeInsets.only(top: 14, bottom: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'UZUN DÖNEMLİ AMAÇ',
+                style: TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.4,
+                  color: AppColors.primary,
+                ),
+              ),
+              Text(
+                long.title,
+                style:
+                    const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+              ),
+            ],
+          ),
+        ),
+        for (final (i, s) in long.shorts.indexed)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 22,
+                  child: Text('${i + 1}.', style: _soluk(isDark)),
+                ),
+                Expanded(
+                  child: Text(
+                    s.outcomeDescription?.trim().isNotEmpty == true
+                        ? s.outcomeDescription!
+                        : s.behavior,
+                    style: const TextStyle(fontSize: 13.5, height: 1.3),
+                  ),
+                ),
+                // Özel amaç (kazanıma bağlı değil) burada silinir;
+                // kazanıma bağlı amaç 2. adımdan çıkarılır.
+                if ((s.outcomeCode ?? '').isEmpty && s.id != null)
+                  IconButton(
+                    tooltip: 'Özel amacı sil',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    onPressed: _busy ? null : () => _ozelAmaciSil(s),
+                  ),
+              ],
+            ),
+          ),
+      ],
+      const SizedBox(height: 10),
+      TextButton.icon(
+        onPressed: _busy ? null : _customGoal,
+        icon: const Icon(Icons.edit_outlined),
+        label: const Text('Listede yoksa özel amaç yaz'),
+      ),
+    ];
+  }
+
+  Future<void> _ozelAmaciSil(BepShortGoal s) async {
+    final onay = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Özel amacı sil'),
+        content: Text(s.behavior),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Vazgeç'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Sil'),
+          ),
+        ],
+      ),
+    );
+    if (onay != true) return;
+    await _repo.deleteShortGoal(s.id!);
+    await _reload();
+  }
+
+  /// 4. adım: eğitim ortamı düzenlemeleri.
+  List<Widget> _adimOrtam() => [
+        if (_fiziksel.trim().isEmpty &&
+            _sosyal.trim().isEmpty &&
+            _dijital.trim().isEmpty) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const ValueKey('bep_sik_ortam'),
+              onPressed: () => setState(() {
+                _fiziksel = _varsayilanFiziksel;
+                _sosyal = _varsayilanSosyal;
+                _dijital = _varsayilanDijital;
+              }),
+              icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+              label: const Text('Sık kullanılanları seç'),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        // PDF'in alt blogundaki uc kutu once SADECE BASLIK basiyordu;
+        // "one oturtma", "akran destegi" gibi asil BEP tedbirleri
+        // belgeye hic yazilamiyordu.
+        BepOptionChips(
+          baslik: 'Fiziksel Ortam Düzenlemeleri',
+          banka: bepFizikselBankasi,
+          secili: _fiziksel,
+          onChanged: (v) => setState(() => _fiziksel = v),
+        ),
+        const SizedBox(height: 14),
+        BepOptionChips(
+          baslik: 'Sosyal Etkileşim Ortamı',
+          banka: bepSosyalBankasi,
+          secili: _sosyal,
+          onChanged: (v) => setState(() => _sosyal = v),
+        ),
+        const SizedBox(height: 14),
+        BepOptionChips(
+          baslik: 'Dijital Destekler',
+          banka: bepDijitalBankasi,
+          secili: _dijital,
+          onChanged: (v) => setState(() => _dijital = v),
+        ),
+      ];
+
+  /// 5. adım: yöntem, materyal, ölçme ve ölçüt — planın geneli.
+  List<Widget> _adimYontem() => [
+        // Eskiden seçilemiyordu; PDF her BEP'e bilişim dersine göre
+        // yazılmış sabit liste basıyordu (23 Kasım 2026).
+        BepOptionChips(
+          baslik: 'Öğretim Yöntem ve Teknikleri',
+          banka: bepYontemBankasi,
+          secili: _yontem,
+          onChanged: (v) => setState(() => _yontem = v),
+        ),
+        const SizedBox(height: 14),
+        BepOptionChips(
+          baslik: 'Kullanılacak Materyaller',
+          banka: bepMateryalBankasi,
+          secili: _materyal,
+          onChanged: (v) => setState(() => _materyal = v),
+        ),
+        const SizedBox(height: 14),
+        BepOptionChips(
+          baslik: 'Ölçme-Değerlendirme',
+          banka: bepOlcmeBankasi,
+          secili: _olcme,
+          onChanged: (v) => setState(() => _olcme = v),
+        ),
+        const SizedBox(height: 14),
+        // Plan genelinde olcut. Her satira "4/5 (%80)" sabiti
+        // basiliyordu; ogretmen sinifin duzeyine gore
+        // degistiremiyordu. Tek tek amaca girilen olcut bundan ustundur.
+        BepSingleChips(
+          baslik: 'Varsayılan ölçüt',
+          banka: bepOlcutBankasi,
+          secili: _olcut,
+          // Cip ile kutu ayni degeri gosterir; biri degisince oteki de
+          // guncellenmeli.
+          onChanged: (v) => setState(() {
+            _olcut = v;
+            _olcutAlani.text = v;
+          }),
+        ),
+        const SizedBox(height: 6),
+        TextField(
+          key: const ValueKey('bep_olcut_alani'),
+          controller: _olcutAlani,
+          maxLength: 60,
+          onChanged: (v) => _olcut = v,
+          decoration: const InputDecoration(
+            labelText: 'Kendi ölçütünüz',
+            hintText: '%70 / 7 denemenin 5\'inde',
+            helperText: 'Boş bırakılırsa 4/5 (%80) kullanılır.',
+            border: OutlineInputBorder(),
+            counterText: '',
+          ),
+        ),
+      ];
+
+  /// 6. adım: önizleme ve indir.
+  List<Widget> _adimBelgeler(bool isDark) => _belgeler(isDark);
+
+  /// Bu plandan üretilebilecek resmî evraklar (6. adım ve özet).
+  ///
+  /// Sırası önemli — kaba değerlendirme BEP'in girdisi. Kartlarda hazır
+  /// olup olmadığı ve hazır değilse hangi adımda ne yapılacağı yazıyor.
+  List<Widget> _belgeler(bool isDark) {
+    final isaretli = _coarse.length;
+    final yapamiyor = _coarse.values.where((v) => !v).length;
+    return [
+      _BelgeKarti(
+        isDark: isDark,
+        sira: 1,
+        renk: const Color(0xFF0F766E),
+        simge: Icons.fact_check_outlined,
+        baslik: 'Kaba Değerlendirme Formu',
+        aciklama: 'Kazanımların "Yapıyor / Yapamıyor" değerlendirmesi. '
+            'BEP amaçları bu formdan çıkar.',
+        durum: isaretli == 0
+            ? 'Henüz değerlendirme yapılmadı'
+            : '$isaretli kazanım değerlendirildi · '
+                '$yapamiyor tanesi "Yapamıyor"',
+        hazir: isaretli > 0,
+        engelMetni: '2. adımda kazanımları "Yapıyor / Yapamıyor" olarak '
+            'işaretleyin.',
+        onTap: _kabaDegerlendirmePdf,
+      ),
+      const SizedBox(height: 12),
+      _BelgeKarti(
+        isDark: isDark,
+        sira: 2,
+        renk: AppColors.primary,
+        simge: Icons.picture_as_pdf_outlined,
+        baslik: 'BEP Formu',
+        aciklama: 'Uzun ve kısa dönemli amaçlar, yöntem, materyal, ölçüt '
+            've dönem değerlendirmeleriyle birlikte.',
+        durum: _planlanan == 0
+            ? 'Planda amaç yok'
+            : '$_planlanan kısa dönemli amaç planda',
+        hazir: _planDolu,
+        engelMetni: '2. adımda en az bir kazanımı "Yapamıyor" işaretleyin '
+            'ya da 3. adımda özel amaç yazın.',
+        onTap: _pdf,
+      ),
+    ];
+  }
+
+  // ---------------------------------------------------------------
+  // Özet: kurulmuş planın giriş sayfası
+  // ---------------------------------------------------------------
+
+  Widget _ozet(bool isDark, BepPlan plan) {
+    final tani = _tani.trim();
+    final degerlendirilen = _goals
+        .expand((g) => g.shorts)
+        .where((s) => s.latestStatus != null)
+        .length;
+    final aralik = '${_baslangic == null ? _hesaplanan(true) : _tarihYaz(_baslangic)}'
+        ' - ${_bitis == null ? _hesaplanan(false) : _tarihYaz(_bitis)}';
+
+    Widget satir(String etiket, String deger) => Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(width: 96, child: Text(etiket, style: _soluk(isDark))),
+              Expanded(
+                child: Text(deger,
+                    style: const TextStyle(fontSize: 13, height: 1.3)),
+              ),
+            ],
+          ),
+        );
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      children: [
+        _kunye(isDark, plan, kenar: 0),
+        const SizedBox(height: 6),
+        satir('Eğitsel tanı', tani.isEmpty ? 'Girilmedi' : tani),
+        satir('Plan tarihi', aralik),
+        satir('Amaçlar', '$_planlanan kısa dönemli amaç'),
+        satir('Dönem sonu',
+            '$degerlendirilen / $_planlanan amaç değerlendirildi'),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          key: const ValueKey('bep_donem_sonu'),
+          onPressed: _planDolu
+              ? () => setState(() => _gorunum = _Gorunum.degerlendirme)
+              : null,
+          icon: const Icon(Icons.rule_rounded, size: 18),
+          label: const Text('Dönem sonu değerlendirmesi'),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'PLANI DÜZENLE',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.5,
+            color: isDark ? Colors.white60 : AppColors.textSecondaryLight,
+          ),
+        ),
+        const SizedBox(height: 4),
+        for (var i = 0; i < _adimlar.length - 1; i++)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            leading: _AdimNumarasi(
+              sira: i + 1,
+              etkin: false,
+              dolu: _adimDolu(i),
+            ),
+            title: Text(_adimlar[i].ad,
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => _adimaGit(i),
+          ),
+        const SizedBox(height: 14),
+        Text(
+          'BELGELER',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.5,
+            color: isDark ? Colors.white60 : AppColors.textSecondaryLight,
+          ),
+        ),
+        const SizedBox(height: 8),
+        ..._belgeler(isDark),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------
+  // Dönem sonu değerlendirmesi
+  // ---------------------------------------------------------------
+
+  /// Plana giren amaçların dönem sonu sonucu (Yeterli / Devam / ...).
+  ///
+  /// Eskiden kaba değerlendirmeyle aynı satırdaydı: öğretmen eylülde
+  /// "Yapamıyor" işaretlerken haziranın sorusunu da görüyordu.
+  Widget _degerlendirme(bool isDark, BepPlan plan) {
+    final dolu = _goals.where((g) => g.shorts.isNotEmpty).toList();
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      children: [
+        _kunye(isDark, plan, kenar: 0),
+        Text(
+          'Her amaç için dönem sonundaki durumu seçin; sonuç BEP '
+          'formunun "Sonuç" sütununa basılır.',
+          style: _soluk(isDark),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final d in BepEvalStatus.values)
+              OutlinedButton(
+                onPressed: _busy ? null : () => _tumStatus(d),
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  // Aile veren tema stili: çıplak TextStyle aile
+                  // taşımıyor, düğme kendi varsayılanına düşüyordu.
+                  textStyle: Theme.of(context)
+                      .textTheme
+                      .labelLarge
+                      ?.copyWith(fontSize: 12),
+                ),
+                child: Text('Tümü: ${d.compactLabel}'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Toplu işaretledikten sonra istisnaları tek tek düzeltebilirsiniz.',
+          style: _soluk(isDark),
+        ),
+        for (final long in dolu) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 14, bottom: 4),
+            child: Text(
+              long.title,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+            ),
+          ),
+          for (final s in long.shorts)
+            _DegerlendirmeSatiri(
+              amac: s.outcomeDescription?.trim().isNotEmpty == true
+                  ? s.outcomeDescription!
+                  : s.behavior,
+              durum: s.latestStatus,
+              enabled: !_busy,
+              onStatus: (d) => _setStatus(s, d),
+            ),
+        ],
+        const SizedBox(height: 16),
+        FilledButton(
+          onPressed: () => setState(() => _gorunum = _Gorunum.ozet),
+          child: const Text('Tamam'),
+        ),
+      ],
+    );
+  }
+
+  /// Öğrenci ve ders künyesi — her görünümde üstte durur.
+  ///
+  /// [kenar]: liste içinde (özet, dönem sonu) liste kendi kenar
+  /// boşluğunu verdiği için 0 geçilir; çift girinti olmasın.
+  Widget _kunye(bool isDark, BepPlan plan, {double kenar = 16}) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+      padding: EdgeInsets.fromLTRB(kenar, 10, kenar, 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1072,8 +1409,7 @@ class _BepPlanViewState extends State<BepPlanView>
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 12,
-              color:
-                  isDark ? Colors.white70 : AppColors.textSecondaryLight,
+              color: isDark ? Colors.white70 : AppColors.textSecondaryLight,
             ),
           ),
           const SizedBox(height: 2),
@@ -1081,84 +1417,127 @@ class _BepPlanViewState extends State<BepPlanView>
             '${plan.gradeLabel} · ${plan.subject}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 15,
-            ),
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
           ),
         ],
       ),
     );
   }
+}
 
-  /// Hızlı işlem çubuğu — BEP sekmesinin en üstünde.
-  ///
-  /// ## Neden
-  /// Öğretmen 30-40 kazanımı tek tek işaretliyordu. Ünite başına
-  /// "Hepsini plana al" vardı ama listenin içine gömülüydü ve dönem
-  /// sonu değerlendirmesi için toplu seçenek hiç yoktu.
-  Widget _hizliIslemler(bool isDark, Set<String> selected) {
-    final planlanan = _goals.fold<int>(0, (a, g) => a + g.shorts.length);
+/// Ekranın üç görünümü.
+enum _Gorunum { ozet, sihirbaz, degerlendirme }
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-        ),
-      ),
+/// Sihirbazın adımları. Sıra MEB BEP formunun okunuş sırasıdır:
+/// künye ve tanı → mevcut performans (kaba değerlendirme) → amaçlar →
+/// ortam → yöntem/materyal/ölçüt → belge.
+const _adimlar = <({String ad, IconData simge})>[
+  (ad: 'Öğrenci ve Tanı', simge: Icons.person_outline_rounded),
+  (ad: 'Kaba Değerlendirme', simge: Icons.fact_check_outlined),
+  (ad: 'BEP İçeriği', simge: Icons.flag_outlined),
+  (ad: 'Eğitim Ortamı', simge: Icons.chair_alt_outlined),
+  (ad: 'Yöntem, Materyal ve Ölçüt', simge: Icons.handyman_outlined),
+  (ad: 'Önizleme ve İndir', simge: Icons.picture_as_pdf_outlined),
+];
+
+/// Adım çubuğu: numaralı daireler, altta etkin adımın adı.
+///
+/// Dairelere dokunarak istenen adıma gidilir; adımların hepsi isteğe
+/// bağlı olduğu için sıra zorlanmaz.
+class _AdimCubugu extends StatelessWidget {
+  final List<({String ad, IconData simge})> adimlar;
+  final int etkin;
+  final List<bool> dolu;
+  final ValueChanged<int>? onSec;
+
+  const _AdimCubugu({
+    required this.adimlar,
+    required this.etkin,
+    required this.dolu,
+    required this.onSec,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final koyu = Theme.of(context).brightness == Brightness.dark;
+    final cizgi = koyu ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            _bank.isEmpty
-                ? '$planlanan amaç planda'
-                : '${selected.length} / ${_bank.length} kazanım planda',
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
+          Row(
             children: [
-              if (_bank.isNotEmpty)
-                OutlinedButton.icon(
-                  onPressed: _busy ? null : _tumunuPlanaAl,
-                  icon: const Icon(Icons.playlist_add_check_rounded, size: 17),
-                  label: const Text('Tümünü plana al'),
-                  style: OutlinedButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    textStyle: const TextStyle(fontSize: 12),
+              for (var i = 0; i < adimlar.length; i++) ...[
+                if (i > 0)
+                  Expanded(child: Container(height: 2, color: cizgi)),
+                Semantics(
+                  button: true,
+                  label: '${i + 1}. adım: ${adimlar[i].ad}',
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: onSec == null ? null : () => onSec!(i),
+                    child: _AdimNumarasi(
+                      sira: i + 1,
+                      etkin: i == etkin,
+                      dolu: dolu[i],
+                    ),
                   ),
                 ),
-              if (planlanan > 0)
-                for (final d in BepEvalStatus.values)
-                  OutlinedButton(
-                    onPressed: _busy ? null : () => _tumStatus(d),
-                    style: OutlinedButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      textStyle: const TextStyle(fontSize: 12),
-                    ),
-                    child: Text('Tümü: ${d.compactLabel}'),
-                  ),
+              ],
             ],
           ),
-          if (planlanan > 0) ...[
-            const SizedBox(height: 6),
-            Text(
-              'Toplu işaretledikten sonra istisnaları tek tek '
-              'düzeltebilirsiniz.',
-              style: TextStyle(
-                fontSize: 11,
-                color: isDark ? Colors.white54 : Colors.black54,
-              ),
-            ),
-          ],
+          const SizedBox(height: 8),
+          Text(
+            '${etkin + 1}/${adimlar.length} · ${adimlar[etkin].ad}',
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+          ),
         ],
       ),
+    );
+  }
+}
+
+/// Tek adım dairesi: etkin = mavi çerçeve, dolu = onay işareti.
+class _AdimNumarasi extends StatelessWidget {
+  final int sira;
+  final bool etkin;
+  final bool dolu;
+
+  const _AdimNumarasi({
+    required this.sira,
+    required this.etkin,
+    required this.dolu,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final koyu = Theme.of(context).brightness == Brightness.dark;
+    final zemin = etkin
+        ? AppColors.primary
+        : dolu
+            ? AppColors.primary.withValues(alpha: koyu ? 0.35 : 0.14)
+            : (koyu ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9));
+    final yazi = etkin
+        ? Colors.white
+        : dolu
+            ? (koyu ? Colors.white : AppColors.primary)
+            : (koyu ? Colors.white60 : const Color(0xFF64748B));
+    return Container(
+      width: 30,
+      height: 30,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: zemin, shape: BoxShape.circle),
+      child: dolu && !etkin
+          ? Icon(Icons.check_rounded, size: 17, color: yazi)
+          : Text(
+              '$sira',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 13,
+                color: yazi,
+              ),
+            ),
     );
   }
 }
@@ -1326,26 +1705,26 @@ class _BelgeKarti extends StatelessWidget {
   }
 }
 
-class _GoalTile extends StatelessWidget {
+/// 2. adımın satırı: yalnız "Yapıyor / Yapamıyor".
+///
+/// Eskiden aynı satırda dönem sonu değerlendirmesi de vardı; öğretmen
+/// eylülde mevcut durumu işaretlerken haziranın sorusunu görüyordu.
+/// Dönem sonu artık ayrı görünümde.
+class _KabaSatiri extends StatelessWidget {
   final UniqueOutcomeHit hit;
   final bool? canDo;
-  final BepShortGoal? goal;
   final bool enabled;
   final ValueChanged<bool> onCoarse;
-  final ValueChanged<BepEvalStatus> onStatus;
 
-  const _GoalTile({
+  const _KabaSatiri({
     required this.hit,
     required this.canDo,
-    required this.goal,
     required this.enabled,
     required this.onCoarse,
-    required this.onStatus,
   });
 
   @override
   Widget build(BuildContext context) {
-    final status = goal?.latestStatus;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(
@@ -1397,41 +1776,60 @@ class _GoalTile extends StatelessWidget {
               ),
             ],
           ),
-          // Donem sonu degerlendirmesi — TEK SECIM.
-          //
-          // Once Checkbox ile ciziliyordu. Ucu birbirini disliyor
-          // (birine basinca oteki kalkiyor) ama Checkbox bagimsiz
-          // ac/kapa demektir; ogretmen ucunu birden isaretlemeyi
-          // deneyip olmayinca bu kutucuklarin ne ise yaradigini
-          // soruyordu. ChoiceChip'te tek secim oldugu goruntuden
-          // anlasiliyor.
-          //
-          // Isaretlenen deger PDF'in "Degerlendirme" sutununa basilir.
-          if (canDo == false) ...[
-            const Padding(
-              padding: EdgeInsets.only(top: 6, bottom: 2),
-              child: Text(
-                'Dönem sonu değerlendirmesi',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-              ),
-            ),
-            Wrap(
-              spacing: 6,
-              children: [
-                for (final s in BepEvalStatus.values)
-                  ChoiceChip(
-                    label: Text(
-                      s.compactLabel,
-                      style: const TextStyle(fontSize: 11.5),
-                    ),
-                    selected: status == s,
-                    onSelected: enabled ? (_) => onStatus(s) : null,
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ],
+      ),
+    );
+  }
+}
+
+/// Dönem sonu görünümünün satırı — TEK SEÇİM.
+///
+/// Checkbox değil ChoiceChip: üç seçenek birbirini dışlıyor; Checkbox
+/// bağımsız aç/kapa izlenimi veriyordu. İşaretlenen değer PDF'in
+/// "Sonuç" sütununa basılır.
+class _DegerlendirmeSatiri extends StatelessWidget {
+  final String amac;
+  final BepEvalStatus? durum;
+  final bool enabled;
+  final ValueChanged<BepEvalStatus> onStatus;
+
+  const _DegerlendirmeSatiri({
+    required this.amac,
+    required this.durum,
+    required this.enabled,
+    required this.onStatus,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            amac,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13.5, height: 1.3),
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final s in BepEvalStatus.values)
+                ChoiceChip(
+                  label: Text(
+                    s.compactLabel,
+                    style: const TextStyle(fontSize: 11.5),
                   ),
-              ],
-            ),
-          ],
+                  selected: durum == s,
+                  onSelected: enabled ? (_) => onStatus(s) : null,
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+            ],
+          ),
         ],
       ),
     );
