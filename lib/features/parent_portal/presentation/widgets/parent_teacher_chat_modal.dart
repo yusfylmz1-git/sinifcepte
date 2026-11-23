@@ -10,7 +10,7 @@ import '../../providers/cloud_communication_provider.dart';
 import '../../providers/moderasyon_provider.dart';
 import '../../data/services/communication_ids.dart';
 import '../../data/services/messaging_window.dart';
-import '../../../../core/cloud/firestore_budget_guard.dart';
+import '../../../../core/cloud/bulut_hatasi.dart';
 import '../../../../core/moderation/content_guard.dart';
 import 'bildir_penceresi.dart';
 
@@ -309,6 +309,7 @@ class _ParentTeacherChatModalState
             classCloudId: widget.classCloudId,
             studentCloudId: widget.studentCloudId,
             teacherUid: widget.teacherUid,
+            hatayiBildir: true,
           );
       if (!mounted) return;
 
@@ -324,7 +325,7 @@ class _ParentTeacherChatModalState
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = 'Mesajlar yüklenemedi. İnternet bağlantınızı kontrol edin.';
+          _error = BulutHatasi.siniflandir(e).metin('Mesajlar yüklenemedi');
         });
       }
     }
@@ -417,7 +418,7 @@ class _ParentTeacherChatModalState
     final messageId = CommunicationIds.message(authorUid: widget.selfUid);
 
     try {
-      final ok = await ref.read(cloudCommunicationRepositoryProvider).sendMessage(
+      final hata = await ref.read(cloudCommunicationRepositoryProvider).sendMessage(
             classCloudId: widget.classCloudId,
             messageId: messageId,
             studentCloudId: widget.studentCloudId,
@@ -434,22 +435,16 @@ class _ParentTeacherChatModalState
 
       if (!mounted) return;
 
-      if (!ok) {
+      if (hata != null) {
         setState(() => _sending = false);
-        // Bütçe freni devredeyse sorun internet değil; "bağlantınızı
-        // kontrol edin" demek kullanıcıyı boşuna uğraştırır.
-        final frenli = FirestoreBudgetGuard.instance.isWriteBlocked;
+        // Sebep ne ise o söylenir. Eskiden her hata "internet" sayılıyordu;
+        // 23 Kasım 2026'da veli interneti açıkken bunu gördü, gerçek sebep
+        // kuralın reddiydi.
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              frenli
-                  ? 'Günlük mesaj sınırına ulaşıldı. Mesajınız gönderilmedi; '
-                      'yarın tekrar deneyebilirsiniz.'
-                  : 'Mesaj gönderilemedi. İnternet bağlantınızı kontrol edip '
-                      'tekrar deneyin.',
-            ),
+            content: Text(hata.metin('Mesaj gönderilemedi')),
             backgroundColor: Colors.orange,
-            duration: Duration(seconds: frenli ? 6 : 4),
+            duration: const Duration(seconds: 6),
           ),
         );
         return;

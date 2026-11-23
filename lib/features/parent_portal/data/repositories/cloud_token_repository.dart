@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import '../../../../core/cloud/bulut_hatasi.dart';
 import '../../../../core/cloud/cloud_ids.dart';
 import '../../../../core/cloud/firestore_client.dart';
 import '../models/parent_link_model.dart';
@@ -21,6 +22,13 @@ class CloudTokenLookup {
   final int linkedParentCount;
   final int maxLinkedParents;
 
+  /// Kod OKUNAMADIYSA sebebi (`found` false iken anlamlı).
+  ///
+  /// Null ise kod bulutta yok demektir. Eskiden okuma hatası da "kod
+  /// yok" sayılıyor ve veli doğru kodu girdiği hâlde "Geçersiz referans
+  /// kodu" görüyordu.
+  final BulutHatasi? hata;
+
   const CloudTokenLookup({
     required this.found,
     this.classCloudId,
@@ -36,6 +44,7 @@ class CloudTokenLookup {
     this.status = 'active',
     this.linkedParentCount = 0,
     this.maxLinkedParents = 2,
+    this.hata,
   });
 
   static const CloudTokenLookup notFound = CloudTokenLookup(found: false);
@@ -180,11 +189,15 @@ class CloudTokenRepository {
 
   /// Veli tarafı: kod hash'inden token kaydını okur (tek doküman okuması).
   Future<CloudTokenLookup> lookupByCodeHash(String codeHash) async {
-    await _client.ensureConfigured();
-    if (!_client.isReady) return CloudTokenLookup.notFound;
-
     try {
-      final data = await _client.getDoc(_tokenPath(codeHash));
+      final okuma = await _client.belgeOku(
+        _tokenPath(codeHash),
+        zamanAsimi: FirestoreClient.kullaniciYazmaSuresi,
+      );
+      if (okuma.hata != null) {
+        return CloudTokenLookup(found: false, hata: okuma.hata);
+      }
+      final data = okuma.veri;
       if (data == null) return CloudTokenLookup.notFound;
 
       return CloudTokenLookup(
@@ -205,20 +218,22 @@ class CloudTokenRepository {
       );
     } catch (e, stackTrace) {
       debugPrint('CloudTokenRepository.lookupByCodeHash hatası: $e\n$stackTrace');
-      return CloudTokenLookup.notFound;
+      return CloudTokenLookup(found: false, hata: BulutHatasi.siniflandir(e));
     }
   }
 
   /// Doğrulama başarılı olduğunda veli–öğrenci bağını buluta yazar.
   ///
-  /// Üç yazma tek batch'te yapılır:
+  /// Başarıda `null`, değilse sebebini döndürür. Üç yazma tek batch'te:
   /// 1. `parent_links/{uid}_{studentCloudId}` — bağın kendisi
   /// 2. `parent_class_access/{uid}_{classCloudId}` — duyuru okuma izni
-  /// 3. token sayacı +1 (veya son veliyse token silinir)
+  /// 3. token sayacı +1
   ///
-  /// Token bağlantı sonrası **silinir** (maliyet kararı #6): kullanılmış
-  /// kod depolamada tutulmaz.
-  Future<bool> commitParentLink({
+  /// Token artık SİLİNMİYOR (eskiden son veli bağlanınca siliniyordu,
+  /// maliyet kararı #6). Kural motoru veliye token üzerinde yalnız
+  /// sayacı bir artırma izni veriyor; silme izni öğretmende. Belge
+  /// birkaç yüz bayt, maliyeti yok denecek kadar az.
+  Future<BulutHatasi?> commitParentLink({
     required String parentUid,
     required String parentName,
     required String relation,
@@ -232,66 +247,93 @@ class CloudTokenRepository {
     // velinin kendisine ve öğretmene açık.
     required int studentNumber,
   }) async {
-    await _client.ensureConfigured();
-    if (!_client.isReady) return false;
-
-    final studentCloudId = token.studentCloudId;
-    final classCloudId = token.classCloudId;
-    if (studentCloudId == null || classCloudId == null) return false;
+    if (token.studentCloudId == null || token.classCloudId == null) {
+      return BulutHatasi.bilinmiyor;
+    }
 
     try {
-      final linkId = CloudIds.parentLinkId(
+      final writes = veliBagYazimlari(
         parentUid: parentUid,
-        studentCloudId: studentCloudId,
+        parentName: parentName,
+        relation: relation,
+        token: token,
+        codeHash: codeHash,
+        studentNumber: studentNumber,
+        simdi: DateTime.now(),
       );
-      final accessId = CloudIds.parentClassAccessId(
-        parentUid: parentUid,
-        classCloudId: classCloudId,
+
+      return await _client.topluYaz(
+        writes,
+        zamanAsimi: FirestoreClient.kullaniciYazmaSuresi,
       );
-
-      final newCount = token.linkedParentCount + 1;
-      final tokenExhausted = newCount >= token.maxLinkedParents;
-      final now = DateTime.now().toIso8601String();
-
-      final writes = <String, Map<String, dynamic>?>{
-        '$_linksCollection/$linkId': {
-          'parentUid': parentUid,
-          'parentName': parentName,
-          'relation': relation,
-          'studentCloudId': studentCloudId,
-          'studentName': token.studentName,
-          'studentNumber': studentNumber,
-          'classCloudId': classCloudId,
-          'className': token.className,
-          'schoolId': token.schoolId,
-          'schoolName': token.schoolName,
-          'teacherUid': token.teacherUid,
-          'status': 'active',
-          'linkedAt': now,
-        },
-        '$_classAccessCollection/$accessId': {
-          'parentUid': parentUid,
-          'classCloudId': classCloudId,
-          'studentCloudId': studentCloudId,
-          'grantedAt': now,
-        },
-        // Token tükendiyse sil (null = silme), değilse sayacı güncelle.
-        _tokenPath(codeHash): tokenExhausted
-            ? null
-            : {
-                'linkedParentCount': newCount,
-                'updatedAt': now,
-              },
-      };
-
-      return await _client.commitBatch(writes);
     } catch (e, stackTrace) {
       debugPrint('---------------- HATA DETAYI (CloudTokenRepository.commitParentLink) ----------------');
       debugPrint('Hata Mesajı : $e');
       debugPrint('Kod Satırı   : $stackTrace');
       debugPrint('------------------------------------------------------------------------------------');
-      return false;
+      return BulutHatasi.siniflandir(e);
     }
+  }
+
+  /// Veli bağlanırken buluta tek batch'te gidecek yazımlar.
+  ///
+  /// Saf fonksiyon: kural testleri (`test_rules`) bu çıktının aynısını
+  /// kural motoruna verir. Uygulamanın gönderdiği ile kuralın beklediği
+  /// arasındaki uyumsuzluk böylece testte yakalanır.
+  @visibleForTesting
+  static Map<String, Map<String, dynamic>?> veliBagYazimlari({
+    required String parentUid,
+    required String parentName,
+    required String relation,
+    required CloudTokenLookup token,
+    required String codeHash,
+    required int studentNumber,
+    required DateTime simdi,
+  }) {
+    final studentCloudId = token.studentCloudId!;
+    final classCloudId = token.classCloudId!;
+    final linkId = CloudIds.parentLinkId(
+      parentUid: parentUid,
+      studentCloudId: studentCloudId,
+    );
+    final accessId = CloudIds.parentClassAccessId(
+      parentUid: parentUid,
+      classCloudId: classCloudId,
+    );
+
+    final now = simdi.toIso8601String();
+
+    return <String, Map<String, dynamic>?>{
+      '$_linksCollection/$linkId': {
+        'parentUid': parentUid,
+        'parentName': parentName,
+        'relation': relation,
+        'studentCloudId': studentCloudId,
+        'studentName': token.studentName,
+        'studentNumber': studentNumber,
+        'classCloudId': classCloudId,
+        'className': token.className,
+        'schoolId': token.schoolId,
+        'schoolName': token.schoolName,
+        'teacherUid': token.teacherUid,
+        'status': 'active',
+        'linkedAt': now,
+        // Kural motoru bağı bu kodla doğrular (`tokenGecerli`); yoksa
+        // bağ reddedilir. 23 Kasım 2026'ya kadar yazılmıyordu.
+        'codeHash': codeHash,
+      },
+      '$_classAccessCollection/$accessId': {
+        'parentUid': parentUid,
+        'classCloudId': classCloudId,
+        'studentCloudId': studentCloudId,
+        'grantedAt': now,
+      },
+      // Sayaç yalnız bir artar; sınır kuralda da denetlenir.
+      '$_tokensCollection/$codeHash': {
+        'linkedParentCount': token.linkedParentCount + 1,
+        'updatedAt': now,
+      },
+    };
   }
 
   /// Öğretmen kodu iptal ettiğinde bulut kaydını siler.
@@ -360,86 +402,51 @@ class CloudTokenRepository {
     }
   }
 
-  /// Velinin bulut erişim kayıtlarını garanti eder.
+  /// Yalnız bu cihazda kalmış bir bağı buluta kurar.
   ///
-  /// Kural motoru duyuru ve mesaj okumasını `parent_links` ve
-  /// `parent_class_access` dokümanlarının VARLIĞINA bağlar. Bağ yerel
-  /// yoldan kurulduğunda (bulut doğrulaması atlandığında) bu kayıtlar
-  /// hiç yazılmıyordu; sonuç PERMISSION_DENIED oluyor ve veli ekranı
-  /// sessizce boş kalıyordu — hata yalnızca logda görünüyordu.
+  /// Eski sürümler bulut yazımı başarısız olunca bağı yalnız velinin
+  /// telefonuna kaydedip "başarıyla bağlandı" diyordu (23 Kasım 2026).
+  /// Öğretmen veliyi göremiyor, kural da velinin mesajını reddediyordu.
+  /// Veli ana ekranı açılınca bu çağrılır; bağ bulutta varsa yalnız bir
+  /// okuma eder ve hiçbir şey yazmaz.
   ///
-  /// Zaten varsa yeniden yazmak zararsızdır (merge).
-  Future<bool> ensureParentAccess({
+  /// Kod cihazda saklanmamışsa ([kod] boş) bağ bulut yolundan kurulmuş
+  /// demektir, yapılacak bir şey yoktur. Başarıda ya da gerek yoksa
+  /// `null`, değilse sebebini döndürür.
+  Future<BulutHatasi?> yereldeKalanBagiBulutaKur({
     required String parentUid,
     required String parentName,
     required String relation,
     required String studentCloudId,
-    required String classCloudId,
-    required String studentName,
     required int studentNumber,
-    required String className,
-    required String schoolId,
-    required String schoolName,
-    required String teacherUid,
-    required String codeHash,
+    required String kod,
   }) async {
-    await _client.ensureConfigured();
-    if (!_client.isReady) return false;
-    if (parentUid.isEmpty || studentCloudId.isEmpty || classCloudId.isEmpty) {
-      return false;
+    if (kod.isEmpty || !CloudIds.isValidUid(parentUid) || studentCloudId.isEmpty) {
+      return null;
     }
 
-    // Kural motoru bağın gerçek bir referans koduna dayandığını
-    // doğruluyor. Kod hash'i olmadan yazma reddedilir; bu, kod bilmeyen
-    // birinin sahte bağ kurup sınıf duyurularını okumasını engeller.
-    if (codeHash.isEmpty) {
-      debugPrint(
-        'ensureParentAccess: codeHash boş — bağ yazılamaz. '
-        'Eski kayıtlarda kod saklanmamış olabilir.',
-      );
-      return false;
-    }
+    final linkId = CloudIds.parentLinkId(
+      parentUid: parentUid,
+      studentCloudId: studentCloudId,
+    );
+    final bag = await _client.belgeOku('$_linksCollection/$linkId');
+    if (bag.hata != null) return bag.hata;
+    if (bag.veri != null) return null;
 
-    try {
-      final linkId = CloudIds.parentLinkId(
-        parentUid: parentUid,
-        studentCloudId: studentCloudId,
-      );
-      final accessId = CloudIds.parentClassAccessId(
-        parentUid: parentUid,
-        classCloudId: classCloudId,
-      );
-      final now = DateTime.now().toIso8601String();
+    final codeHash = ParentTokenModel.generateSha256(kod);
+    final token = await lookupByCodeHash(codeHash);
+    if (!token.found) return token.hata ?? BulutHatasi.izin;
+    // Kod başka bir öğrenciye aitse bağ kurulmaz (kural da reddeder).
+    if (token.studentCloudId != studentCloudId) return BulutHatasi.izin;
 
-      return await _client.commitBatch(<String, Map<String, dynamic>?>{
-        '$_linksCollection/$linkId': {
-          'parentUid': parentUid,
-          'parentName': parentName,
-          'relation': relation,
-          'studentCloudId': studentCloudId,
-          'studentName': studentName,
-          'studentNumber': studentNumber,
-          'classCloudId': classCloudId,
-          'className': className,
-          'schoolId': schoolId,
-          'schoolName': schoolName,
-          'teacherUid': teacherUid,
-          'status': 'active',
-          'linkedAt': now,
-          // Kural motoru bunu `parent_tokens/{codeHash}` ile eşleştirir.
-          'codeHash': codeHash,
-        },
-        '$_classAccessCollection/$accessId': {
-          'parentUid': parentUid,
-          'classCloudId': classCloudId,
-          'studentCloudId': studentCloudId,
-          'grantedAt': now,
-        },
-      });
-    } catch (e, stackTrace) {
-      debugPrint('ensureParentAccess hatası: $e\n$stackTrace');
-      return false;
-    }
+    return commitParentLink(
+      parentUid: parentUid,
+      parentName: parentName,
+      relation: relation,
+      token: token,
+      codeHash: codeHash,
+      studentNumber: studentNumber,
+    );
   }
 
   /// Öğretmen yönü: veli bağını ve sınıf erişimini buluttan kaldırır.

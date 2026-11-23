@@ -139,12 +139,18 @@ void main() {
       expect(kod.contains('İletişim Telefon Numarası'), isFalse);
     });
 
-    test('KRITIK: bag kaydina null geciriliyor', () {
-      final kod = File(
-        'lib/features/parent_portal/presentation/screens/'
-        'parent_student_connect_screen.dart',
-      ).readAsStringSync();
-      expect(kod, contains('parentPhone: null'));
+    test('KRITIK: bag kaydina telefon yazilmiyor', () {
+      // 23 Kasim 2026'dan beri bag YALNIZ bulut koprusunden kurulur
+      // (yerel yol kaldirildi; sahte "baglandi" gosteriyordu). Kopru,
+      // buluta giden yazim ve baglanma ekrani telefon tasimaz.
+      for (final yol in [
+        'lib/features/parent_portal/data/services/parent_link_bridge.dart',
+        'lib/features/parent_portal/data/repositories/cloud_token_repository.dart',
+        'lib/features/parent_portal/presentation/screens/parent_student_connect_screen.dart',
+      ]) {
+        expect(File(yol).readAsStringSync().contains('parentPhone'), isFalse,
+            reason: yol);
+      }
     });
 
     test('ogretmen kendi girdigi numaralari kullanmaya devam ediyor', () {

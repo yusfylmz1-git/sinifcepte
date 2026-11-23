@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sinifcepte/core/cloud/bulut_hatasi.dart';
 import 'package:sinifcepte/core/cloud/cloud_ids.dart';
 import 'package:sinifcepte/features/parent_portal/data/models/parent_token_model.dart';
 import 'package:sinifcepte/features/parent_portal/data/repositories/cloud_token_repository.dart';
@@ -15,8 +16,14 @@ class FakeCloudTokenRepository implements CloudTokenRepository {
 
   bool failCommit = false;
 
+  /// Kod okunurken ağ/kural hatası (kod bulutta olsa bile).
+  BulutHatasi? okumaHatasi;
+
   @override
   Future<CloudTokenLookup> lookupByCodeHash(String codeHash) async {
+    if (okumaHatasi != null) {
+      return CloudTokenLookup(found: false, hata: okumaHatasi);
+    }
     return tokens[codeHash] ?? CloudTokenLookup.notFound;
   }
 
@@ -28,7 +35,7 @@ class FakeCloudTokenRepository implements CloudTokenRepository {
   final List<int> gecirilenNumaralar = [];
 
   @override
-  Future<bool> commitParentLink({
+  Future<BulutHatasi?> commitParentLink({
     required String parentUid,
     required String parentName,
     required String relation,
@@ -36,10 +43,10 @@ class FakeCloudTokenRepository implements CloudTokenRepository {
     required String codeHash,
     required int studentNumber,
   }) async {
-    if (failCommit) return false;
+    if (failCommit) return BulutHatasi.izin;
     gecirilenNumaralar.add(studentNumber);
     committedLinks.add('${parentUid}_${token.studentCloudId}');
-    return true;
+    return null;
   }
 
   @override
@@ -301,14 +308,29 @@ void main() {
       expect(fake.committedLinks, isEmpty);
     });
 
-    test('Bulut yazımı başarısız olursa kullanıcı yanlış bilgilendirilmez', () async {
+    test('Bulut yazımı başarısız olursa gerçek sebep söylenir', () async {
       fake.tokens[codeHash] = buildToken();
-      fake.failCommit = true;
+      fake.failCommit = true; // kural reddi
 
       final result = await attempt();
 
       expect(result.success, isFalse);
-      expect(result.message, contains('İnternet'));
+      // 23 Kasım 2026: kural reddi "internet" diye gösteriliyordu.
+      expect(result.message, contains('Bağlantı kaydedilemedi'));
+      expect(result.message, contains('Kod: IZIN'));
+      expect(result.message, isNot(contains('nternet')));
+    });
+
+    test('Kod okunamazsa "geçersiz kod" denmez', () async {
+      fake.tokens[codeHash] = buildToken();
+      fake.okumaHatasi = BulutHatasi.zamanAsimi;
+
+      final result = await attempt();
+
+      expect(result.success, isFalse);
+      expect(result.message, isNot(contains('Geçersiz')));
+      expect(result.message, contains('Kod: ZAMAN'));
+      expect(fake.committedLinks, isEmpty);
     });
   });
 

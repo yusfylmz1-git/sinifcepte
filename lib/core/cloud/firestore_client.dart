@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import '../firebase/firebase_bootstrap.dart';
+import 'bulut_hatasi.dart';
 import 'firestore_budget_guard.dart';
 
 /// Firestore erişiminin tek kapısı.
@@ -31,6 +32,16 @@ class FirestoreClient {
   /// Offline-first ilkesi gereği doğru davranış beklemek değil, hızlıca
   /// vazgeçip yerel veriyle devam etmektir.
   static const Duration _networkTimeout = Duration(seconds: 3);
+
+  /// Kullanıcının bir düğmeye basıp sonucunu beklediği yazmalar için
+  /// (mesaj gönderme, veli bağlantısı).
+  ///
+  /// 3 saniye mobil veride yetmiyordu: kalıcı önbellek açıkken yazma,
+  /// sunucu onaylayınca biter; zayıf çekimde ilk yazma bağlantı kurma,
+  /// oturum anahtarı yenileme ve kural değerlendirmesiyle 3 saniyeyi
+  /// aşabiliyor. Bekleme arka planda olduğu için arayüz donmaz (ANR
+  /// riski yok); kullanıcı "gönderiliyor" göstergesini görür.
+  static const Duration kullaniciYazmaSuresi = Duration(seconds: 15);
 
   FirebaseFirestore? _db;
   bool _configured = false;
@@ -102,19 +113,29 @@ class FirestoreClient {
   ///
   /// Deterministik doküman kimliği kullanıldığında bu, sorgu (`where`)
   /// yerine tercih edilmelidir: indeks gerektirmez ve tek okuma sayılır.
-  Future<Map<String, dynamic>?> getDoc(String path) async {
+  Future<Map<String, dynamic>?> getDoc(String path) async =>
+      (await belgeOku(path)).veri;
+
+  /// Tek doküman okur; okunamadıysa sebebini de döndürür.
+  ///
+  /// [getDoc] "belge yok" ile "okunamadı"yı ayırmıyor (ikisinde de
+  /// null). Veli kodu yavaş bağlantıda okunamayınca ekran "Geçersiz
+  /// referans kodu" diyordu; kod doğruydu.
+  Future<({Map<String, dynamic>? veri, BulutHatasi? hata})> belgeOku(
+    String path, {
+    Duration zamanAsimi = _networkTimeout,
+  }) async {
     if (!await _hazirla()) {
       debugPrint('Firestore getDoc atlandı ($path): bulut hazır değil');
-      return null;
+      return (veri: null, hata: BulutHatasi.hazirDegil);
     }
     try {
-      final snap = await _db!.doc(path).get().timeout(_networkTimeout);
+      final snap = await _db!.doc(path).get().timeout(zamanAsimi);
       await FirestoreBudgetGuard.instance.recordRead();
-      if (!snap.exists) return null;
-      return snap.data();
+      return (veri: snap.exists ? snap.data() : null, hata: null);
     } catch (e, stackTrace) {
       debugPrint('Firestore getDoc hatası ($path): $e\n$stackTrace');
-      return null;
+      return (veri: null, hata: BulutHatasi.siniflandir(e));
     }
   }
 
@@ -123,27 +144,36 @@ class FirestoreClient {
     String path,
     Map<String, dynamic> data, {
     bool merge = true,
+  }) async =>
+      await yaz(path, data, merge: merge) == null;
+
+  /// Tek doküman yazar; başarıda `null`, değilse sebebini döndürür.
+  Future<BulutHatasi?> yaz(
+    String path,
+    Map<String, dynamic> data, {
+    bool merge = true,
+    Duration zamanAsimi = _networkTimeout,
   }) async {
     if (!await _hazirla()) {
       debugPrint('Firestore setDoc atlandı ($path): bulut hazır değil');
-      return false;
+      return BulutHatasi.hazirDegil;
     }
 
     // Bütçe freni: kaçak bir döngü faturayı patlatmadan burada durur.
     if (!await FirestoreBudgetGuard.instance.allowWrite()) {
       debugPrint('Firestore setDoc atlandı ($path): günlük yazma sınırı');
-      return false;
+      return BulutHatasi.sinir;
     }
 
     try {
       await _db!
           .doc(path)
           .set(data, SetOptions(merge: merge))
-          .timeout(_networkTimeout);
-      return true;
+          .timeout(zamanAsimi);
+      return null;
     } catch (e, stackTrace) {
       debugPrint('Firestore setDoc hatası ($path): $e\n$stackTrace');
-      return false;
+      return BulutHatasi.siniflandir(e);
     }
   }
 
@@ -174,17 +204,24 @@ class FirestoreClient {
   ///
   /// [writes] içindeki `null` değer o yolun silineceği anlamına gelir.
   /// Firestore batch sınırı 500 işlemdir; daha fazlası parçalara bölünür.
-  Future<bool> commitBatch(Map<String, Map<String, dynamic>?> writes) async {
-    if (writes.isEmpty) return false;
+  Future<bool> commitBatch(Map<String, Map<String, dynamic>?> writes) async =>
+      await topluYaz(writes) == null;
+
+  /// [commitBatch] gibi; başarıda `null`, değilse sebebini döndürür.
+  Future<BulutHatasi?> topluYaz(
+    Map<String, Map<String, dynamic>?> writes, {
+    Duration zamanAsimi = _networkTimeout,
+  }) async {
+    if (writes.isEmpty) return BulutHatasi.bilinmiyor;
     if (!await _hazirla()) {
       debugPrint('Firestore commitBatch atlandı: bulut hazır değil');
-      return false;
+      return BulutHatasi.hazirDegil;
     }
 
     // Batch, işlem sayısı kadar yazma sayılır.
     if (!await FirestoreBudgetGuard.instance.allowWrite(count: writes.length)) {
       debugPrint('Firestore commitBatch atlandı: günlük yazma sınırı');
-      return false;
+      return BulutHatasi.sinir;
     }
 
     try {
@@ -203,12 +240,12 @@ class FirestoreClient {
             batch.set(ref, entry.value!, SetOptions(merge: true));
           }
         }
-        await batch.commit().timeout(_networkTimeout);
+        await batch.commit().timeout(zamanAsimi);
       }
-      return true;
+      return null;
     } catch (e, stackTrace) {
       debugPrint('Firestore commitBatch hatası: $e\n$stackTrace');
-      return false;
+      return BulutHatasi.siniflandir(e);
     }
   }
 

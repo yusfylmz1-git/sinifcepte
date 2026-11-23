@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import '../../../../core/cloud/bulut_hatasi.dart';
 import '../../../../core/cloud/cloud_ids.dart';
 import '../models/parent_link_model.dart';
 import '../models/parent_token_model.dart';
@@ -127,6 +128,11 @@ class ParentLinkBridge {
       final codeHash = ParentTokenModel.generateSha256(cleanCode);
       final token = await _cloud.lookupByCodeHash(codeHash);
 
+      // Okuma HATASI "kod yok" değildir: yavaş bağlantıda doğru kodu
+      // giren veli "Geçersiz referans kodu" görüyordu.
+      if (token.hata != null) {
+        return BridgeLinkResult.failure(token.hata!.metin('Kod doğrulanamadı'));
+      }
       if (!token.found) {
         return BridgeLinkResult.failure(
           'Geçersiz referans kodu. Lütfen öğretmeninizin verdiği kodu kontrol edin.',
@@ -182,7 +188,7 @@ class ParentLinkBridge {
         }
       }
 
-      final committed = await _cloud.commitParentLink(
+      final hata = await _cloud.commitParentLink(
         parentUid: parentUid,
         parentName: parentName,
         relation: relation,
@@ -192,10 +198,8 @@ class ParentLinkBridge {
         studentNumber: int.tryParse(inputStudentNumber.trim()) ?? 0,
       );
 
-      if (!committed) {
-        return BridgeLinkResult.failure(
-          'Bağlantı kaydedilemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.',
-        );
+      if (hata != null) {
+        return BridgeLinkResult.failure(hata.metin('Bağlantı kaydedilemedi'));
       }
 
       final studentCloudId = token.studentCloudId!;
@@ -239,7 +243,7 @@ class ParentLinkBridge {
       debugPrint('Kod Satırı   : $stackTrace');
       debugPrint('-----------------------------------------------------------------------------');
       return BridgeLinkResult.failure(
-        'Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.',
+        BulutHatasi.siniflandir(e).metin('Bağlantı kurulamadı'),
       );
     }
   }

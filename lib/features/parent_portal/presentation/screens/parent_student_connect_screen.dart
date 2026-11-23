@@ -9,8 +9,6 @@ import '../../../auth_profile/providers/user_role_provider.dart';
 import '../../data/services/kvkk_consent_service.dart';
 import '../../providers/parent_token_provider.dart';
 import 'parent_shell_screen.dart';
-import '../../../../core/cloud/cloud_ids.dart';
-import '../../data/models/parent_token_model.dart';
 import '../../../../core/utils/name_formatter.dart';
 
 /// SınıfCepte - Veli Kayıt & Öğrenci Bağlama Ekranı (ParentStudentConnectScreen)
@@ -172,91 +170,27 @@ class _ParentStudentConnectScreenState extends ConsumerState<ParentStudentConnec
         relation: _selectedRelation,
       );
 
-      String connectedStudentName = '';
-
-      if (bridgeResult.success && bridgeResult.link != null) {
-        connectedStudentName = bridgeResult.link!.studentName;
-        // Yerel önbelleğe yaz
-        await repo.cacheParentLinkLocally(bridgeResult.link!);
-      } else {
-        // 2. Bulut bulunamadıysa (aynı cihaz testi veya offline), yerel depoyu dene
-        final verifyResult = await repo.verifyToken(
-          inputCode: inputCode,
-          inputStudentNumber: inputNumber,
-        );
-
+      // Bağ YALNIZ bulutta kurulur.
+      //
+      // Eskiden bulut yazımı başarısız olunca kod bu cihazın yerel
+      // kayıtlarında aranıyor ve bulunursa (öğretmen ile veli aynı
+      // telefondaysa) "başarıyla bağlandı" deniyordu. Bağ buluta hiç
+      // gitmediği için öğretmen veliyi görmüyor, mesaj reddediliyordu
+      // (23 Kasım 2026). Başka cihazda o yol zaten hiçbir zaman
+      // çalışmıyordu: kod öğretmenin telefonunda.
+      if (!bridgeResult.success || bridgeResult.link == null) {
         if (!mounted) return;
-        if (!verifyResult.isSuccess || verifyResult.token == null) {
-          setState(() {
-            _isLoading = false;
-            _errorMessage = bridgeResult.message.isNotEmpty
-                ? bridgeResult.message
-                : (verifyResult.errorMessage ?? 'Referans kodu doğrulanamadı.');
-          });
-          return;
-        }
-
-        final validToken = verifyResult.token!;
-        connectedStudentName = validToken.studentName;
-        final parentUserId = identity?.uid ?? await repo.getOrCreateLocalParentUserId();
-
-        // Bulut kimlikleri bağda MUTLAKA bulunmalı: boş kalırsa
-        // `hasCloudBinding` false döner ve velinin duyuru/kadro/mesaj
-        // sorguları sessizce boş liste verir ("öğretmen eklenmemiş").
-        //
-        // Öğretmen kimliği üç kaynaktan aranır. Yerel token'a güvenmek
-        // tek başına YETMEZ: `teacherUid` alanı sonradan eklendiği için
-        // daha önce üretilmiş kodlarda bu alan yoktur ve bağ boş
-        // kimliklerle kurulur. Buluttaki token kaydı ise bu bilgiyi
-        // baştan beri taşır.
-        var tokenTeacherUid = validToken.teacherUid;
-        if (!CloudIds.isValidUid(tokenTeacherUid)) {
-          final cloudLookup = await ref
-              .read(cloudTokenRepositoryProvider)
-              .lookupByCodeHash(
-                ParentTokenModel.generateSha256(validToken.code),
-              );
-          tokenTeacherUid = cloudLookup.teacherUid ?? '';
-        }
-        final link = await repo.linkParent(
-          token: validToken,
-          parentUserId: parentUserId,
-          parentName: parentName,
-          // Veliden telefon ARTIK SORULMUYOR.
-          //
-          // Alan vardı ama hiçbir yerde kullanılmıyordu: veli girdiği
-          // numara bağ kaydında kalıyor, öğretmen hiçbir ekranda
-          // göremiyordu. Toplanan ama kullanılmayan kişisel veri KVKK
-          // açısından savunulamaz.
-          //
-          // Veli zaten uygulamadan mesajlaşıyor; öğretmen numaraya
-          // ihtiyaç duyarsa kendisi Veli Rehberi'ne giriyor.
-          parentPhone: null,
-          relation: _selectedRelation,
-          teacherUid: tokenTeacherUid,
-          classCloudId: CloudIds.isValidUid(tokenTeacherUid)
-              ? CloudIds.classId(
-                  teacherUid: tokenTeacherUid,
-                  localClassId: validToken.classId,
-                )
-              : '',
-          studentCloudId: CloudIds.isValidUid(tokenTeacherUid)
-              ? CloudIds.studentId(
-                  teacherUid: tokenTeacherUid,
-                  localStudentId: validToken.studentId,
-                )
-              : '',
-        );
-
-        if (link == null) {
-          if (!mounted) return;
-          setState(() {
-            _isLoading = false;
-            _errorMessage = 'Bağlantı kaydedilemedi. Lütfen tekrar deneyin.';
-          });
-          return;
-        }
+        setState(() {
+          _isLoading = false;
+          _errorMessage = bridgeResult.message.isNotEmpty
+              ? bridgeResult.message
+              : 'Referans kodu doğrulanamadı.';
+        });
+        return;
       }
+      final connectedStudentName = bridgeResult.link!.studentName;
+      // Yerel önbelleğe yaz
+      await repo.cacheParentLinkLocally(bridgeResult.link!);
 
       // 3. KVKK Kaydı
       await KvkkConsentService.recordConsent(

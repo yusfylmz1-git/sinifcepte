@@ -95,32 +95,28 @@ class _ParentShellScreenState extends ConsumerState<ParentShellScreen> {
         ref.invalidate(myConnectedChildrenProvider);
       }
 
-      // Bulut erişim kayıtlarını garanti et.
+      // Yalnız bu cihazda kalmış bağları buluta kur.
       //
-      // Kural motoru duyuru ve mesaj okumasını `parent_links` +
-      // `parent_class_access` dokümanlarının VARLIĞINA bağlar. Bağ yerel
-      // yoldan kurulduğunda bu kayıtlar hiç yazılmıyor ve her sorgu
-      // PERMISSION_DENIED ile düşüyordu — ekran sessizce boş kalıyor,
-      // hata yalnızca logda görünüyordu.
+      // Kural motoru duyuru ve mesaj erişimini `parent_links` +
+      // `parent_class_access` belgelerinin VARLIĞINA bağlar. Eski
+      // sürümler bulut yazımı başarısız olunca bağı yalnız cihaza yazıp
+      // "başarıyla bağlandı" diyordu; öğretmen veliyi görmüyor, mesaj
+      // reddediliyordu. Bulut yolundan kurulan bağda kod cihazda
+      // saklanmaz, o bağlar için hiçbir şey yazılmaz.
       final children = await ref.read(myConnectedChildrenProvider.future);
       for (final child in children) {
         if (!child.hasCloudBinding) continue;
-        await cloud.ensureParentAccess(
+        final hata = await cloud.yereldeKalanBagiBulutaKur(
           parentUid: child.parentUserId,
           parentName: child.parentName,
           relation: child.relation,
           studentCloudId: child.studentCloudId,
-          classCloudId: child.classCloudId,
-          studentName: child.studentName,
           studentNumber: child.studentNumber,
-          className: child.className,
-          schoolId: child.schoolId,
-          schoolName: child.schoolName,
-          teacherUid: child.teacherUid,
-          // Bağın dayandığı referans kodunun hash'i. Kural motoru
-          // kodun gerçekten var olduğunu bununla doğrular.
-          codeHash: ParentTokenModel.generateSha256(child.linkedViaTokenCode),
+          kod: child.linkedViaTokenCode,
         );
+        if (hata != null) {
+          debugPrint('Bağ buluta kurulamadı (${child.studentCloudId}): ${hata.kod}');
+        }
       }
 
       if (mounted && children.isNotEmpty) {

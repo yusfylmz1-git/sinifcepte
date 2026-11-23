@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import '../../../../core/cloud/bulut_hatasi.dart';
 import '../../../../core/cloud/firestore_client.dart';
 
 /// Bulut duyurusu.
@@ -626,10 +627,17 @@ class CloudCommunicationRepository {
     String? teacherUid,
     DateTime? since,
     int limit = 50,
+    // true ise hata boş liste yerine [BulutIstisnasi] olarak fırlar.
+    // Sohbet ekranı bunu kullanır: okunamayan sohbet "Henüz mesaj yok"
+    // diye görünüyordu (23 Kasım 2026, kural reddettiğinde).
+    bool hatayiBildir = false,
   }) async {
     await _client.ensureConfigured();
     final db = _client.db;
-    if (db == null) return const [];
+    if (db == null) {
+      if (hatayiBildir) throw const BulutIstisnasi(BulutHatasi.hazirDegil);
+      return const [];
+    }
 
     try {
       Query<Map<String, dynamic>> query = db
@@ -672,6 +680,7 @@ class CloudCommunicationRepository {
       }).toList();
     } catch (e, stackTrace) {
       debugPrint('fetchMessages hatası: $e\n$stackTrace');
+      if (hatayiBildir) throw BulutIstisnasi(BulutHatasi.siniflandir(e));
       return const [];
     }
   }
@@ -786,7 +795,9 @@ class CloudCommunicationRepository {
   ///
   /// [authorRole] kural motorunda doğrulanır: veli 'teacher' rolüyle mesaj
   /// gönderemez (kimlik taklidi koruması).
-  Future<bool> sendMessage({
+  /// Başarıda `null`, değilse sebebini döndürür (ekran doğru mesajı
+  /// göstersin diye; eskiden her hata "internet" sayılıyordu).
+  Future<BulutHatasi?> sendMessage({
     required String classCloudId,
     required String messageId,
     required String studentCloudId,
@@ -798,7 +809,7 @@ class CloudCommunicationRepository {
     required String body,
     String studentName = '',
   }) {
-    return _client.setDoc(
+    return _client.yaz(
       '$_classRooms/$classCloudId/messages/$messageId',
       {
         'studentCloudId': studentCloudId,
@@ -815,6 +826,7 @@ class CloudCommunicationRepository {
         'createdAt': DateTime.now().toIso8601String(),
       },
       merge: false, // mesajlar değiştirilemez
+      zamanAsimi: FirestoreClient.kullaniciYazmaSuresi,
     );
   }
 

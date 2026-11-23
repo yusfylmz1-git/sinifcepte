@@ -16,7 +16,7 @@ import {
   assertSucceeds,
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, getDocs, collection, collectionGroup, setDoc, deleteDoc, updateDoc, query, where, Timestamp } from 'firebase/firestore';
+import { doc, getDoc, getDocs, collection, collectionGroup, setDoc, deleteDoc, updateDoc, query, where, Timestamp, writeBatch } from 'firebase/firestore';
 
 const TEACHER_UID = 'teacherAhmet';
 const OTHER_TEACHER_UID = 'teacherMehmet';
@@ -44,6 +44,23 @@ before(async () => {
 after(async () => {
   await testEnv?.cleanup();
 });
+
+/**
+ * Veli bağını uygulamanın kurduğu gibi kurar: bağ + kodun veli sayacı
+ * tek batch'te (23 Kasım 2026'dan beri kural ikisini birlikte ister).
+ * Tohumlanan kodlarda sayaç yok (0 sayılır), bu yüzden 1 yazılır.
+ * Uygulamanın birebir yazımı `sozlesme.test.mjs`'te sınanır.
+ */
+function bagKur(firestore, linkId, govde) {
+  const b = writeBatch(firestore);
+  b.set(doc(firestore, 'parent_links', linkId), govde, { merge: true });
+  b.set(
+    doc(firestore, 'parent_tokens', govde.codeHash),
+    { linkedParentCount: 1, updatedAt: '2026-11-23T12:00:00.000Z' },
+    { merge: true },
+  );
+  return b.commit();
+}
 
 /** Kuralları atlayarak başlangıç verisi yazar. */
 async function seed(fn) {
@@ -189,7 +206,7 @@ describe('2b. parent_links kimlik/gövde uyuşmazlığı', () => {
     // Düzeltmenin meşru akışı bozmadığını gösteriyor: aynı kod, aynı
     // öğrenci, kimlik gövdeyle uyumlu.
     await assertSucceeds(
-      setDoc(doc(parentDb(), 'parent_links', `${PARENT_UID}_${KENDI}`), {
+      bagKur(parentDb(), `${PARENT_UID}_${KENDI}`, {
         parentUid: PARENT_UID,
         studentCloudId: KENDI,
         classCloudId: CLASS_ID,
@@ -299,7 +316,7 @@ describe('2. Veli–öğrenci bağı (parent_links) — izolasyon', () => {
     });
 
     await assertSucceeds(
-      setDoc(doc(parentDb(), 'parent_links', `${PARENT_UID}_stu_${TEACHER_UID}_99`), {
+      bagKur(parentDb(), `${PARENT_UID}_stu_${TEACHER_UID}_99`, {
         parentUid: PARENT_UID,
         studentCloudId: `stu_${TEACHER_UID}_99`,
         classCloudId: CLASS_ID,
@@ -1042,7 +1059,7 @@ describe('16. Veli erişim kaydının onarımı (ensureParentAccess)', () => {
 
     // Bag once yazilir: `parent_class_access` bagin VARLIGINI arar.
     await assertSucceeds(
-      setDoc(doc(db, 'parent_links', `${PARENT_UID}_${STUDENT_ID}`), {
+      bagKur(db, `${PARENT_UID}_${STUDENT_ID}`, {
         parentUid: PARENT_UID,
         parentName: 'Busra',
         relation: 'Anne',
@@ -1727,7 +1744,7 @@ describe('Veli bagi token dogrulamasi (guvenlik acigi duzeltmesi)', () => {
     });
 
     await assertSucceeds(
-      setDoc(doc(parentDb(), 'parent_links', LINK_ID), {
+      bagKur(parentDb(), LINK_ID, {
         parentUid: PARENT_UID,
         studentCloudId: STUDENT_ID,
         classCloudId: CLASS_ID,

@@ -115,6 +115,45 @@ service cloud.firestore {
              .data.studentCloudId == studentCloudId;
     }
 
+    // Veli bağı kurulurken kodun veli sayacı AYNI batch'te tam bir artmalı.
+    //
+    // Bu olmadan veli sayacı hiç artırmadan bağ kurabilir, "bir koda en
+    // çok iki veli" sınırı yalnız istemcide kalırdı. Artışın sınırı
+    // aşmaması token kuralında (`veliSayaciArtiriyor`) denetlenir.
+    // `get` batch öncesini, `getAfter` sonrasını okur.
+    function sayacBirArtti(codeHash) {
+      return getAfter(/databases/$(database)/documents/parent_tokens/$(codeHash))
+               .data.get('linkedParentCount', 0)
+        == get(/databases/$(database)/documents/parent_tokens/$(codeHash))
+               .data.get('linkedParentCount', 0) + 1;
+    }
+
+    // Veli, bağlandığı kodun sayacını bir artırabilir; başka hiçbir şeyi
+    // değiştiremez (23 Kasım 2026).
+    //
+    // Eskiden token'a yalnız öğretmen yazabiliyordu ama uygulama sayacı
+    // VELİ tarafında artırıyordu: bağ batch'i her seferinde reddediliyor,
+    // hiçbir veli bulutta bağlanamıyordu. Koşullar:
+    //  - yalnız sayaç ve güncelleme zamanı değişir,
+    //  - sayaç tam bir artar ve sınırı aşmaz,
+    //  - kod iptal edilmemiştir,
+    //  - velinin bu öğrenciyle bağı batch'ten ÖNCE yoktur, SONRA vardır
+    //    ve o bağ bu koda dayanır (bağ kurmadan sayaç oynatılamaz,
+    //    aynı veli sayacı iki kez artıramaz).
+    function veliSayaciArtiriyor(codeHash) {
+      let eski = resource.data;
+      let yeni = request.resource.data;
+      let bagYolu = /databases/$(database)/documents/parent_links/$(request.auth.uid + '_' + eski.studentCloudId);
+      return request.auth != null
+        && yeni.diff(eski).affectedKeys().hasOnly(['linkedParentCount', 'updatedAt'])
+        && yeni.linkedParentCount == eski.get('linkedParentCount', 0) + 1
+        && yeni.linkedParentCount <= eski.get('maxLinkedParents', 2)
+        && eski.get('status', 'active') == 'active'
+        && !exists(bagYolu)
+        && existsAfter(bagYolu)
+        && getAfter(bagYolu).data.codeHash == codeHash;
+    }
+
 
     // Öğretmen, kimliğinde kendi uid'si geçen kaynakların sahibidir.
     // Sahiplik denetimi doküman okumadan, yalnızca kimlik deseninden yapılır:
@@ -253,9 +292,13 @@ service cloud.firestore {
       // Listeleme yasak: aksi halde tüm kodlar taranabilirdi.
       allow list: if false;
 
-      // Yalnızca kodu üreten öğretmen yazabilir/silebilir.
-      allow create, update: if ownsStudent(request.resource.data.studentCloudId)
+      // Yalnızca kodu üreten öğretmen yazabilir/silebilir; veli yalnız
+      // bağlanırken sayacı bir artırabilir (`veliSayaciArtiriyor`).
+      allow create: if ownsStudent(request.resource.data.studentCloudId)
         && request.resource.data.teacherUid == request.auth.uid;
+      allow update: if (ownsStudent(request.resource.data.studentCloudId)
+          && request.resource.data.teacherUid == request.auth.uid)
+        || veliSayaciArtiriyor(codeHash);
       allow delete: if ownsStudent(resource.data.studentCloudId);
     }
 
@@ -299,7 +342,8 @@ service cloud.firestore {
         && tokenGecerli(
              request.resource.data.codeHash,
              request.resource.data.studentCloudId
-           );
+           )
+        && sayacBirArtti(request.resource.data.codeHash);
 
       // Veli yalnızca bağı arşivleyebilir (bağlantıyı kendi kaldırabilir).
       allow update: if isOwnParentLink(id)
@@ -336,11 +380,15 @@ service cloud.firestore {
       // Artık kimlik gövdedeki sınıfla birebir eşleşmeli. Öğretmen
       // kolu etkilenmiyor: orada kimlik deseni değil öğrenci
       // sahipliği denetleniyor.
+      // `existsAfter`: bağ ile erişim aynı batch'te yazılıyor. `exists`
+      // batch ÖNCESİNE baktığı için bağı göremiyor ve batch'i
+      // reddediyordu (23 Kasım 2026). Bağın kendisi kendi kuralından
+      // geçmek zorunda; yani güvence aynı.
       allow create: if (isOwnParentLink(id)
           && id == request.auth.uid + '_'
                + request.resource.data.classCloudId
           && request.resource.data.parentUid == request.auth.uid
-          && exists(/databases/$(database)/documents/parent_links/$(
+          && existsAfter(/databases/$(database)/documents/parent_links/$(
                request.auth.uid + '_' + request.resource.data.studentCloudId
              )))
         || ownsStudent(request.resource.data.studentCloudId);

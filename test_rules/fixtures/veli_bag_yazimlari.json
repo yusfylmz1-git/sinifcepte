@@ -1,0 +1,96 @@
+{
+  "aciklama": "test/veli_bag_sozlesme_test.dart uretir; elle degistirme.",
+  "kod": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "token": {
+    "classCloudId": "cls_teacherAhmet_7",
+    "studentCloudId": "stu_teacherAhmet_42",
+    "teacherUid": "teacherAhmet",
+    "status": "active",
+    "linkedParentCount": 0,
+    "maxLinkedParents": 2
+  },
+  "senaryolar": [
+    {
+      "ad": "ilk veli",
+      "veli": "parentAyse",
+      "yazimlar": [
+        {
+          "yol": "parent_links/parentAyse_stu_teacherAhmet_42",
+          "veri": {
+            "parentUid": "parentAyse",
+            "parentName": "Ayşe YILMAZ",
+            "relation": "Anne",
+            "studentCloudId": "stu_teacherAhmet_42",
+            "studentName": "Ali YILMAZ",
+            "studentNumber": 42,
+            "classCloudId": "cls_teacherAhmet_7",
+            "className": "7-A",
+            "schoolId": "999999",
+            "schoolName": "Deneme Ortaokulu",
+            "teacherUid": "teacherAhmet",
+            "status": "active",
+            "linkedAt": "2026-11-23T12:00:00.000Z",
+            "codeHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        },
+        {
+          "yol": "parent_class_access/parentAyse_cls_teacherAhmet_7",
+          "veri": {
+            "parentUid": "parentAyse",
+            "classCloudId": "cls_teacherAhmet_7",
+            "studentCloudId": "stu_teacherAhmet_42",
+            "grantedAt": "2026-11-23T12:00:00.000Z"
+          }
+        },
+        {
+          "yol": "parent_tokens/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "veri": {
+            "linkedParentCount": 1,
+            "updatedAt": "2026-11-23T12:00:00.000Z"
+          }
+        }
+      ]
+    },
+    {
+      "ad": "ikinci veli",
+      "veli": "parentFatma",
+      "yazimlar": [
+        {
+          "yol": "parent_links/parentFatma_stu_teacherAhmet_42",
+          "veri": {
+            "parentUid": "parentFatma",
+            "parentName": "Ayşe YILMAZ",
+            "relation": "Anne",
+            "studentCloudId": "stu_teacherAhmet_42",
+            "studentName": "Ali YILMAZ",
+            "studentNumber": 42,
+            "classCloudId": "cls_teacherAhmet_7",
+            "className": "7-A",
+            "schoolId": "999999",
+            "schoolName": "Deneme Ortaokulu",
+            "teacherUid": "teacherAhmet",
+            "status": "active",
+            "linkedAt": "2026-11-23T12:00:00.000Z",
+            "codeHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        },
+        {
+          "yol": "parent_class_access/parentFatma_cls_teacherAhmet_7",
+          "veri": {
+            "parentUid": "parentFatma",
+            "classCloudId": "cls_teacherAhmet_7",
+            "studentCloudId": "stu_teacherAhmet_42",
+            "grantedAt": "2026-11-23T12:00:00.000Z"
+          }
+        },
+        {
+          "yol": "parent_tokens/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "veri": {
+            "linkedParentCount": 2,
+            "updatedAt": "2026-11-23T12:00:00.000Z"
+          }
+        }
+      ]
+    }
+  ]
+}
