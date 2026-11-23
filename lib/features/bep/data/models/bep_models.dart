@@ -223,6 +223,18 @@ class BepPlan {
   final String physicalArrangements;
   final String socialArrangements;
   final String digitalSupports;
+
+  /// Planın geneli için öğretim yöntemi, materyal ve ölçme seçimleri
+  /// (virgülle ayrılmış). Kısa amacın kendi seçimi boşsa tabloda bu
+  /// basılır; bu da boşsa hücre BOŞ kalır.
+  ///
+  /// 23 Kasım 2026'ya kadar bunlar hiçbir ekranda seçilemiyordu ve PDF
+  /// her öğrencinin BEP'ine sabit bir liste basıyordu ("Bilgisayar
+  /// Destekli Öğretim… Yazılım ve Uygulama Dosyaları"): matematik
+  /// BEP'inde de bilişim materyali yazıyordu.
+  final String teachingMethods;
+  final String teachingMaterials;
+  final String assessmentMethods;
   final List<BepCommitteeMember> committee;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -249,6 +261,9 @@ class BepPlan {
     this.physicalArrangements = '',
     this.socialArrangements = '',
     this.digitalSupports = '',
+    this.teachingMethods = '',
+    this.teachingMaterials = '',
+    this.assessmentMethods = '',
     this.committee = const [],
     required this.createdAt,
     required this.updatedAt,
@@ -267,6 +282,9 @@ class BepPlan {
     String? physicalArrangements,
     String? socialArrangements,
     String? digitalSupports,
+    String? teachingMethods,
+    String? teachingMaterials,
+    String? assessmentMethods,
     String? schoolName,
     String? diagnosis,
     List<BepCommitteeMember>? committee,
@@ -295,6 +313,9 @@ class BepPlan {
           physicalArrangements ?? this.physicalArrangements,
       socialArrangements: socialArrangements ?? this.socialArrangements,
       digitalSupports: digitalSupports ?? this.digitalSupports,
+      teachingMethods: teachingMethods ?? this.teachingMethods,
+      teachingMaterials: teachingMaterials ?? this.teachingMaterials,
+      assessmentMethods: assessmentMethods ?? this.assessmentMethods,
       committee: committee ?? this.committee,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -324,6 +345,9 @@ class BepPlan {
       'physical_arrangements': physicalArrangements,
       'social_arrangements': socialArrangements,
       'digital_supports': digitalSupports,
+      'teaching_methods': teachingMethods,
+      'teaching_materials': teachingMaterials,
+      'assessment_methods': assessmentMethods,
       'committee_json': jsonEncode(committee.map((m) => m.toMap()).toList()),
       'created_at': createdAt.toIso8601String(),
       'updated_at': updatedAt.toIso8601String(),
@@ -371,6 +395,9 @@ class BepPlan {
       physicalArrangements: map['physical_arrangements'] as String? ?? '',
       socialArrangements: map['social_arrangements'] as String? ?? '',
       digitalSupports: map['digital_supports'] as String? ?? '',
+      teachingMethods: map['teaching_methods'] as String? ?? '',
+      teachingMaterials: map['teaching_materials'] as String? ?? '',
+      assessmentMethods: map['assessment_methods'] as String? ?? '',
       committee: members,
       createdAt: DateTime.tryParse(map['created_at'] as String? ?? '') ??
           DateTime.now(),

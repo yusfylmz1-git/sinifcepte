@@ -78,6 +78,12 @@ class _BepPlanViewState extends State<BepPlanView>
   String _fiziksel = '';
   String _sosyal = '';
   String _dijital = '';
+
+  // Planın geneli için yöntem, materyal, ölçme. Varsayılan SEÇİLMEZ:
+  // belgeye öğretmenin seçmediği bir şey basılmasın (23 Kasım 2026).
+  String _yontem = '';
+  String _materyal = '';
+  String _olcme = '';
   final _school = TextEditingController();
   final _diag = TextEditingController();
 
@@ -162,6 +168,9 @@ class _BepPlanViewState extends State<BepPlanView>
       _dijital = plan.digitalSupports.trim().isEmpty
           ? _varsayilanDijital
           : plan.digitalSupports;
+      _yontem = plan.teachingMethods;
+      _materyal = plan.teachingMaterials;
+      _olcme = plan.assessmentMethods;
       _school.text = plan.schoolName.isNotEmpty
           ? plan.schoolName
           : widget.teacher.schoolName;
@@ -527,6 +536,9 @@ class _BepPlanViewState extends State<BepPlanView>
       physicalArrangements: _fiziksel,
       socialArrangements: _sosyal,
       digitalSupports: _dijital,
+      teachingMethods: _yontem,
+      teachingMaterials: _materyal,
+      assessmentMethods: _olcme,
       schoolName: _school.text,
       diagnosis: _diag.text,
       defaultCriterion: _olcut,
@@ -911,6 +923,31 @@ class _BepPlanViewState extends State<BepPlanView>
                                     banka: bepDijitalBankasi,
                                     secili: _dijital,
                                     onChanged: (v) => setState(() => _dijital = v),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  // Yöntem, materyal, ölçme — planın
+                                  // geneli. Eskiden seçilemiyordu; PDF
+                                  // her BEP'e bilişim dersine göre
+                                  // yazılmış sabit liste basıyordu.
+                                  BepOptionChips(
+                                    baslik: 'Öğretim Yöntem ve Teknikleri',
+                                    banka: bepYontemBankasi,
+                                    secili: _yontem,
+                                    onChanged: (v) => setState(() => _yontem = v),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  BepOptionChips(
+                                    baslik: 'Kullanılacak Materyaller',
+                                    banka: bepMateryalBankasi,
+                                    secili: _materyal,
+                                    onChanged: (v) => setState(() => _materyal = v),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  BepOptionChips(
+                                    baslik: 'Ölçme-Değerlendirme',
+                                    banka: bepOlcmeBankasi,
+                                    secili: _olcme,
+                                    onChanged: (v) => setState(() => _olcme = v),
                                   ),
                                   const SizedBox(height: 18),
                                   // Metin düğmesi yerine tam genişlikte

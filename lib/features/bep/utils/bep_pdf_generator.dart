@@ -16,18 +16,15 @@ class BepPdfGenerator {
   static const _headerFill = PdfColor.fromInt(0xFF7B9BB8);
   static const _altFill = PdfColor.fromInt(0xFFF3F6F9);
 
-  // Asagidaki uc sabit artik YEDEK. Ogretmen secim yapmadiysa satir
-  // bos kalmasin diye durur. Once bunlar dogrudan basiliyordu; her
-  // ogrencinin BEP'inde ayni metin cikiyordu.
-  static const _defaultMethods =
-      'Anlatım Yöntemi, Bilgisayar Destekli Öğretim Yöntemi, '
-      'Doğrudan Öğretim Yöntemi, Soru-Cevap Tekniği';
-  static const _defaultMaterials =
-      'Akıllı Tahta, Bilgisayar, Ekran Görüntüleri, Projeksiyon, '
-      'Yazılım ve Uygulama Dosyaları';
-  static const _defaultAssess =
-      'Kısa Cevaplı Sınav, Ölçüt Bağımlı Ölçü Aracı, Sözlü Sınav, '
-      'Uygulamalı Sınav';
+  // Yöntem, materyal ve ölçme için SABİT YEDEK YOK (23 Kasım 2026).
+  //
+  // Eskiden öğretmen seçmediyse bilişim dersine göre yazılmış bir liste
+  // basılıyordu ("Bilgisayar Destekli Öğretim… Yazılım ve Uygulama
+  // Dosyaları"); matematik BEP'inde de aynısı çıkıyordu ve belge
+  // öğretmen seçmiş gibi görünüyordu. Sıra: amacın kendi seçimi → planın
+  // geneli → boş hücre (öğretmen elle doldurabilir).
+  static String _sec(String amac, String plan) =>
+      amac.trim().isNotEmpty ? amac.trim() : plan.trim();
 
   static Future<Uint8List> build({
     required BepPlan plan,
@@ -168,6 +165,9 @@ class BepPdfGenerator {
             hitsByCode: hitsByCode,
             dates: dates,
             defaultCriterion: plan.defaultCriterion,
+            planMethods: plan.teachingMethods,
+            planMaterials: plan.teachingMaterials,
+            planAssessment: plan.assessmentMethods,
           ),
           pw.SizedBox(height: 4),
           _environmentRow(plan),
@@ -221,6 +221,9 @@ class BepPdfGenerator {
     required Map<String, UniqueOutcomeHit> hitsByCode,
     required String dates,
     required String defaultCriterion,
+    String planMethods = '',
+    String planMaterials = '',
+    String planAssessment = '',
   }) {
     // Ogretmenin plan genelinde belirledigi olcut. Girmemisse eski
     // sabit kullanilir.
@@ -319,12 +322,12 @@ class BepPdfGenerator {
             ilk ? long.title : '»',
             '$i. ${s.outcomeDescription?.trim().isNotEmpty == true ? s.outcomeDescription! : s.behavior}',
             steps,
-            s.method.trim().isNotEmpty ? s.method : _defaultMethods,
-            s.materials.trim().isNotEmpty ? s.materials : _defaultMaterials,
+            _sec(s.method, planMethods),
+            _sec(s.materials, planMaterials),
             hit?.values ?? '',
             dates,
             s.criterion.trim().isNotEmpty ? s.criterion : varsayilanOlcut,
-            s.assessment.trim().isNotEmpty ? s.assessment : _defaultAssess,
+            _sec(s.assessment, planAssessment),
             if (degerlendirmeVar) s.latestStatus?.compactLabel ?? '',
           ]);
           ilk = false;
@@ -356,10 +359,10 @@ class BepPdfGenerator {
   /// Etkilesim Ortami')` — govde metni basligin kendisiydi, icerik
   /// alani yoktu. Ogretmenin girdigi tedbirler belgeye cikmiyordu.
   static pw.Widget _environmentRow(BepPlan plan) {
-    // Bos kutu resmi belgede kotu duruyor; ogretmen girmediyse
-    // yaygin varsayilan yazilir.
-    String ya(String girilen, String yedek) =>
-        girilen.trim().isNotEmpty ? girilen.trim() : yedek;
+    // Öğretmen seçmediyse kutu BOŞ kalır (23 Kasım 2026). Eskiden
+    // "yaygın varsayılan" basılıyordu; belge öğretmen o tedbirleri
+    // seçmiş gibi görünüyordu. Boş kutu elle doldurulabilir.
+    String ya(String girilen) => girilen.trim();
 
     pw.Widget hucre(String title, String body) => pw.Container(
           padding: const pw.EdgeInsets.all(4),
@@ -399,19 +402,15 @@ class BepPdfGenerator {
           children: [
             hucre(
               'Fiziksel Ortam Düzenlemeleri',
-              ya(plan.physicalArrangements,
-                  'Öğretmene yakın oturtma, dikkat dağıtıcı uyaranların '
-                  'azaltılması'),
+              ya(plan.physicalArrangements),
             ),
             hucre(
               'Sosyal Etkileşim Ortamı',
-              ya(plan.socialArrangements,
-                  'Akran desteği eşleştirmesi, olumlu davranış pekiştirme'),
+              ya(plan.socialArrangements),
             ),
             hucre(
               'Dijital Destekler',
-              ya(plan.digitalSupports,
-                  'Etkileşimli tahta uygulamaları, video destekli anlatım'),
+              ya(plan.digitalSupports),
             ),
           ],
         ),

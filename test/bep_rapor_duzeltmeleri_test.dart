@@ -381,4 +381,62 @@ void main() {
           reason: 'süreç bileşeni hücresi tamamen boş kalmış');
     });
   });
+
+  group('8 - Yontem, materyal, olcme ve ortam UYDURULMAZ (23 Kasim 2026)', () {
+    // Eskiden bu alanlar hicbir ekranda secilemiyordu ve PDF her BEP'e
+    // bilisim dersine gore yazilmis sabit bir liste basiyordu: matematik
+    // BEP'inde "Yazilim ve Uygulama Dosyalari" cikiyordu. Ortam kutulari
+    // da bosken "Ogretmene yakin oturtma" gibi metinlerle doluyordu;
+    // belge ogretmen secmis gibi gorunuyordu.
+    const eskiSabitler = [
+      'Bilgisayar Destekli Öğretim Yöntemi',
+      'Yazılım ve Uygulama Dosyaları',
+      'Ekran Görüntüleri',
+      'Kısa Cevaplı Sınav',
+      'Öğretmene yakın oturtma',
+      'Akran desteği eşleştirmesi',
+      'Etkileşimli tahta uygulamaları',
+    ];
+
+    test('KRITIK: hicbir sey secilmemisse sabit metin basilmaz', () async {
+      final plan = await planKur();
+      final goals = await amacKur(plan);
+      final metin = await pdfMetni(plan, goals: goals);
+
+      for (final sabit in eskiSabitler) {
+        expect(metin.contains(sabit), isFalse, reason: sabit);
+      }
+      // Sutun basliklari ve amac yine basilir.
+      expect(metin.contains('Yöntem ve Teknik'), isTrue);
+      expect(metin.contains('Ahmet iki basamaklı sayıları okur'), isTrue);
+    });
+
+    test('KRITIK: planin genelinde secilen basilir', () async {
+      final plan = await planKur();
+      await repo.updatePlan(plan.copyWith(
+        teachingMethods: 'Gösterip Yaptırma',
+        teachingMaterials: 'Somut Materyaller',
+        assessmentMethods: 'Gözlem Formu',
+      ));
+      final kayitli = (await repo.getPlan(plan.id!))!;
+      expect(kayitli.teachingMethods, 'Gösterip Yaptırma',
+          reason: 'alan veritabanına yazılmadı ya da modelde düştü');
+
+      final goals = await amacKur(kayitli);
+      final metin = await pdfMetni(kayitli, goals: goals);
+      expect(metin.contains('Gösterip Yaptırma'), isTrue);
+      expect(metin.contains('Somut Materyaller'), isTrue);
+      expect(metin.contains('Gözlem Formu'), isTrue);
+    });
+
+    test('ortam secimi basilir', () async {
+      final plan = await planKur();
+      final goals = await amacKur(plan);
+      final metin = await pdfMetni(
+        plan.copyWith(physicalArrangements: 'Ön sıraya oturtma'),
+        goals: goals,
+      );
+      expect(metin.contains('Ön sıraya oturtma'), isTrue);
+    });
+  });
 }

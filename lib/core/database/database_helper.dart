@@ -28,7 +28,7 @@ class DatabaseHelper {
 
   /// Şema sürümü. Yedekten geri yüklemede "daha yeni sürümün yedeği"
   /// denetimi de buna bakar; tek yerde durur.
-  static const int veritabaniSurumu = 30;
+  static const int veritabaniSurumu = 31;
 
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
@@ -860,6 +860,9 @@ class DatabaseHelper {
         physical_arrangements TEXT,
         social_arrangements TEXT,
         digital_supports TEXT,
+        teaching_methods TEXT,
+        teaching_materials TEXT,
+        assessment_methods TEXT,
         committee_json TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
@@ -978,6 +981,25 @@ class DatabaseHelper {
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 31) {
+      // BEP planının geneli için yöntem, materyal ve ölçme seçimleri.
+      // Önce hiçbir ekranda seçilemiyordu; PDF her BEP'e bilişim
+      // dersine göre yazılmış sabit bir liste basıyordu (23 Kasım 2026).
+      // Sütunlar tek tek yazıldı: yeni kurulum testi ALTER satırlarını
+      // kaynaktan okuyup `_createDB`'de de arıyor.
+      for (final komut in const [
+        'ALTER TABLE bep_plans ADD COLUMN teaching_methods TEXT',
+        'ALTER TABLE bep_plans ADD COLUMN teaching_materials TEXT',
+        'ALTER TABLE bep_plans ADD COLUMN assessment_methods TEXT',
+      ]) {
+        try {
+          await db.execute(komut);
+        } catch (e) {
+          debugPrint('DB Upgrade 31 ($komut): $e');
+        }
+      }
+    }
+
     if (oldVersion < 30) {
       // MEB yıllık planının hafta sütunları (ders saati, ölçme-
       // değerlendirme, belirli gün, OTP notu, boş hafta). Tek JSON

@@ -137,6 +137,9 @@ class BepRepository {
           physicalArrangements: prev.physicalArrangements,
           socialArrangements: prev.socialArrangements,
           digitalSupports: prev.digitalSupports,
+          teachingMethods: prev.teachingMethods,
+          teachingMaterials: prev.teachingMaterials,
+          assessmentMethods: prev.assessmentMethods,
           defaultCriterion: prev.defaultCriterion,
           schoolName: schoolName.trim().isEmpty ? prev.schoolName : null,
         );
