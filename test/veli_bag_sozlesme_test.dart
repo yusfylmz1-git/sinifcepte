@@ -89,6 +89,39 @@ void main() {
           {'yol': e.key, 'veri': e.value},
       ];
 
+  // Kalıcı rastgele bulut anahtarı (A1, 1 Aralık 2026): yeni sınıf ve
+  // öğrenciler `r…` anahtarlı kimlik alır. Kurallar yalnız `cls_{uid}_`
+  // önekine bakar; bu senaryo aynı yazımların rastgele kimlikle de
+  // geçtiğini gerçek kurallarla sınar.
+  const sinifR = 'cls_${ogretmen}_rk3m9q2x7v1pz';
+  const ogrenciR = 'stu_${ogretmen}_r8w2n5c0j4hyt';
+  final kodR = 'e' * 64;
+  List<Map<String, dynamic>> rastgele() => [
+        for (final e in CloudTokenRepository.veliBagYazimlari(
+          parentUid: veli1,
+          parentName: 'Ayşe YILMAZ',
+          relation: 'Anne',
+          token: CloudTokenLookup(
+            found: true,
+            classCloudId: sinifR,
+            studentCloudId: ogrenciR,
+            teacherUid: ogretmen,
+            schoolId: '999999',
+            schoolName: 'Deneme Ortaokulu',
+            className: '8-C',
+            studentName: 'Deniz YILMAZ',
+            secondFactorHash: 'c' * 64,
+            expiresAt: DateTime.utc(2099, 12, 31),
+            linkedParentCount: 0,
+            maxLinkedParents: 2,
+          ),
+          codeHash: kodR,
+          studentNumber: 12,
+          simdi: simdi,
+        ).entries)
+          {'yol': e.key, 'veri': e.value},
+      ];
+
   test('veli bağlantı yazımları kural testindeki dosyayla aynı', () {
     final uretilen = {
       'aciklama': 'test/veli_bag_sozlesme_test.dart uretir; elle degistirme.',
@@ -117,6 +150,19 @@ void main() {
         },
         'veli': veli1,
         'yazimlar': ikinciCocuk(),
+      },
+      'rastgeleAnahtar': {
+        'kod': kodR,
+        'token': {
+          'classCloudId': sinifR,
+          'studentCloudId': ogrenciR,
+          'teacherUid': ogretmen,
+          'status': 'active',
+          'linkedParentCount': 0,
+          'maxLinkedParents': 2,
+        },
+        'veli': veli1,
+        'yazimlar': rastgele(),
       },
     };
     final metin = '${const JsonEncoder.withIndent('  ').convert(uretilen)}\n';

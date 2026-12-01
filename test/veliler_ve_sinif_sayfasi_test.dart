@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'package:sinifcepte/core/cloud/cloud_ids.dart';
 import 'package:sinifcepte/core/config/app_config.dart';
 import 'package:sinifcepte/core/database/database_helper.dart';
 import 'package:sinifcepte/core/storage/prefs_service.dart';
@@ -107,7 +108,8 @@ void main() {
       tester.view.devicePixelRatio = 2.5;
       addTearDown(tester.view.reset);
       bulut = _SahteBulut();
-      final cls = 'cls_${uid}_${rehberlik.id}';
+      // Sınıf kalıcı rastgele anahtar alır (A1); kimlik elle kurulmaz.
+      final cls = CloudIds.classId(teacherUid: uid, localClassId: rehberlik.id!);
       final kap = ProviderContainer(overrides: [
         // Gelen kutusu ve eski kayıtlar gerçek buluta gitmesin.
         gelenKutusuProvider.overrideWith((ref) async => GelenKutusuDurumu(
@@ -196,7 +198,8 @@ void main() {
     });
 
     testWidgets('beşten çok yazışma: ilk beşi ve "Bütün yazışmalar"', (tester) async {
-      final cls = 'cls_${uid}_${rehberlik.id}';
+      // Sınıf kalıcı rastgele anahtar alır (A1); kimlik elle kurulmaz.
+      final cls = CloudIds.classId(teacherUid: uid, localClassId: rehberlik.id!);
       await ac(tester, sohbetler: [
         for (var i = 0; i < 7; i++)
           _sohbet(cls, ogrenci: 'stu$i', veli: 'Anne: Veli $i', simdi: DateTime.now().subtract(Duration(minutes: i))),

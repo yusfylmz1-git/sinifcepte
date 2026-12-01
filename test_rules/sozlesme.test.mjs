@@ -271,3 +271,56 @@ describe('Aynı velinin aynı sınıfta ikinci çocuğu (1 Aralık 2026)', () =>
     );
   });
 });
+
+describe('Kalıcı rastgele bulut kimliği (A1, 1 Aralık 2026)', () => {
+  // Yeni sınıf ve öğrenciler `cls_{uid}_r…` kimliği alır (yerel numaradan
+  // türemez). Kurallar yalnız öğretmen önekine bakar; uygulamanın aynı
+  // yazımları bu kimlikle de geçmeli, sahiplik de aynen korunmalı.
+  const RA = sozlesme.rastgeleAnahtar;
+  const SINIF_R = RA.token.classCloudId;
+  const OGRENCI_R = RA.token.studentCloudId;
+
+  beforeEach(async () => {
+    await testEnv.clearFirestore();
+    await assertSucceeds(
+      topluYaz(db(OGRETMEN), [
+        { yol: `class_rooms/${SINIF_R}`, veri: { classCloudId: SINIF_R, teacherUid: OGRETMEN } },
+        {
+          yol: `class_rooms/${SINIF_R}/staff/${OGRETMEN}`,
+          veri: { teacherUid: OGRETMEN, isHomeroom: true, branch: 'Sınıf Öğretmeni' },
+        },
+        { yol: `parent_tokens/${RA.kod}`, veri: { ...RA.token } },
+      ]),
+    );
+  });
+
+  it('KRİTİK: veli rastgele kimlikli sınıfa bağlanır, öğretmen görür, veli mesaj yazar', async () => {
+    const v = db(RA.veli);
+    await assertSucceeds(topluYaz(v, RA.yazimlar));
+    const snap = await assertSucceeds(
+      getDocs(
+        query(
+          collection(db(OGRETMEN), 'parent_links'),
+          where('classCloudId', '==', SINIF_R),
+          where('teacherUid', '==', OGRETMEN),
+        ),
+      ),
+    );
+    assert.deepEqual(snap.docs.map((d) => d.id), [`${RA.veli}_${OGRENCI_R}`]);
+    await assertSucceeds(
+      setDoc(doc(v, `class_rooms/${SINIF_R}/messages/m_r`), {
+        ...mesaj(RA.veli),
+        studentCloudId: OGRENCI_R,
+      }),
+    );
+  });
+
+  it('KRİTİK: başka öğretmen rastgele kimlikli odayı sahiplenemez', async () => {
+    await assertFails(
+      setDoc(doc(db('teacherMehmet'), `class_rooms/${SINIF_R}`), {
+        classCloudId: SINIF_R,
+        teacherUid: 'teacherMehmet',
+      }),
+    );
+  });
+});

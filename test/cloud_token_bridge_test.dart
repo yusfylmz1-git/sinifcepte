@@ -115,7 +115,12 @@ void main() {
     test('Bozuk kimlik deseni sahiplik vermez', () {
       expect(CloudIds.ownerUidOfClass('bozuk'), isNull);
       expect(CloudIds.ownerUidOfClass('stu_uid_1'), isNull); // yanlış önek
-      expect(CloudIds.ownerUidOfClass('cls_uid_abc'), isNull); // sayı değil
+      // A1 (1 Aralık 2026): anahtar artık yalnız sayı değil; yeni satırlar
+      // rastgele harf/rakam alır (`cls_uid_r…`). Bozuk sayılanlar:
+      expect(CloudIds.ownerUidOfClass('cls_uid_'), isNull); // boş anahtar
+      expect(CloudIds.ownerUidOfClass('cls_uid_a-b'), isNull); // geçersiz karakter
+      expect(CloudIds.ownerUidOfClass('cls_uid_7_8'), isNull); // fazla parça
+      expect(CloudIds.ownerUidOfClass('cls_uid_rk3m9q2x7v1pz'), 'uid'); // rastgele anahtar geçerli
       expect(CloudIds.ownerUidOfClass('cls__7'), isNull); // boş uid
 
       // Boş kimlikle sahiplik iddia edilemez.

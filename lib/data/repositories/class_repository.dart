@@ -1,4 +1,5 @@
 import '../models/class_model.dart';
+import '../../core/cloud/bulut_anahtarlari.dart';
 import '../../core/database/database_helper.dart';
 
 /// Sınıf Veritabanı Erişim Katmanı (ClassRepository)
@@ -11,16 +12,24 @@ import '../../core/database/database_helper.dart';
 class ClassRepository {
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
 
+  /// Yeni sınıf kalıcı, rastgele bir bulut anahtarı alır (A1, 1 Aralık
+  /// 2026); bulut kimliği yerel numaradan türemez. Bkz. [BulutAnahtarlari].
   Future<int> insertClass(ClassModel classModel) async {
     final db = await _dbHelper.database;
+    final anahtar = BulutAnahtarlari.yeniAnahtar();
+    final satir = {...classModel.toMap(), BulutAnahtarlari.sutun: anahtar};
+    final int id;
     if (classModel.isHomeroom) {
-      return await db.transaction<int>((txn) async {
+      id = await db.transaction<int>((txn) async {
         // Tek rehberlik sınıfı kuralı: diğer sınıfların unvanını kaldır.
         await txn.update('classes', {'is_homeroom': 0});
-        return await txn.insert('classes', classModel.toMap());
+        return await txn.insert('classes', satir);
       });
+    } else {
+      id = await db.insert('classes', satir);
     }
-    return await db.insert('classes', classModel.toMap());
+    BulutAnahtarlari.sinifEkle(id, anahtar);
+    return id;
   }
 
   Future<List<ClassModel>> getAllClasses() async {

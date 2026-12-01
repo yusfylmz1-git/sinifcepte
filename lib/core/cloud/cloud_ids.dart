@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'bulut_anahtarlari.dart';
+
 /// SınıfCepte bulut kimlik şeması.
 ///
 /// Yerel SQLite kimlikleri (`int id`) yalnızca tek cihazda anlamlıdır: iki
@@ -8,9 +10,13 @@ import 'package:flutter/foundation.dart';
 ///
 /// ## Şema
 /// ```text
-/// cls_{teacherUid}_{yerelSinifId}     → /class_rooms/{classCloudId}
-/// stu_{teacherUid}_{yerelOgrenciId}   → parent_links içindeki studentCloudId
+/// cls_{teacherUid}_{anahtar}   → /class_rooms/{classCloudId}
+/// stu_{teacherUid}_{anahtar}   → parent_links içindeki studentCloudId
 /// ```
+/// `anahtar` satırın kalıcı bulut anahtarıdır ([BulutAnahtarlari], 1 Aralık
+/// 2026): eski satırlarda yerel numara (`43`), yenilerde rastgele (`r…`).
+/// Yerel numaradan türetmek yedeksiz yeniden kurulumda eski veli bağlarını
+/// yeni ve başka öğrencilere denk getiriyordu.
 ///
 /// ## Neden öğretmen UID'si kimliğin içinde
 /// `firestore.rules` sahiplik denetimini desen eşlemesiyle yapıyor:
@@ -33,16 +39,16 @@ class CloudIds {
   static const String classPrefix = 'cls';
   static const String studentPrefix = 'stu';
 
-  /// Sınıfın bulut kimliği: `cls_{teacherUid}_{localClassId}`
+  /// Sınıfın bulut kimliği: `cls_{teacherUid}_{anahtar}`
   static String classId({
     required String teacherUid,
     required int localClassId,
   }) {
     _assertUid(teacherUid);
-    return '${classPrefix}_${teacherUid}_$localClassId';
+    return '${classPrefix}_${teacherUid}_${BulutAnahtarlari.sinif(teacherUid, localClassId)}';
   }
 
-  /// Öğrencinin bulut kimliği: `stu_{teacherUid}_{localStudentId}`
+  /// Öğrencinin bulut kimliği: `stu_{teacherUid}_{anahtar}`
   ///
   /// Öğrenci sınıf öğretmeninin ağacında yaşar. Branş öğretmenleri aynı
   /// öğrenciye mesaj gönderebilir ancak öğrenci kaydının sahibi değildir.
@@ -51,7 +57,7 @@ class CloudIds {
     required int localStudentId,
   }) {
     _assertUid(teacherUid);
-    return '${studentPrefix}_${teacherUid}_$localStudentId';
+    return '${studentPrefix}_${teacherUid}_${BulutAnahtarlari.ogrenci(teacherUid, localStudentId)}';
   }
 
   /// Veli–öğrenci bağı doküman kimliği: `{parentUid}_{studentCloudId}`
@@ -95,19 +101,27 @@ class CloudIds {
       teacherUid.isNotEmpty && ownerUidOfClass(classCloudId) == teacherUid;
 
   /// Yerel kimliği bulut kimliğinden geri okur (yalnızca sahibi cihazda anlamlı).
+  ///
+  /// Bilinmeyen anahtar `null` döner: yedeksiz yeniden kurulumda eski
+  /// `stu_{uid}_43` bağı yeni 43 numaralı öğrenci sayılmaz.
   static int? localIdOf(String cloudId) {
     final parts = cloudId.split('_');
-    if (parts.length < 3) return null;
-    return int.tryParse(parts.last);
+    if (parts.length != 3) return null;
+    final sinifMi = parts[0] == classPrefix;
+    if (!sinifMi && parts[0] != studentPrefix) return int.tryParse(parts.last);
+    return BulutAnahtarlari.yerelKimlik(sinifMi: sinifMi, teacherUid: parts[1], anahtar: parts[2]);
   }
+
+  /// Anahtar: eski sayısal (`43`) ya da rastgele (`r…`); harf ve rakam.
+  static final RegExp _anahtarDeseni = RegExp(r'^[A-Za-z0-9]+$');
 
   static String? _ownerUid(String cloudId, String expectedPrefix) {
     final parts = cloudId.split('_');
-    // Beklenen: [prefix, uid, localId] — UID'de alt çizgi bulunmaz.
+    // Beklenen: [prefix, uid, anahtar] — UID'de alt çizgi bulunmaz.
     if (parts.length != 3) return null;
     if (parts[0] != expectedPrefix) return null;
     if (parts[1].isEmpty) return null;
-    if (int.tryParse(parts[2]) == null) return null;
+    if (!_anahtarDeseni.hasMatch(parts[2])) return null;
     return parts[1];
   }
 

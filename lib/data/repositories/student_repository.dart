@@ -1,4 +1,5 @@
 import '../models/student_model.dart';
+import '../../core/cloud/bulut_anahtarlari.dart';
 import '../../core/database/database_helper.dart';
 
 /// Öğrenci Veritabanı Erişim Katmanı (StudentRepository)
@@ -39,7 +40,11 @@ class StudentRepository {
     }
 
     final db = await _dbHelper.database;
-    return await db.insert('students', student.toMap());
+    // Kalıcı bulut anahtarı (A1): bkz. [BulutAnahtarlari].
+    final anahtar = BulutAnahtarlari.yeniAnahtar();
+    final id = await db.insert('students', {...student.toMap(), BulutAnahtarlari.sutun: anahtar});
+    BulutAnahtarlari.ogrenciEkle(id, anahtar);
+    return id;
   }
 
   Future<void> insertStudentsBatch(List<StudentModel> students) async {
@@ -67,10 +72,18 @@ class StudentRepository {
     }
 
     final batch = db.batch();
+    final anahtarlar = <String>[];
     for (final student in students) {
-      batch.insert('students', student.toMap());
+      final anahtar = BulutAnahtarlari.yeniAnahtar();
+      anahtarlar.add(anahtar);
+      batch.insert('students', {...student.toMap(), BulutAnahtarlari.sutun: anahtar});
     }
-    await batch.commit(noResult: true);
+    // Sonuçlar eklenen satırların numaraları: anahtarlar belleğe de yazılır.
+    final sonuclar = await batch.commit();
+    for (var i = 0; i < sonuclar.length; i++) {
+      final id = sonuclar[i];
+      if (id is int) BulutAnahtarlari.ogrenciEkle(id, anahtarlar[i]);
+    }
   }
 
   Future<List<StudentModel>> getStudentsByClassId(int classId) async {

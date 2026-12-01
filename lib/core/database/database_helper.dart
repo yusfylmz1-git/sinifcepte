@@ -8,6 +8,7 @@ import '../storage/prefs_service.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../config/app_config.dart';
+import '../cloud/bulut_anahtarlari.dart';
 import '../../features/outcomes/data/models/curriculum_outcome_model.dart';
 import '../../features/academic_calendar/data/meb_calisma_takvimi.dart';
 import '../../features/attendance/data/arti_eksi_semasi.dart';
@@ -145,6 +146,8 @@ class DatabaseHelper {
       await _database!.close();
       _database = null;
     }
+    // Önceki hesabın bulut anahtarları yeni dosyaya sızmasın.
+    BulutAnahtarlari.temizle();
     _openUid = uid;
 
     final dbPath = await getDatabasesPath();
@@ -277,6 +280,10 @@ class DatabaseHelper {
   Future<void> _onOpen(Database db) async {
     await _ensureParticipationTablesExist(db);
     await _ensureCloudIds(db);
+    // Kalıcı bulut anahtarı (A1, 1 Aralık 2026): eski satırlara bugünkü
+    // numarası yazılır, anahtarlar belleğe yüklenir. Bulut kimliği bundan
+    // üretilir; bkz. BulutAnahtarlari.
+    await BulutAnahtarlari.kurVeYukle(db, sahip: _dosyaninSahibi(db));
     // e-Okul fotograf tablolari: surum 28 gocu kacirilmis olsa bile
     // (gelistirme surumunden gelen cihaz) tablolar ve temizlik
     // tetikleyicisi yerinde olsun. Hepsi IF NOT EXISTS.
@@ -293,6 +300,13 @@ class DatabaseHelper {
     await mebTakviminiTohumla(db);
   }
 
+  /// Açık dosya bir hesabın kendi dosyasıysa o hesabın uid'si.
+  String? _dosyaninSahibi(Database db) {
+    final uid = _openUid;
+    if (uid == null || uid.isEmpty) return null;
+    return basename(db.path) == AppConfig.teacherDbName(uid) ? uid : null;
+  }
+
   Future<void> _createDB(Database db, int version) async {
     const idType = 'INTEGER PRIMARY KEY AUTOINCREMENT';
     const textType = 'TEXT NOT NULL';
@@ -307,7 +321,8 @@ class DatabaseHelper {
         subject $textType,
         academic_year $textType,
         description $textNullable,
-        is_homeroom $intType DEFAULT 0
+        is_homeroom $intType DEFAULT 0,
+        bulut_anahtari $textNullable
       )
     ''');
 
@@ -323,6 +338,7 @@ class DatabaseHelper {
         parent_name $textNullable,
         parent_phone $textNullable,
         notes $textNullable,
+        bulut_anahtari $textNullable,
         FOREIGN KEY (class_id) REFERENCES classes (id) ON DELETE CASCADE
       )
     ''');
@@ -2619,6 +2635,9 @@ class DatabaseHelper {
     // Hangi hesabın dosyasının açık olduğu bilgisi de düşmeli; aksi
     // halde sonraki `openForUid` "zaten açık" sanıp hiç açmıyor.
     _openUid = null;
+    // Yedekten geri yüklemede dosya değişir; anahtarlar yeniden açılışta
+    // yeni dosyadan okunur.
+    BulutAnahtarlari.temizle();
   }
 
   @visibleForTesting
@@ -2631,6 +2650,7 @@ class DatabaseHelper {
     _database = null;
     _openUid = null;
     _opening = null;
+    BulutAnahtarlari.temizle();
 
     try {
       final dbPath = await getDatabasesPath();
@@ -2645,11 +2665,13 @@ class DatabaseHelper {
     _database = null;
     _openUid = null;
     _opening = null;
+    BulutAnahtarlari.temizle();
   }
 
   Future<void> close() async {
     final db = await instance.database;
     db.close();
+    BulutAnahtarlari.temizle();
   }
 }
 
