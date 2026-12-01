@@ -187,3 +187,48 @@ describe('Veli bağlantısı: kuralın kapattığı yollar', () => {
     assert.equal(t.data().linkedParentCount, 1);
   });
 });
+
+describe('Öğretmen: eski kayda bağlı velileri bulur ve kaldırır (1 Aralık 2026)', () => {
+  // Sınıf silinince bağlar bulutta kalıyordu; öğretmen yalnız bugünkü
+  // sınıflarını sorguladığı için göremiyordu. Uygulama artık bağları
+  // `teacherUid == kendisi` ile sorgular ve bağ, erişim, kodu AYRI
+  // yazmalarla siler (cloud_token_repository.dart: ogretmeninBaglari,
+  // bagiKaldir).
+  beforeEach(async () => {
+    await testEnv.clearFirestore();
+    await ogretmenKodYayimlar();
+    await assertSucceeds(topluYaz(db(ILK.veli), ILK.yazimlar));
+  });
+
+  const bagYolu = () => ILK.yazimlar.find((y) => y.yol.startsWith('parent_links/')).yol;
+  const erisimYolu = () => ILK.yazimlar.find((y) => y.yol.startsWith('parent_class_access/')).yol;
+
+  it('öğretmen bütün bağlarını yalnız kendi kimliğiyle sorgular', async () => {
+    const snap = await assertSucceeds(
+      getDocs(query(collection(db(OGRETMEN), 'parent_links'), where('teacherUid', '==', OGRETMEN))),
+    );
+    assert.equal(snap.size, 1);
+  });
+
+  it('KRİTİK: başka öğretmen bu sorguyu yapamaz', async () => {
+    await assertFails(
+      getDocs(query(collection(db('teacherMehmet'), 'parent_links'), where('teacherUid', '==', OGRETMEN))),
+    );
+  });
+
+  it('öğretmen bağı, erişimi ve kodu silebilir; veli artık mesaj yazamaz', async () => {
+    const t = db(OGRETMEN);
+    await assertSucceeds(topluYaz(t, [{ yol: bagYolu(), veri: null }]));
+    await assertSucceeds(topluYaz(t, [{ yol: erisimYolu(), veri: null }]));
+    await assertSucceeds(topluYaz(t, [{ yol: `parent_tokens/${KOD}`, veri: null }]));
+    await assertFails(
+      setDoc(doc(db(ILK.veli), `class_rooms/${SINIF}/messages/m9`), mesaj(ILK.veli)),
+    );
+  });
+
+  it('olmayan belgeyi silmek reddedilir (bu yüzden yazmalar ayrı)', async () => {
+    const t = db(OGRETMEN);
+    await assertSucceeds(topluYaz(t, [{ yol: erisimYolu(), veri: null }]));
+    await assertFails(topluYaz(t, [{ yol: erisimYolu(), veri: null }]));
+  });
+});

@@ -138,6 +138,10 @@ final classLinkedParentsProvider =
       ),
       teacherUid: uid,
     );
+    debugPrint('TESHIS bagli veliler: ogretmen=$uid '
+        'sinif=${CloudIds.classId(teacherUid: uid, localClassId: classModel.id ?? 0)} '
+        'bulut=${fromCloud.length} '
+        'ogrenciler=${fromCloud.map((l) => l.studentCloudId).toList()}');
     if (fromCloud.isNotEmpty) return fromCloud;
   }
 

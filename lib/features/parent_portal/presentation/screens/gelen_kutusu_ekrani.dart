@@ -131,7 +131,10 @@ class _GelenKutusuEkraniState extends ConsumerState<GelenKutusuEkrani> {
     ];
     final aranabilir = d.sohbetler.isNotEmpty || d.randevular.isNotEmpty || d.bildirimler.isNotEmpty;
 
+    final sahipsiz = ref.watch(sahipsizVeliBaglariProvider).valueOrNull;
     final ogeler = <Widget>[
+      if (sahipsiz != null && sahipsiz.sahipsiz.isNotEmpty)
+        _sahipsizKarti(isDark, sahipsiz),
       _cipler(isDark, d),
       if (d.siniflar.isNotEmpty) _sinifNotu(isDark),
       if (aranabilir)
@@ -329,6 +332,95 @@ class _GelenKutusuEkraniState extends ConsumerState<GelenKutusuEkrani> {
         ),
       ),
     );
+  }
+
+  /// Silinmiş sınıf ya da öğrenciye bağlı kalmış veliler (1 Aralık 2026).
+  ///
+  /// Bu velilerin mesajları öğretmenin bugünkü sınıflarına düşmüyordu.
+  /// Kart durumu söyler ve bağları kaldırmayı önerir; kaldırılınca veli
+  /// kendi ekranında "yeni kod isteyin" uyarısını görür.
+  Widget _sahipsizKarti(bool isDark, SahipsizBaglar baglar) {
+    final adlar = [
+      for (final b in baglar.sahipsiz)
+        '${b.bag.studentName.isEmpty ? 'Öğrenci' : b.bag.studentName}'
+            ' (${b.bag.relation}${b.bag.parentName.isEmpty ? '' : ': ${b.bag.parentName}'})',
+    ];
+    return Container(
+      key: const ValueKey('sahipsiz_veli_karti'),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.orange.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.orange.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${baglar.sahipsiz.length} veli eski bir kayda bağlı',
+            style: AppFonts.outfit(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: Colors.orange.shade900,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${adlar.join(', ')}. Bu bağlantılar telefonunuzdaki sınıf '
+            'listesinde olmayan (silinmiş) bir öğrenci kaydına ait; bu '
+            'velilerin mesajları sınıfınıza düşmez. Kaldırın ve veliye '
+            'yeni referans kodu verin. Telefon değiştirdiyseniz önce '
+            'yedeğinizi geri yükleyin.',
+            style: AppFonts.outfit(
+              fontSize: 12.5,
+              height: 1.45,
+              color: isDark ? Colors.white70 : const Color(0xFF7C2D12),
+            ),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            key: const ValueKey('sahipsiz_kaldir'),
+            onPressed: () => _sahipsizleriKaldir(baglar),
+            icon: const Icon(Icons.link_off_rounded, size: 18),
+            label: const Text('Bağlantıları kaldır'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _sahipsizleriKaldir(SahipsizBaglar baglar) async {
+    final onay = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Bağlantılar kaldırılsın mı?'),
+        content: Text(
+          '${baglar.sahipsiz.length} veli bağlantısı ve kodu kapatılacak. '
+          'Veliler mesajlaşmaya devam etmek için sizden yeni kod ister.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Kaldır'),
+          ),
+        ],
+      ),
+    );
+    if (onay != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final sonuc = await sahipsizBaglariKaldir(ref, baglar);
+    messenger.showSnackBar(SnackBar(
+      content: Text(sonuc.hataVar
+          ? '${sonuc.kaldirilan} bağlantı kaldırıldı; bazıları kaldırılamadı. '
+              'Aşağı çekip yeniden deneyin.'
+          : '${sonuc.kaldirilan} bağlantı kaldırıldı. Velilere sınıfın Veliler '
+              'sayfasından yeni kod verebilirsiniz.'),
+    ));
   }
 
   Widget _bilgi(bool isDark, String metin, {bool uyari = false}) => Container(

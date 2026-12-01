@@ -184,6 +184,30 @@ void main() {
       );
       expect(farkli.isClean, isTrue);
     });
+
+    test('KRITIK: ayni metin BASKA sohbete tekrar sayilmaz', () {
+      // 1 Aralik 2026, telefonda: veli iki ogretmene "merhaba" yazinca
+      // ikincisi "ayni mesaji az once gonderdiniz" diye engelleniyordu.
+      final t = DateTime(2026, 12, 1, 10, 0);
+      guard.recordSent(
+          userId: 'veli', body: 'merhaba', sohbet: 'cls|stu|ogretmenA', now: t);
+
+      final baskaOgretmen = guard.check(
+        userId: 'veli',
+        body: 'merhaba',
+        sohbet: 'cls|stu|ogretmenB',
+        now: t.add(const Duration(seconds: 5)),
+      );
+      expect(baskaOgretmen.isClean, isTrue);
+
+      final ayniSohbet = guard.check(
+        userId: 'veli',
+        body: 'merhaba',
+        sohbet: 'cls|stu|ogretmenA',
+        now: t.add(const Duration(seconds: 5)),
+      );
+      expect(ayniSohbet.verdict, ContentVerdict.repeated);
+    });
   });
 
   group('Engelleme davranisi', () {

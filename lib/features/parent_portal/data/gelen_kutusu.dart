@@ -294,6 +294,8 @@ Future<bool> gelenKutusunuEsitle({
         teacherUid: depo.uid,
         since: depo.senkron[cls],
       );
+      debugPrint('TESHIS gelen kutusu oku: sinif=$cls '
+          'since=${depo.senkron[cls]?.toIso8601String()} gelen=${gelen.length}');
       if (gelen.isEmpty) continue;
       final islenen = depo.islenen[cls] ?? const <String, DateTime>{};
       final yeni = [for (final m in gelen) if (!islenen.containsKey(m.id)) m];

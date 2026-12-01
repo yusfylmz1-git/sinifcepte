@@ -75,11 +75,15 @@ class StudentLifecycleCoordinator {
     required DepartureReason reason,
     required String teacherUid,
     String note = '',
+    // Öğretmenin buluttaki bağları; sınıf silinirken bir kez okunup
+    // her öğrenciye verilir (öğrenci başına ayrı sorgu olmasın).
+    List<BulutVeliBagi>? bulutBaglari,
   }) async {
     final decision = StudentLifecyclePolicy.forDeparture(reason);
 
     final links = await _tokens.getLinkedParentsForStudent(studentId);
     var cloudOk = true;
+    var bulutBagSayisi = 0;
 
     // 1. Buluttaki bağ ve sınıf erişimini kaldır.
     if (decision.endParentLinks && CloudIds.isValidUid(teacherUid)) {
@@ -105,6 +109,30 @@ class StudentLifecycleCoordinator {
         );
         if (!ok) cloudOk = false;
       }
+
+      // 1b. Buluttaki bağlar BULUTTAN bulunur (1 Aralık 2026).
+      //
+      // Yukarıdaki döngü bağları öğretmenin CİHAZINDA arıyor; bağ ise
+      // velinin cihazında tutulur. Öğretmenin telefonunda liste boş
+      // olduğu için öğrenci silinse de velinin bulut erişimi kalıyordu.
+      final bulut = bulutBaglari ??
+          await () async {
+            final sonuc = await _cloud.ogretmeninBaglari(teacherUid);
+            if (sonuc.hata != null) cloudOk = false;
+            return sonuc.baglar;
+          }();
+      final kaldirilacak =
+          bulut.where((b) => b.bag.studentCloudId == studentCloudId).toList();
+      for (final b in kaldirilacak) {
+        // Velinin aynı sınıfta başka çocuğu varsa duyuru erişimi kalır.
+        final kardesVar = bulut.any((o) =>
+            o.bag.parentUserId == b.bag.parentUserId &&
+            o.bag.classCloudId == b.bag.classCloudId &&
+            o.bag.studentCloudId != studentCloudId);
+        final hata = await _cloud.bagiKaldir(b, erisimKalsin: kardesVar);
+        if (hata != null) cloudOk = false;
+      }
+      bulutBagSayisi = kaldirilacak.length;
     }
 
     // 2. Kodları buluttan düşür (veli artık kod giremesin).
@@ -145,8 +173,48 @@ class StudentLifecycleCoordinator {
     }
 
     return LifecycleOutcome(
-      affectedParents: links.length,
+      affectedParents: links.length > bulutBagSayisi ? links.length : bulutBagSayisi,
       revokedTokens: revoked,
+      cloudSynced: cloudOk,
+    );
+  }
+
+  /// Sınıf silinmeden önce her öğrencinin veli erişimini kapatır.
+  ///
+  /// ## Neden (1 Aralık 2026)
+  /// Sınıf silme yalnız telefondaki satırı siliyordu: öğrencilerin
+  /// kodları açık, buluttaki veli bağları ayakta kalıyordu. Veli silinmiş
+  /// sınıfın kutusuna yazmaya devam ediyor, mesajlar öğretmene hiç
+  /// ulaşmıyordu; bu bir de gizlilik açığıydı (silinmiş sınıfın velisi
+  /// erişimini koruyordu). Bağlar bir kez okunur, her öğrenciye verilir.
+  Future<LifecycleOutcome> handleClassDeletion({
+    required List<int> studentIds,
+    required String teacherUid,
+  }) async {
+    var cloudOk = true;
+    var bulut = const <BulutVeliBagi>[];
+    if (CloudIds.isValidUid(teacherUid)) {
+      final sonuc = await _cloud.ogretmeninBaglari(teacherUid);
+      if (sonuc.hata != null) cloudOk = false;
+      bulut = sonuc.baglar;
+    }
+    var veli = 0;
+    var kod = 0;
+    for (final id in studentIds) {
+      final sonuc = await handleDeparture(
+        studentId: id,
+        reason: DepartureReason.deleted,
+        teacherUid: teacherUid,
+        note: 'Sınıf silindi',
+        bulutBaglari: bulut,
+      );
+      veli += sonuc.affectedParents;
+      kod += sonuc.revokedTokens;
+      if (!sonuc.cloudSynced) cloudOk = false;
+    }
+    return LifecycleOutcome(
+      affectedParents: veli,
+      revokedTokens: kod,
       cloudSynced: cloudOk,
     );
   }

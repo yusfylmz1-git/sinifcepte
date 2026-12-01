@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/cloud/cloud_ids.dart';
 import '../../auth_profile/data/services/teacher_identity.dart';
 import '../../auth_profile/providers/teacher_profile_provider.dart';
+import '../../../data/repositories/student_repository.dart';
 import '../../classes/providers/class_provider.dart';
 import '../data/gelen_kutusu.dart';
 import '../data/repositories/cloud_communication_repository.dart';
+import '../data/repositories/cloud_token_repository.dart';
 import 'cloud_communication_provider.dart';
 import 'parent_token_provider.dart';
 
@@ -77,6 +79,73 @@ bool randevuBanaMi(CloudAppointment a, {required String uid, required String ad,
   return kendiSinifim;
 }
 
+/// Öğretmenin buluttaki veli bağları ve bunlardan telefonda karşılığı
+/// olmayanlar.
+class SahipsizBaglar {
+  const SahipsizBaglar({required this.hepsi, required this.sahipsiz});
+
+  final List<BulutVeliBagi> hepsi;
+
+  /// Telefonda artık olmayan öğrenciye (silinmiş sınıf ya da öğrenci)
+  /// bağlı olanlar.
+  final List<BulutVeliBagi> sahipsiz;
+
+  static const bos = SahipsizBaglar(hepsi: [], sahipsiz: []);
+}
+
+/// Telefonda karşılığı olmayan veli bağları (1 Aralık 2026).
+///
+/// Sınıf silinince bağlar bulutta kalıyordu: veli silinmiş sınıfın
+/// kutusuna yazıyor, öğretmen o kutuyu hiç okumadığı için mesajlar
+/// kayboluyordu. Bu liste gelen kutusunda uyarı olarak görünür; eski
+/// sınıfın mesajları da okunur. Oturum başına bir sorgu (bağ sayısı kadar
+/// okuma); kaldırma sonrası yenilenir.
+final sahipsizVeliBaglariProvider = FutureProvider<SahipsizBaglar>((ref) async {
+  final uid = TeacherIdentity.resolve(ref.watch(teacherProfileProvider));
+  if (!CloudIds.isValidUid(uid)) return SahipsizBaglar.bos;
+  final sonuc = await ref.watch(cloudTokenRepositoryProvider).ogretmeninBaglari(uid);
+  if (sonuc.hata != null) return SahipsizBaglar.bos;
+  final kimlikler = await StudentRepository().tumOgrenciKimlikleri();
+  final mevcut = {
+    for (final id in kimlikler) CloudIds.studentId(teacherUid: uid, localStudentId: id),
+  };
+  final sahipsiz = [
+    for (final b in sonuc.baglar)
+      if (!mevcut.contains(b.bag.studentCloudId)) b,
+  ];
+  debugPrint('TESHIS sahipsiz baglar: toplam=${sonuc.baglar.length} '
+      'sahipsiz=${[for (final b in sahipsiz) b.bag.studentCloudId]}');
+  return SahipsizBaglar(hepsi: sonuc.baglar, sahipsiz: sahipsiz);
+});
+
+/// Telefonda karşılığı olmayan bağları kaldırır (kodlarıyla birlikte).
+///
+/// Velinin aynı sınıfta başka (geçerli) çocuğu varsa duyuru erişimi kalır.
+/// Kaldırılan sayısını ve hata olup olmadığını döndürür.
+Future<({int kaldirilan, bool hataVar})> sahipsizBaglariKaldir(
+  WidgetRef ref,
+  SahipsizBaglar baglar,
+) async {
+  final bulut = ref.read(cloudTokenRepositoryProvider);
+  var kaldirilan = 0;
+  var hataVar = false;
+  for (final b in baglar.sahipsiz) {
+    final kardesVar = baglar.hepsi.any((o) =>
+        o.bag.parentUserId == b.bag.parentUserId &&
+        o.bag.classCloudId == b.bag.classCloudId &&
+        !baglar.sahipsiz.contains(o));
+    final hata = await bulut.bagiKaldir(b, erisimKalsin: kardesVar);
+    if (hata == null) {
+      kaldirilan++;
+    } else {
+      hataVar = true;
+    }
+  }
+  ref.invalidate(sahipsizVeliBaglariProvider);
+  ref.invalidate(gelenKutusuProvider);
+  return (kaldirilan: kaldirilan, hataVar: hataVar);
+}
+
 /// Öğretmenin veli gelen kutusu: rehberlik sınıfı + kadrosunda olduğu
 /// sınıflar (18 Ekim 2026). Ekran açılınca ya da tazelenince delta okur.
 final gelenKutusuProvider = FutureProvider<GelenKutusuDurumu>((ref) async {
@@ -129,6 +198,28 @@ final gelenKutusuProvider = FutureProvider<GelenKutusuDurumu>((ref) async {
     ));
   }
 
+  // Silinmiş sınıfların kutuları da okunur: veli oraya yazdıysa mesaj
+  // kaybolmasın. Uyarı kartı bağları kaldırmayı önerir.
+  try {
+    final sahipsiz = (await ref.watch(sahipsizVeliBaglariProvider.future)).sahipsiz;
+    for (final b in sahipsiz) {
+      final cls = b.bag.classCloudId;
+      if (cls.isEmpty || siniflar.any((s) => s.classCloudId == cls)) continue;
+      siniflar.add(GelenKutusuSinifi(
+        classCloudId: cls,
+        ad: b.bag.className.isEmpty
+            ? 'Silinmiş sınıf'
+            : '${b.bag.className} (eski kayıt)',
+        kendi: false,
+        aciklama: 'Telefonunuzda olmayan eski sınıf kaydı',
+      ));
+    }
+  } catch (e) {
+    debugPrint('Sahipsiz veli bağları okunamadı ($e)');
+  }
+
+  debugPrint('TESHIS gelen kutusu: ogretmen=$uid '
+      'siniflar=${[for (final s in siniflar) s.classCloudId]}');
   if (await gelenKutusunuEsitle(
     depo: depo,
     bulut: bulut,

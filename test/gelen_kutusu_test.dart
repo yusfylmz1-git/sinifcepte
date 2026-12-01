@@ -461,6 +461,8 @@ void main() {
         key: UniqueKey(),
         overrides: [
           gelenKutusuProvider.overrideWith((ref) async => durum),
+          // Eski kayda bağlı veli uyarısı bulut sorgusu yapar; burada yok.
+          sahipsizVeliBaglariProvider.overrideWith((ref) async => SahipsizBaglar.bos),
           teacherProfileProvider.overrideWith((ref) => _SahteProfil(_profil)),
         ],
         child: MaterialApp(home: ekran),
@@ -485,6 +487,7 @@ void main() {
         classLinkedParentsProvider(_rehberlik).overrideWith((ref) async => [_bag()]),
         classAppointmentsCloudProvider(_cls).overrideWith((ref) async => const []),
         classStatusReportsCloudProvider(_cls).overrideWith((ref) async => const []),
+        sahipsizVeliBaglariProvider.overrideWith((ref) async => SahipsizBaglar.bos),
       ]);
       addTearDown(kap.dispose);
       await tester.pumpWidget(UncontrolledProviderScope(

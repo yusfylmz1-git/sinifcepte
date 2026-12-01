@@ -5,6 +5,32 @@ import '../../../../core/cloud/firestore_client.dart';
 import '../models/parent_link_model.dart';
 import '../models/parent_token_model.dart';
 
+/// Buluttaki bir veli bağı ve dayandığı kodun özeti (öğretmen görünümü).
+class BulutVeliBagi {
+  const BulutVeliBagi({required this.bag, required this.codeHash});
+
+  final ParentLinkModel bag;
+
+  /// Bağın dayandığı kodun özeti; eski bağlarda boş olabilir.
+  final String codeHash;
+}
+
+/// Velinin cihazındaki bir bağın buluttaki durumu (1 Aralık 2026).
+enum BagDurumu {
+  /// Bağ bulutta duruyor; yapılacak bir şey yok.
+  buluttaVar,
+
+  /// Bağ yalnız cihazdaydı; kayıtlı kodla buluta kuruldu.
+  kuruldu,
+
+  /// Bağ bulutta yok ve kurulamıyor: öğretmen kaldırmış ya da kod
+  /// kapanmış. Veliye "yeni kod isteyin" denir.
+  kaldirilmis,
+
+  /// Bulut okunamadı (internet, oturum). Hiçbir şey değiştirilmez.
+  okunamadi,
+}
+
 /// Bulut token doğrulama sonucu.
 class CloudTokenLookup {
   final bool found;
@@ -368,31 +394,9 @@ class CloudTokenRepository {
 
       await _client.recordQueryReads(snap.docs.length);
 
-      final result = snap.docs.map((d) {
-        final data = d.data();
-        final studentCloudId = data['studentCloudId'] as String? ?? '';
-        return ParentLinkModel(
-          id: d.id,
-          parentUserId: data['parentUid'] as String? ?? '',
-          parentName: data['parentName'] as String? ?? '',
-          studentId: CloudIds.localIdOf(studentCloudId) ?? 0,
-          studentName: data['studentName'] as String? ?? '',
-          studentNumber: (data['studentNumber'] as num?)?.toInt() ?? 0,
-          schoolId: data['schoolId'] as String? ?? '',
-          schoolName: data['schoolName'] as String? ?? '',
-          classId: CloudIds.localIdOf(classCloudId) ?? 0,
-          className: data['className'] as String? ?? '',
-          relation: data['relation'] as String? ?? 'Veli',
-          linkedAt:
-              DateTime.tryParse(data['linkedAt'] as String? ?? '') ??
-                  DateTime.now(),
-          linkedViaTokenCode: '',
-          status: data['status'] as String? ?? 'active',
-          classCloudId: classCloudId,
-          studentCloudId: studentCloudId,
-          teacherUid: data['teacherUid'] as String? ?? '',
-        );
-      }).where((l) => l.status == 'active').toList();
+      final result = snap.docs
+          .map((d) => _bagModeli(d.id, d.data()))
+.where((l) => l.status == 'active').toList();
 
       result.sort((a, b) => a.studentName.compareTo(b.studentName));
       return result;
@@ -402,18 +406,113 @@ class CloudTokenRepository {
     }
   }
 
-  /// Yalnız bu cihazda kalmış bir bağı buluta kurar.
+  /// Buluttaki bağ belgesini modele çevirir.
+  static ParentLinkModel _bagModeli(String id, Map<String, dynamic> data) {
+    final studentCloudId = data['studentCloudId'] as String? ?? '';
+    final classCloudId = data['classCloudId'] as String? ?? '';
+    return ParentLinkModel(
+      id: id,
+      parentUserId: data['parentUid'] as String? ?? '',
+      parentName: data['parentName'] as String? ?? '',
+      studentId: CloudIds.localIdOf(studentCloudId) ?? 0,
+      studentName: data['studentName'] as String? ?? '',
+      studentNumber: (data['studentNumber'] as num?)?.toInt() ?? 0,
+      schoolId: data['schoolId'] as String? ?? '',
+      schoolName: data['schoolName'] as String? ?? '',
+      classId: CloudIds.localIdOf(classCloudId) ?? 0,
+      className: data['className'] as String? ?? '',
+      relation: data['relation'] as String? ?? 'Veli',
+      linkedAt:
+          DateTime.tryParse(data['linkedAt'] as String? ?? '') ?? DateTime.now(),
+      linkedViaTokenCode: '',
+      status: data['status'] as String? ?? 'active',
+      classCloudId: classCloudId,
+      studentCloudId: studentCloudId,
+      teacherUid: data['teacherUid'] as String? ?? '',
+    );
+  }
+
+  /// Öğretmenin BÜTÜN veli bağları, silinmiş sınıflardakiler dahil.
   ///
-  /// Eski sürümler bulut yazımı başarısız olunca bağı yalnız velinin
-  /// telefonuna kaydedip "başarıyla bağlandı" diyordu (23 Kasım 2026).
-  /// Öğretmen veliyi göremiyor, kural da velinin mesajını reddediyordu.
-  /// Veli ana ekranı açılınca bu çağrılır; bağ bulutta varsa yalnız bir
-  /// okuma eder ve hiçbir şey yazmaz.
+  /// ## Neden (1 Aralık 2026)
+  /// Sınıf silinince bağlar bulutta kalıyordu; öğretmen yalnız bugünkü
+  /// sınıflarını sorguladığı için onları hiç göremiyor, veli o eski
+  /// sınıfın kutusuna yazdıkça mesajlar kayboluyordu. Ayrıca öğrenci
+  /// silinirken bağlar öğretmenin CİHAZINDA aranıyordu; bağ velinin
+  /// cihazında tutulduğu için bulutta hiçbiri kaldırılmıyordu.
   ///
-  /// Kod cihazda saklanmamışsa ([kod] boş) bağ bulut yolundan kurulmuş
-  /// demektir, yapılacak bir şey yoktur. Başarıda ya da gerek yoksa
-  /// `null`, değilse sebebini döndürür.
-  Future<BulutHatasi?> yereldeKalanBagiBulutaKur({
+  /// Kural öğretmene yalnız `teacherUid == kendisi` sorgusunu açar.
+  Future<({List<BulutVeliBagi> baglar, BulutHatasi? hata})> ogretmeninBaglari(
+    String teacherUid,
+  ) async {
+    if (!CloudIds.isValidUid(teacherUid)) {
+      return (baglar: const <BulutVeliBagi>[], hata: null);
+    }
+    await _client.ensureConfigured();
+    final db = _client.db;
+    if (db == null) {
+      return (baglar: const <BulutVeliBagi>[], hata: BulutHatasi.hazirDegil);
+    }
+    try {
+      final snap = await db
+          .collection(_linksCollection)
+          .where('teacherUid', isEqualTo: teacherUid)
+          .limit(500)
+          .get()
+          .timeout(const Duration(seconds: 8));
+      await _client.recordQueryReads(snap.docs.length);
+      return (
+        baglar: [
+          for (final d in snap.docs)
+            if ((d.data()['status'] as String? ?? 'active') == 'active')
+              BulutVeliBagi(
+                bag: _bagModeli(d.id, d.data()),
+                codeHash: d.data()['codeHash'] as String? ?? '',
+              ),
+        ],
+        hata: null,
+      );
+    } catch (e, stackTrace) {
+      debugPrint('ogretmeninBaglari hatası: $e\n$stackTrace');
+      return (baglar: const <BulutVeliBagi>[], hata: BulutHatasi.siniflandir(e));
+    }
+  }
+
+  /// Öğretmen yönü: bir veli bağını buluttan kaldırır, kodunu kapatır.
+  ///
+  /// [erisimKalsin]: velinin aynı sınıfta başka çocuğu varsa sınıf
+  /// erişimi (duyurular) silinmez; erişim belgesi veli+sınıf başına tek.
+  ///
+  /// Yazmalar AYRI gönderilir: silinecek belge yoksa kural `resource`
+  /// boş olduğu için reddeder ve tek batch'te bağın silinmesini de
+  /// düşürürdü. Bağın silinmesi esastır; öteki ikisi en iyi çabadır.
+  /// Kod kapanmazsa velinin cihazı bağı aynı kodla yeniden kurardı.
+  Future<BulutHatasi?> bagiKaldir(
+    BulutVeliBagi b, {
+    required bool erisimKalsin,
+  }) async {
+    final bag = b.bag;
+    final hata = await _client.topluYaz({'$_linksCollection/${bag.id}': null});
+    if (hata != null) return hata;
+    if (!erisimKalsin && bag.classCloudId.isNotEmpty) {
+      await _client.deleteDoc(
+        '$_classAccessCollection/${CloudIds.parentClassAccessId(parentUid: bag.parentUserId, classCloudId: bag.classCloudId)}',
+      );
+    }
+    if (b.codeHash.isNotEmpty) await revokeToken(b.codeHash);
+    return null;
+  }
+
+  /// Velinin cihazındaki bağı bulutla karşılaştırır.
+  ///
+  /// * Bulutta varsa: hiçbir şey yazılmaz (1 okuma).
+  /// * Yalnız cihazdaysa ve kod saklıysa: eski sürümlerin sahte başarısı
+  ///   (23 Kasım 2026); bağ kuralın kabul ettiği biçimde buluta kurulur.
+  /// * Bulutta yoksa ve kurulamıyorsa: öğretmen kaldırmış ya da kod
+  ///   kapanmış (1 Aralık 2026). Eskiden veli bu çocuğu görmeye devam
+  ///   ediyor, yazdığı mesajlar kimseye ulaşmıyordu.
+  /// * Bulut okunamazsa: hiçbir şey değiştirilmez.
+  Future<BagDurumu> veliBaginiDenetle({
     required String parentUid,
     required String parentName,
     required String relation,
@@ -421,8 +520,8 @@ class CloudTokenRepository {
     required int studentNumber,
     required String kod,
   }) async {
-    if (kod.isEmpty || !CloudIds.isValidUid(parentUid) || studentCloudId.isEmpty) {
-      return null;
+    if (!CloudIds.isValidUid(parentUid) || studentCloudId.isEmpty) {
+      return BagDurumu.okunamadi;
     }
 
     final linkId = CloudIds.parentLinkId(
@@ -430,16 +529,19 @@ class CloudTokenRepository {
       studentCloudId: studentCloudId,
     );
     final bag = await _client.belgeOku('$_linksCollection/$linkId');
-    if (bag.hata != null) return bag.hata;
-    if (bag.veri != null) return null;
+    if (bag.hata != null) return BagDurumu.okunamadi;
+    if (bag.veri != null) return BagDurumu.buluttaVar;
+    if (kod.isEmpty) return BagDurumu.kaldirilmis;
 
     final codeHash = ParentTokenModel.generateSha256(kod);
     final token = await lookupByCodeHash(codeHash);
-    if (!token.found) return token.hata ?? BulutHatasi.izin;
-    // Kod başka bir öğrenciye aitse bağ kurulmaz (kural da reddeder).
-    if (token.studentCloudId != studentCloudId) return BulutHatasi.izin;
+    if (token.hata != null) return BagDurumu.okunamadi;
+    // Kod kapanmış ya da başka öğrenciye ait: bağ kurulamaz.
+    if (!token.found || token.studentCloudId != studentCloudId) {
+      return BagDurumu.kaldirilmis;
+    }
 
-    return commitParentLink(
+    final hata = await commitParentLink(
       parentUid: parentUid,
       parentName: parentName,
       relation: relation,
@@ -447,6 +549,9 @@ class CloudTokenRepository {
       codeHash: codeHash,
       studentNumber: studentNumber,
     );
+    if (hata == null) return BagDurumu.kuruldu;
+    // Kural reddi: kod iptal edilmiş ya da veli sınırı dolmuş.
+    return hata == BulutHatasi.izin ? BagDurumu.kaldirilmis : BagDurumu.okunamadi;
   }
 
   /// Öğretmen yönü: veli bağını ve sınıf erişimini buluttan kaldırır.

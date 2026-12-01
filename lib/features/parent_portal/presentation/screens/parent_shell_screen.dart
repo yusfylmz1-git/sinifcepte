@@ -6,6 +6,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_fonts.dart';
 import '../../../auth/screens/welcome_screen.dart';
 import '../../data/models/parent_link_model.dart';
+import '../../data/repositories/cloud_token_repository.dart';
 import '../../../auth_profile/providers/user_role_provider.dart';
 import '../../providers/parent_token_provider.dart';
 import '../../providers/unread_messages_provider.dart';
@@ -97,18 +98,23 @@ class _ParentShellScreenState extends ConsumerState<ParentShellScreen> {
         ref.invalidate(myConnectedChildrenProvider);
       }
 
-      // Yalnız bu cihazda kalmış bağları buluta kur.
+      // Her bağı bulutla karşılaştır (çocuk başına 1 okuma).
       //
-      // Kural motoru duyuru ve mesaj erişimini `parent_links` +
-      // `parent_class_access` belgelerinin VARLIĞINA bağlar. Eski
-      // sürümler bulut yazımı başarısız olunca bağı yalnız cihaza yazıp
-      // "başarıyla bağlandı" diyordu; öğretmen veliyi görmüyor, mesaj
-      // reddediliyordu. Bulut yolundan kurulan bağda kod cihazda
-      // saklanmaz, o bağlar için hiçbir şey yazılmaz.
+      // * Yalnız cihazda kalmış bağ (eski sürümlerin sahte "bağlandı"sı,
+      //   23 Kasım 2026) kayıtlı kodla buluta kurulur.
+      // * Bulutta olmayan ve kurulamayan bağ (öğretmen kaldırmış, sınıf
+      //   silinmiş, kod kapanmış) listeden düşer ve veliye söylenir
+      //   (1 Aralık 2026). Eskiden veli bu çocuğu görmeye devam ediyor,
+      //   yazdığı mesajlar silinmiş sınıfın kutusunda kayboluyordu.
       final children = await ref.read(myConnectedChildrenProvider.future);
+      final kaldirilanlar = <String>[];
       for (final child in children) {
-        if (!child.hasCloudBinding) continue;
-        final hata = await cloud.yereldeKalanBagiBulutaKur(
+        if (!child.hasCloudBinding) {
+          debugPrint('TESHIS veli bag: bulut kimligi yok '
+              '(sinif="${child.classCloudId}" ogrenci="${child.studentCloudId}")');
+          continue;
+        }
+        final durum = await cloud.veliBaginiDenetle(
           parentUid: child.parentUserId,
           parentName: child.parentName,
           relation: child.relation,
@@ -116,9 +122,24 @@ class _ParentShellScreenState extends ConsumerState<ParentShellScreen> {
           studentNumber: child.studentNumber,
           kod: child.linkedViaTokenCode,
         );
-        if (hata != null) {
-          debugPrint('Bağ buluta kurulamadı (${child.studentCloudId}): ${hata.kod}');
+        debugPrint('TESHIS veli bag: ogrenci=${child.studentCloudId} '
+            'sinif=${child.classCloudId} ogretmen=${child.teacherUid} '
+            'kodVar=${child.linkedViaTokenCode.isNotEmpty} '
+            'durum=${durum.name}');
+        if (durum == BagDurumu.kaldirilmis) {
+          await ref.read(parentTokenRepositoryProvider).removeParentLink(
+                child.id,
+                actorId: child.parentUserId,
+                actorRole: 'system',
+                reason: 'Bulutta bağ yok: öğretmen kaldırmış ya da kod kapanmış',
+              );
+          kaldirilanlar.add(child.studentName);
         }
+      }
+
+      if (kaldirilanlar.isNotEmpty && mounted) {
+        ref.invalidate(myConnectedChildrenProvider);
+        await _kaldirilanlariBildir(kaldirilanlar);
       }
 
       if (mounted && children.isNotEmpty) {
@@ -132,6 +153,30 @@ class _ParentShellScreenState extends ConsumerState<ParentShellScreen> {
       // Onarım başarısız olursa akış bozulmaz; veli yeniden bağlanabilir.
       debugPrint('Bağ onarımı hatası: $e\n$stackTrace');
     }
+  }
+
+  /// Öğretmenin kaldırdığı bağları veliye bir kez söyler.
+  Future<void> _kaldirilanlariBildir(List<String> adlar) async {
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Bağlantı kaldırılmış'),
+        content: Text(
+          '${adlar.join(', ')} için bağlantınız artık geçerli değil. '
+          'Öğretmen bağlantıyı kaldırmış ya da öğrenci kaydı değişmiş '
+          'olabilir. Mesajlaşmaya devam etmek için öğretmeninizden yeni '
+          'referans kodu isteyin.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Tamam'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _goTo(ParentShellTab tab) => setState(() => _tab = tab);

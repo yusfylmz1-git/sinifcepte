@@ -6,6 +6,9 @@ import '../../../core/widgets/responsive_bottom_sheet.dart';
 import '../../../data/models/class_model.dart';
 import '../presentation/views/student_import_preview_view.dart';
 import '../../../shared/widgets/custom_app_bar.dart';
+import '../../../data/repositories/student_repository.dart';
+import '../../auth_profile/providers/teacher_profile_provider.dart';
+import '../../parent_portal/data/services/student_lifecycle_coordinator.dart';
 import '../providers/class_provider.dart';
 import 'student_list_screen.dart';
 
@@ -1256,6 +1259,37 @@ class ClassListScreen extends ConsumerWidget {
     );
   }
 
+  /// Sınıfı siler; ÖNCE öğrencilerin veli erişimini kapatır.
+  ///
+  /// 1 Aralık 2026: silme yalnız telefondaki satırı siliyordu. Kodlar açık,
+  /// buluttaki veli bağları ayakta kalıyordu; veli silinmiş sınıfın
+  /// kutusuna yazıyor, mesajlar öğretmene hiç ulaşmıyordu.
+  Future<void> _sinifiSil(BuildContext context, WidgetRef ref, int classId) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final teacher = ref.read(teacherProfileProvider);
+    final coordinator = ref.read(studentLifecycleCoordinatorProvider);
+    final ogrenciler = await StudentRepository().getStudentsByClassId(classId);
+    final sonuc = await coordinator.handleClassDeletion(
+      studentIds: [for (final o in ogrenciler) if (o.id != null) o.id!],
+      teacherUid: teacher.id,
+    );
+    await ref.read(classListProvider.notifier).deleteClass(classId);
+    if (sonuc.affectedParents == 0 && sonuc.cloudSynced) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          sonuc.cloudSynced
+              ? 'Sınıf silindi; ${sonuc.affectedParents} veli bağlantısı kapatıldı.'
+              : 'Sınıf silindi, ancak veli bağlantıları buluta ulaşılamadığı '
+                  'için kapatılamadı. Veli gelen kutusundaki uyarıdan '
+                  'kaldırabilirsiniz.',
+        ),
+        backgroundColor: sonuc.cloudSynced ? const Color(0xFF10B981) : Colors.orange,
+        duration: const Duration(seconds: 6),
+      ),
+    );
+  }
+
   void _confirmDelete(BuildContext context, WidgetRef ref, int classId, String className) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -1280,7 +1314,7 @@ class ClassListScreen extends ConsumerWidget {
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
             onPressed: () {
               Navigator.of(ctx).pop();
-              ref.read(classListProvider.notifier).deleteClass(classId);
+              _sinifiSil(context, ref, classId);
             },
             child: const Text('SİL', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
           ),

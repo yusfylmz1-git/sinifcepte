@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/cloud/delta_sync_tracker.dart';
 import '../data/models/parent_link_model.dart';
@@ -107,7 +108,11 @@ final cloudClassStaffProvider =
   if (!link.hasCloudBinding) return const [];
 
   final repo = ref.watch(cloudCommunicationRepositoryProvider);
-  return repo.fetchStaff(link.classCloudId);
+  final kadro = await repo.fetchStaff(link.classCloudId);
+  debugPrint('TESHIS veli kadro: sinif=${link.classCloudId} '
+      'ogrenci=${link.studentCloudId} '
+      'ogretmenler=${[for (final k in kadro) '${k.teacherUid}${k.isHomeroom ? '(sinif ogr.)' : ''}']}');
+  return kadro;
 });
 
 /// Veli görünümü: kendi çocuğuna ait durum bildirimleri.

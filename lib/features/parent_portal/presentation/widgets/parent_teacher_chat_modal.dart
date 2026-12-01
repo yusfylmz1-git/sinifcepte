@@ -311,6 +311,9 @@ class _ParentTeacherChatModalState
             teacherUid: widget.teacherUid,
             hatayiBildir: true,
           );
+      debugPrint('TESHIS sohbet oku: sinif=${widget.classCloudId} '
+          'ogrenci=${widget.studentCloudId} ogretmen=${widget.teacherUid} '
+          'mesaj=${list.length}');
       if (!mounted) return;
 
       setState(() {
@@ -337,6 +340,10 @@ class _ParentTeacherChatModalState
       _scrollCtrl.jumpTo(_scrollCtrl.position.maxScrollExtent);
     });
   }
+
+  /// Tekrar denetiminin sohbet anahtarı: sınıf + öğrenci + öğretmen.
+  String get _sohbetAnahtari =>
+      '${widget.classCloudId}|${widget.studentCloudId}|${widget.teacherUid}';
 
   Future<void> _send() async {
     final body = CommunicationIds.clampBody(_bodyCtrl.text.trim());
@@ -368,6 +375,7 @@ class _ParentTeacherChatModalState
     final denetim = ContentGuard.instance.check(
       userId: widget.selfUid,
       body: body,
+      sohbet: _sohbetAnahtari,
     );
 
     if (denetim.blocks) {
@@ -433,6 +441,13 @@ class _ParentTeacherChatModalState
             studentName: widget.studentName,
           );
 
+      // Teşhis (1 Aralık 2026): mesaj nereye yazıldı? Yalnız kimlikler;
+      // ad ve metin yazılmaz. Telefon kaydında "TESHIS" ile aranır.
+      debugPrint('TESHIS mesaj gonder: rol=${widget.asTeacher ? 'ogretmen' : 'veli'} '
+          'sinif=${widget.classCloudId} ogrenci=${widget.studentCloudId} '
+          'ogretmen=${widget.teacherUid} ben=${widget.selfUid} '
+          'sonuc=${hata?.kod ?? 'OK'}');
+
       if (!mounted) return;
 
       if (hata != null) {
@@ -455,6 +470,7 @@ class _ParentTeacherChatModalState
       ContentGuard.instance.recordSent(
         userId: widget.selfUid,
         body: body,
+        sohbet: _sohbetAnahtari,
       );
 
       HapticFeedback.selectionClick();

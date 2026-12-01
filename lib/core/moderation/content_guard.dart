@@ -119,15 +119,26 @@ class ContentGuard {
   /// Son gönderim zamanları (kullanıcı bazında).
   final Map<String, List<DateTime>> _history = {};
 
-  /// Son gönderilen mesaj metni (tekrar kontrolü için).
+  /// Son gönderilen mesaj metni (tekrar kontrolü için), SOHBET başına.
+  ///
+  /// Eskiden kişi başınaydı: veli bir öğretmene "merhaba" yazınca öteki
+  /// öğretmene yazdığı "merhaba" da "aynı mesajı az önce gönderdiniz"
+  /// diye engelleniyordu (1 Aralık 2026, telefonda görüldü).
   final Map<String, String> _lastBody = {};
+
+  static String _tekrarAnahtari(String userId, String? sohbet) =>
+      sohbet == null || sohbet.isEmpty ? userId : '$userId|$sohbet';
 
   /// Mesajı denetler. Gönderimden **önce** çağrılır.
   ///
   /// [userId] hız sınırının kime uygulanacağını belirler.
+  ///
+  /// [sohbet]: tekrar denetimi bu sohbete göre yapılır (aynı metni başka
+  /// birine yazmak tekrar değildir). Hız sınırı yine kişi başınadır.
   ContentCheck check({
     required String userId,
     required String body,
+    String? sohbet,
     DateTime? now,
   }) {
     final text = body.trim();
@@ -138,7 +149,7 @@ class ContentGuard {
     final ts = now ?? DateTime.now();
 
     // 1. Aynı mesaj tekrarı
-    if (_lastBody[userId] == text) {
+    if (_lastBody[_tekrarAnahtari(userId, sohbet)] == text) {
       return const ContentCheck(ContentVerdict.repeated);
     }
 
@@ -169,6 +180,7 @@ class ContentGuard {
   void recordSent({
     required String userId,
     required String body,
+    String? sohbet,
     DateTime? now,
   }) {
     final ts = now ?? DateTime.now();
@@ -178,7 +190,7 @@ class ContentGuard {
     // Bir saatten eski kayıtlar atılır; liste sınırsız büyümemeli.
     liste.removeWhere((t) => ts.difference(t) > const Duration(hours: 1));
 
-    _lastBody[userId] = body.trim();
+    _lastBody[_tekrarAnahtari(userId, sohbet)] = body.trim();
   }
 
   /// Metinde uygunsuz ifade var mı? Varsa bulunan kökü döner.

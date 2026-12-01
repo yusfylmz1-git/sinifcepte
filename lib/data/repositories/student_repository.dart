@@ -84,6 +84,16 @@ class StudentRepository {
     return maps.map((map) => StudentModel.fromMap(map)).toList();
   }
 
+  /// Bu hesabın bütün öğrenci kimlikleri.
+  ///
+  /// Buluttaki veli bağlarından telefonda karşılığı olmayanları bulmak
+  /// için (silinmiş sınıf ya da öğrenci, 1 Aralık 2026).
+  Future<Set<int>> tumOgrenciKimlikleri() async {
+    final db = await _dbHelper.database;
+    final rows = await db.query('students', columns: ['id']);
+    return {for (final r in rows) if (r['id'] is int) r['id'] as int};
+  }
+
   Future<int> updateStudent(StudentModel student) async {
     final isTaken = await isSchoolNumberTaken(
       classId: student.classId,
