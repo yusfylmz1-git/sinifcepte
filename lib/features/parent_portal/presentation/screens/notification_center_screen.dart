@@ -142,7 +142,15 @@ class _NotificationRow extends StatelessWidget {
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: onTap == null ? null : () => onTap!(n),
+        key: ValueKey('bildirim_${n.id}'),
+        // Dokununca bildirim merkezi kapanır, ilgili sohbet ya da duyuru
+        // açılır; geri tuşu Özet'e döner (1 Aralık 2026).
+        onTap: onTap == null
+            ? null
+            : () {
+                Navigator.of(context).pop();
+                onTap!(n);
+              },
         child: Container(
           padding: const EdgeInsets.all(13),
           decoration: BoxDecoration(

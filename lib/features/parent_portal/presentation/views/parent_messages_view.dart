@@ -11,6 +11,7 @@ import '../../providers/parent_token_provider.dart';
 import '../../providers/unread_messages_provider.dart';
 import '../widgets/parent_app_bar.dart';
 import '../widgets/parent_teacher_chat_modal.dart';
+import '../widgets/veli_sohbeti_ac.dart';
 import '../../../../core/utils/name_formatter.dart';
 
 /// Mesajlar sekmesi.
@@ -156,28 +157,12 @@ class _ParentMessagesViewState extends ConsumerState<ParentMessagesView> {
   }
 
   void _openChat(CloudStaffMember teacher, {bool fullScreen = false}) {
-    final identity = ref.read(parentAuthServiceProvider).currentIdentity;
-    if (identity == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Mesaj göndermek için Google ile giriş yapmalısınız.'),
-          backgroundColor: Colors.orange,
-        ),
-      );
-      return;
-    }
-
-    ParentTeacherChatModal.show(
+    veliSohbetiAc(
       context,
-      classCloudId: _child.classCloudId,
-      studentCloudId: _child.studentCloudId,
-      studentName: _child.studentName,
-      parentUserId: identity.uid,
-      selfName: _child.parentName,
-      selfUid: identity.uid,
-      asTeacher: false,
-      counterpartName: teacher.displayTitle,
+      ref,
+      cocuk: _child,
       teacherUid: teacher.teacherUid,
+      ad: teacher.displayTitle,
       meetingDay: teacher.meetingDay,
       meetingTime: teacher.meetingTime,
     );

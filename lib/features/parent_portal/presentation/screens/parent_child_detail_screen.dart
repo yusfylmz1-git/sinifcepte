@@ -12,7 +12,7 @@ import '../../data/services/messaging_window.dart';
 import '../../providers/cloud_communication_provider.dart';
 import '../../providers/parent_token_provider.dart';
 import '../widgets/bildir_penceresi.dart';
-import '../widgets/parent_teacher_chat_modal.dart';
+import '../widgets/veli_sohbeti_ac.dart';
 
 /// Bir çocuğun detay ekranı.
 ///
@@ -23,7 +23,11 @@ import '../widgets/parent_teacher_chat_modal.dart';
 class ParentChildDetailScreen extends ConsumerStatefulWidget {
   final ParentLinkModel child;
 
-  const ParentChildDetailScreen({super.key, required this.child});
+  /// Açılışta seçili sekme: 0 Duyurular, 1 Öğretmenler, 2 Bildirimlerim
+  /// (bildirim merkezinden gelince ilgili sekme açılır).
+  final int ilkSekme;
+
+  const ParentChildDetailScreen({super.key, required this.child, this.ilkSekme = 0});
 
   @override
   ConsumerState<ParentChildDetailScreen> createState() =>
@@ -33,7 +37,8 @@ class ParentChildDetailScreen extends ConsumerStatefulWidget {
 class _ParentChildDetailScreenState
     extends ConsumerState<ParentChildDetailScreen>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 3, vsync: this);
+  late final TabController _tabs =
+      TabController(length: 3, vsync: this, initialIndex: widget.ilkSekme.clamp(0, 2));
 
   @override
   void dispose() {
@@ -585,28 +590,12 @@ class _TeachersTab extends ConsumerWidget {
     WidgetRef ref,
     CloudStaffMember teacher,
   ) {
-    final identity = ref.read(parentAuthServiceProvider).currentIdentity;
-    if (identity == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Mesaj göndermek için Google ile giriş yapmalısınız.'),
-          backgroundColor: Colors.orange,
-        ),
-      );
-      return;
-    }
-
-    ParentTeacherChatModal.show(
+    veliSohbetiAc(
       context,
-      classCloudId: child.classCloudId,
-      studentCloudId: child.studentCloudId,
-      studentName: child.studentName,
-      parentUserId: identity.uid,
-      selfName: child.parentName,
-      selfUid: identity.uid,
-      asTeacher: false,
-      counterpartName: teacher.displayTitle,
+      ref,
+      cocuk: child,
       teacherUid: teacher.teacherUid,
+      ad: teacher.displayTitle,
       meetingDay: teacher.meetingDay,
       meetingTime: teacher.meetingTime,
     );

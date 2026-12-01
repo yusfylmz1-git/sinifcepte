@@ -8,6 +8,7 @@ import '../../data/models/parent_link_model.dart';
 import '../../providers/parent_token_provider.dart';
 import '../screens/parent_student_connect_screen.dart';
 import '../widgets/parent_app_bar.dart';
+import '../widgets/cikis_onayi.dart';
 import '../../../auth_profile/providers/user_role_provider.dart';
 import '../widgets/help_support_modal.dart';
 import '../../../auth_profile/presentation/screens/hesap_silme_ekrani.dart';
@@ -247,28 +248,8 @@ class ParentProfileView extends ConsumerWidget {
   }
 
   Future<void> _confirmSignOut(BuildContext context, WidgetRef ref) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Çıkış Yapılsın mı?'),
-        content: const Text(
-          'Hesabınızdan çıkacaksınız. Çocuk bağlantılarınız silinmez; '
-          'tekrar giriş yaptığınızda kaldığınız yerden devam edersiniz.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Vazgeç'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Çıkış Yap'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true || !context.mounted) return;
+    final confirmed = await cikisOnayiSor(context);
+    if (!confirmed || !context.mounted) return;
 
     await ref.read(parentAuthServiceProvider).signOut();
 

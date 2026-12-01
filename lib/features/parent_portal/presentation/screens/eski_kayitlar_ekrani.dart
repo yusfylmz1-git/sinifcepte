@@ -1,0 +1,185 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_fonts.dart';
+import '../../../../shared/widgets/custom_app_bar.dart';
+import '../../../../shared/widgets/gruplu_liste.dart';
+import '../../providers/gelen_kutusu_provider.dart';
+import '../widgets/sohbet_satiri.dart';
+
+/// Eski kayıtlar: telefonda artık olmayan (silinmiş) sınıf ya da
+/// öğrenciye bağlı kalmış veliler ve onların yazışmaları (1 Aralık 2026).
+///
+/// ## Neden ayrı ekran
+/// Eskiden bu sınıflar gelen kutusunda "5-A (eski kayıt)" çipiyle bugünkü
+/// sınıfların arasına karışıyordu. Kullanıcı: "eski kayıtları tuttuğumuz
+/// bir sekme olmalı, orada listelenmeli." Gelen kutusunda ve Veliler
+/// sayfasında yalnız buraya götüren tek satır kalır; o satır da eski kayıt
+/// yoksa hiç çizilmez.
+///
+/// Yazışmalar okunur (veli oraya yazdıysa mesaj kaybolmasın); bağlar
+/// kaldırılınca veli kendi ekranında "yeni kod isteyin" uyarısını görür.
+class EskiKayitlarEkrani extends ConsumerWidget {
+  const EskiKayitlarEkrani({super.key});
+
+  static Future<void> ac(BuildContext context) => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const EskiKayitlarEkrani()),
+      );
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final baglar = ref.watch(sahipsizVeliBaglariProvider);
+    final sohbetler = ref.watch(gelenKutusuProvider).valueOrNull?.eskiSohbetler ?? const [];
+    final sahipsiz = baglar.valueOrNull?.sahipsiz ?? const [];
+    final soluk = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+
+    return Scaffold(
+      backgroundColor: isDark ? AppColors.darkBackground : const Color(0xFFF8FAFC),
+      appBar: const CustomAppBar(
+        title: 'Eski kayıtlar',
+        subtitle: 'Silinmiş sınıf ve öğrencilere bağlı veliler',
+      ),
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(sahipsizVeliBaglariProvider);
+            ref.invalidate(gelenKutusuProvider);
+          },
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
+            children: [
+              if (baglar.isLoading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 32),
+                  child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
+                )
+              else if (sahipsiz.isEmpty && sohbetler.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Text(
+                    'Eski kayıt yok. Bir sınıfı ya da öğrenciyi sildiğinizde bağlı '
+                    'veliler kendiliğinden ayrılır; ayrılamayanlar burada görünür.',
+                    key: const ValueKey('eski_kayit_yok'),
+                    textAlign: TextAlign.center,
+                    style: AppFonts.outfit(fontSize: 13, height: 1.45, color: soluk),
+                  ),
+                )
+              else ...[
+                Text(
+                  'Bu veliler telefonunuzda olmayan bir öğrenci kaydına bağlı; '
+                  'yazdıkları bugünkü sınıflarınıza düşmez. Bağlantıyı kaldırın ve '
+                  'veliye yeni kod verin. Telefon değiştirdiyseniz önce yedeğinizi '
+                  'geri yükleyin.',
+                  style: AppFonts.outfit(fontSize: 12.5, height: 1.45, color: soluk),
+                ),
+                if (sohbetler.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  const GrupBasligi('YAZIŞMALAR'),
+                  const SizedBox(height: 7),
+                  sohbetKutusu([
+                    for (final o in sohbetler)
+                      SohbetSatiri(ozet: o, onTap: () => ogretmenSohbetiAc(context, ref, o)),
+                  ]),
+                ],
+                if (sahipsiz.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  GrupBasligi('BAĞLI VELİLER', etiket: '${sahipsiz.length}'),
+                  const SizedBox(height: 7),
+                  GrupKutusu(
+                    key: const ValueKey('sahipsiz_veli_karti'),
+                    satirlar: [
+                      for (final b in sahipsiz)
+                        GrupSatiri(
+                          ikon: Icons.person_off_outlined,
+                          ad: b.bag.studentName.isEmpty ? 'Öğrenci' : b.bag.studentName,
+                          alt: [
+                            '${b.bag.relation}${b.bag.parentName.isEmpty ? '' : ': ${b.bag.parentName}'}',
+                            if (b.bag.className.isNotEmpty) b.bag.className,
+                          ].join(' · '),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      key: const ValueKey('sahipsiz_kaldir'),
+                      onPressed: () => _kaldir(context, ref, baglar.requireValue),
+                      icon: const Icon(Icons.link_off_rounded, size: 18),
+                      label: const Text('Bağlantıları kaldır'),
+                    ),
+                  ),
+                ],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _kaldir(BuildContext context, WidgetRef ref, SahipsizBaglar baglar) async {
+    final onay = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Bağlantılar kaldırılsın mı?'),
+        content: Text(
+          '${baglar.sahipsiz.length} veli bağlantısı ve kodu kapatılacak. '
+          'Veliler mesajlaşmaya devam etmek için sizden yeni kod ister.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Vazgeç')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Kaldır')),
+        ],
+      ),
+    );
+    if (onay != true || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final sonuc = await sahipsizBaglariKaldir(ref, baglar);
+    messenger.showSnackBar(SnackBar(
+      content: Text(sonuc.hataVar
+          ? '${sonuc.kaldirilan} bağlantı kaldırıldı; bazıları kaldırılamadı. '
+              'Aşağı çekip yeniden deneyin.'
+          : '${sonuc.kaldirilan} bağlantı kaldırıldı. Velilere sınıfın Veliler '
+              'sayfasından yeni kod verebilirsiniz.'),
+    ));
+  }
+}
+
+/// "Eski kayıtlar · 2 veli" satırı: eski kayıt yoksa hiç çizilmez.
+///
+/// Gelen kutusunun ve Veliler sayfasının dibinde durur.
+class EskiKayitlarSatiri extends ConsumerWidget {
+  const EskiKayitlarSatiri({super.key, this.ustBosluk = 18});
+
+  /// Satır görünürse üstünde bırakılan boşluk.
+  final double ustBosluk;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sahipsiz = ref.watch(sahipsizVeliBaglariProvider).valueOrNull?.sahipsiz ?? const [];
+    final d = ref.watch(gelenKutusuProvider).valueOrNull;
+    final sohbet = d?.eskiSohbetler.length ?? 0;
+    final okunmamis = d?.eskiOkunmamis ?? 0;
+    if (sahipsiz.isEmpty && sohbet == 0) return const SizedBox.shrink();
+    return Padding(
+      padding: EdgeInsets.only(top: ustBosluk),
+      child: GrupKutusu(satirlar: [
+        GrupSatiri(
+          key: const ValueKey('eski_kayitlar'),
+          ikon: Icons.inventory_2_outlined,
+          ad: 'Eski kayıtlar',
+          alt: [
+            if (sahipsiz.isNotEmpty) '${sahipsiz.length} veli silinmiş kayda bağlı',
+            if (okunmamis > 0) '$okunmamis okunmamış mesaj' else if (sohbet > 0) '$sohbet yazışma',
+          ].join(' · '),
+          uyari: okunmamis > 0 || sahipsiz.isNotEmpty,
+          onTap: () => EskiKayitlarEkrani.ac(context),
+        ),
+      ]),
+    );
+  }
+}

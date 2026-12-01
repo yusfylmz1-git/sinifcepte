@@ -20,11 +20,15 @@ import 'package:sinifcepte/features/classes/providers/absence_followup_provider.
 import 'package:sinifcepte/features/classes/screens/class_list_screen.dart';
 import 'package:sinifcepte/features/classes/screens/sinif_evraklari_ekrani.dart';
 import 'package:sinifcepte/features/classes/screens/student_list_screen.dart';
+import 'package:sinifcepte/features/parent_portal/data/gelen_kutusu.dart';
 import 'package:sinifcepte/features/parent_portal/data/models/parent_link_model.dart';
 import 'package:sinifcepte/features/parent_portal/data/repositories/cloud_communication_repository.dart';
+import 'package:sinifcepte/features/parent_portal/data/repositories/cloud_token_repository.dart';
+import 'package:sinifcepte/features/parent_portal/presentation/screens/eski_kayitlar_ekrani.dart';
 import 'package:sinifcepte/features/parent_portal/presentation/screens/sinif_velileri_ekrani.dart';
 import 'package:sinifcepte/features/parent_portal/presentation/widgets/duyuru_penceresi.dart';
 import 'package:sinifcepte/features/parent_portal/providers/cloud_communication_provider.dart';
+import 'package:sinifcepte/features/parent_portal/providers/gelen_kutusu_provider.dart';
 import 'package:sinifcepte/features/parent_portal/providers/parent_token_provider.dart';
 
 /// Sadeleştirme 3. aşama: sınıf tek kavram, Veliler tek sayfa (18 Ekim 2026).
@@ -93,18 +97,33 @@ void main() {
   group('Veliler sayfası (tek sayfa)', () {
     late _SahteBulut bulut;
 
-    Future<ProviderContainer> ac(WidgetTester tester) async {
+    Future<ProviderContainer> ac(
+      WidgetTester tester, {
+      List<SohbetOzeti>? sohbetler,
+      SahipsizBaglar sahipsiz = SahipsizBaglar.bos,
+      bool bekleyenVar = true,
+    }) async {
       tester.view.physicalSize = const Size(1080, 4400);
       tester.view.devicePixelRatio = 2.5;
       addTearDown(tester.view.reset);
       bulut = _SahteBulut();
       final cls = 'cls_${uid}_${rehberlik.id}';
       final kap = ProviderContainer(overrides: [
+        // Gelen kutusu ve eski kayıtlar gerçek buluta gitmesin.
+        gelenKutusuProvider.overrideWith((ref) async => GelenKutusuDurumu(
+              bulutVar: true,
+              siniflar: [GelenKutusuSinifi(classCloudId: cls, ad: '5-A', kendi: true, aciklama: '')],
+              sohbetler: sohbetler ?? [_sohbet(cls)],
+              randevular: const [],
+              bildirimler: const [],
+              eksik: false,
+            )),
+        sahipsizVeliBaglariProvider.overrideWith((ref) async => sahipsiz),
         teacherProfileProvider.overrideWith((ref) => _SahteProfil(uid)),
         cloudCommunicationRepositoryProvider.overrideWithValue(bulut),
         classLinkedParentsProvider(rehberlik).overrideWith((ref) async => [_bag()]),
-        classAppointmentsCloudProvider(cls).overrideWith((ref) async => [_randevu()]),
-        classStatusReportsCloudProvider(cls).overrideWith((ref) async => [_bildirim()]),
+        classAppointmentsCloudProvider(cls).overrideWith((ref) async => bekleyenVar ? [_randevu()] : []),
+        classStatusReportsCloudProvider(cls).overrideWith((ref) async => bekleyenVar ? [_bildirim()] : []),
         classStaffProvider(cls).overrideWith((ref) async => const [
               CloudStaffMember(teacherUid: uid, teacherName: 'Sınıf Öğretmeni', branch: 'Türkçe', isHomeroom: true),
               CloudStaffMember(teacherUid: 'matUid2', teacherName: 'Ahmet Yılmaz', branch: 'Matematik'),
@@ -127,16 +146,26 @@ void main() {
       expect(find.byType(TabBar), findsNothing, reason: 'iç içe sekme yok');
       expect(find.byType(BottomNavigationBar), findsNothing);
 
-      // DEG-9 (30 Ekim 2026): gruplu liste; bağlantı kartı en üstte.
+      // 1 Aralık 2026: mesajlar en üstte ("veliler e basınca gelen kutusu
+      // en başta olmalı"); veli kodları VELİLER grubunda.
+      double ust(Finder f) => tester.getTopLeft(f).dy;
       final y = [
-        tester.getTopLeft(find.byKey(const ValueKey('veli_baglanti_ozeti'))).dy,
-        for (final t in ['DUYURULAR', 'YANIT BEKLEYENLER', 'İLETİŞİM', 'DERSE GİREN ÖĞRETMENLER'])
-          tester.getTopLeft(find.text(t)).dy,
+        for (final t in ['MESAJLAR', 'YANIT BEKLEYENLER', 'DUYURULAR', 'VELİLER'])
+          ust(find.text(t)),
+        ust(find.byKey(const ValueKey('veli_baglanti_ozeti'))),
+        ust(find.text('DERSE GİREN ÖĞRETMENLER')),
       ];
       for (var i = 1; i < y.length; i++) {
-        expect(y[i], greaterThan(y[i - 1]), reason: 'bölüm sırası');
+        expect(y[i], greaterThan(y[i - 1]), reason: 'bölüm sırası ($i)');
       }
       expect(find.text('2 yeni'), findsOneWidget, reason: 'bekleyen bildirim + randevu');
+      // Yazışma satırı: veli adı (yakınlık eki atılır), öğrenci, son mesaj.
+      expect(find.text('Fatma YILMAZ'), findsOneWidget);
+      expect(find.text('Yarın gelemeyecek'), findsOneWidget);
+      expect(find.text('2 okunmamış'), findsOneWidget, reason: 'MESAJLAR etiketi');
+      expect(find.byKey(const ValueKey('veliler_yeni_mesaj')), findsOneWidget);
+      expect(find.byKey(const ValueKey('eski_kayitlar')), findsNothing, reason: 'eski kayıt yok');
+      expect(find.text('Gelen kutusu'), findsNothing, reason: 'eski "gelen kutusu" satırı kalktı');
       expect(find.text('1 öğrencinin velisi bağlanmadı · kodunu verin'), findsOneWidget);
       // Eski görünüm: iki büyük düğme, "Gönderilenler", "Veli bağlantıları" başlığı.
       expect(find.byType(ElevatedButton), findsNothing);
@@ -155,6 +184,65 @@ void main() {
       expect(find.text('Veli kodları'), findsOneWidget);
       expect(find.text('Veli rehberi'), findsOneWidget);
       await bekle(tester);
+    });
+
+    testWidgets('bekleyen ve yazışma yoksa: YANIT BEKLEYENLER çizilmez, "Henüz yazışma yok"', (tester) async {
+      await ac(tester, sohbetler: const [], bekleyenVar: false);
+      await bekle(tester);
+      expect(find.text('YANIT BEKLEYENLER'), findsNothing);
+      expect(find.text('Henüz yazışma yok'), findsOneWidget);
+      expect(find.byKey(const ValueKey('veliler_yeni_mesaj')), findsOneWidget);
+      expect(find.byKey(const ValueKey('veliler_gecmis')), findsOneWidget, reason: 'geçmiş VELİLER grubunda');
+    });
+
+    testWidgets('beşten çok yazışma: ilk beşi ve "Bütün yazışmalar"', (tester) async {
+      final cls = 'cls_${uid}_${rehberlik.id}';
+      await ac(tester, sohbetler: [
+        for (var i = 0; i < 7; i++)
+          _sohbet(cls, ogrenci: 'stu$i', veli: 'Anne: Veli $i', simdi: DateTime.now().subtract(Duration(minutes: i))),
+      ]);
+      await bekle(tester);
+      expect(find.text('Veli 0'), findsOneWidget, reason: 'en yeni');
+      expect(find.text('Veli 4'), findsOneWidget);
+      expect(find.text('Veli 5'), findsNothing);
+      expect(find.byKey(const ValueKey('veliler_tum_yazismalar')), findsOneWidget);
+      expect(find.text('7 yazışma'), findsOneWidget);
+    });
+
+    testWidgets('KRITIK: eski kayıt varsa en dipte tek satır; dokununca Eski kayıtlar ekranı', (tester) async {
+      final eski = BulutVeliBagi(
+        bag: ParentLinkModel(
+          id: 'eski1',
+          parentUserId: 'veliUid9',
+          parentName: 'Hatice KARA',
+          studentId: 99,
+          studentName: 'Can KARA',
+          studentNumber: 9,
+          schoolId: 'okul1',
+          schoolName: 'Okul',
+          classId: 99,
+          className: '7-C',
+          linkedAt: DateTime(2026, 9, 1),
+          linkedViaTokenCode: 'kod9',
+          classCloudId: 'cls_${uid}_99',
+          studentCloudId: 'stu_${uid}_99',
+        ),
+        codeHash: 'h9',
+      );
+      await ac(tester, sahipsiz: SahipsizBaglar(hepsi: [eski], sahipsiz: [eski]));
+      await bekleKadar(tester, () => find.byKey(const ValueKey('eski_kayitlar')).evaluate().isNotEmpty);
+      expect(find.text('1 veli silinmiş kayda bağlı'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('eski_kayitlar'))).dy,
+        greaterThan(tester.getTopLeft(find.text('DERSE GİREN ÖĞRETMENLER')).dy),
+        reason: 'en dipte',
+      );
+      await tester.tap(find.byKey(const ValueKey('eski_kayitlar')));
+      await bekleKadar(tester, () => find.byType(EskiKayitlarEkrani).evaluate().isNotEmpty);
+      await bekle(tester);
+      expect(find.text('Can KARA'), findsOneWidget);
+      expect(find.text('Anne: Hatice KARA · 7-C'), findsOneWidget);
+      expect(find.byKey(const ValueKey('sahipsiz_kaldir')), findsOneWidget);
     });
 
     testWidgets('KRITIK: bekleyen randevu onaylanır, bildirim "görüldü" yapılır', (tester) async {
@@ -404,6 +492,24 @@ void main() {
     expect(s.contains('SinifKadrosuBolumu('), isTrue, reason: 'kadro sayfanın içinde');
   });
 }
+
+SohbetOzeti _sohbet(
+  String cls, {
+  String ogrenci = 'stu1',
+  String veli = 'Anne: Fatma YILMAZ',
+  DateTime? simdi,
+}) =>
+    SohbetOzeti(
+      classCloudId: cls,
+      studentCloudId: ogrenci,
+      parentUserId: 'veli_$ogrenci',
+      studentName: 'Ali YILMAZ',
+      parentName: veli,
+      sonMesaj: 'Yarın gelemeyecek',
+      sonZaman: simdi ?? DateTime.now(),
+      sonYazanVeli: true,
+      okunmamis: 2,
+    );
 
 ParentLinkModel _bag() => ParentLinkModel(
       id: 'bag1',

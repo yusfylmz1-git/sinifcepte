@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_fonts.dart';
+import '../../../../core/utils/name_formatter.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../data/moderasyon.dart';
@@ -108,13 +109,12 @@ class ParentTeacherChatModal extends ConsumerStatefulWidget {
     String meetingDay = '',
     String meetingTime = '',
   }) {
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      // Alt sayfanın kendi ScaffoldMessenger'ı: sayfanınki SnackBar'ı alt
-      // sayfanın ARKASINDA gösteriyordu; "görüşme saati dışında",
-      // "gönderilemedi", "engellendi" uyarıları görünmüyordu (18 Ekim 2026).
+    // Tam sayfa (1 Aralık 2026): eskiden yarım ekran alt sayfaydı;
+    // kullanıcı "mesajlar WhatsApp hissi vermeli" dedi.
+    return Navigator.of(context).push<void>(MaterialPageRoute<void>(
+      // Sayfanın kendi ScaffoldMessenger'ı: "görüşme saati dışında",
+      // "gönderilemedi", "engellendi" uyarıları sohbetin içinde görünsün
+      // (18 Ekim 2026'da alt sayfanın arkasında kalıyorlardı).
       builder: (_) => ScaffoldMessenger(
         child: ParentTeacherChatModal(
           classCloudId: classCloudId,
@@ -130,7 +130,7 @@ class ParentTeacherChatModal extends ConsumerStatefulWidget {
           meetingTime: meetingTime,
         ),
       ),
-    );
+    ));
   }
 
   @override
@@ -513,141 +513,177 @@ class _ParentTeacherChatModalState
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    // `MediaQuery.of(context)` TÜM MediaQuery değişimlerine abone olur.
-    // Klavye açılırken `viewInsets` her karede değiştiği için bu, ekranın
-    // saniyede 60 kez baştan çizilmesine yol açıyordu — klavye "yavaş
-    // açılıyor" hissinin sebebi buydu.
-    //
-    // Hedefli izleyiciler yalnızca ilgili değer değiştiğinde yeniden
-    // çizer.
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final r = _SohbetRenkleri(isDark);
 
     final content = Column(
       children: [
         _buildHeader(isDark),
-        const Divider(height: 1),
         Expanded(child: _buildBody(isDark)),
         _buildComposer(isDark),
       ],
     );
 
-    // Panel modunda (geniş ekran, sağ bölme) sabit yükseklik ve yuvarlak
-    // üst köşeler istemiyoruz: bileşen bulunduğu alanı doldurur.
+    // Panel modunda (geniş ekran, sağ bölme) bileşen bulunduğu alanı
+    // doldurur; tam sayfada kendi Scaffold'u olur.
     if (!widget.asSheet) {
-      return Container(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        child: content,
-      );
+      return ColoredBox(color: r.duvar, child: content);
     }
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottomInset),
-      child: Container(
-        height: MediaQuery.sizeOf(context).height * 0.8,
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1E293B) : Colors.white,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        // SnackBar bu Scaffold'da, alt sayfanın içinde görünür (`show`
-        // alt sayfaya kendi ScaffoldMessenger'ını verir). Klavye payı
-        // yukarıda verildi; Scaffold ikinci kez kaydırmasın.
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          resizeToAvoidBottomInset: false,
-          body: content,
+    // Tam sayfa (1 Aralık 2026): eskiden yarım ekran bir alt sayfaydı.
+    // Kullanıcı "mesajlar WhatsApp hissi vermeli" dedi. Klavye payını
+    // Scaffold kendisi verir. SnackBar bu Scaffold'da görünür (`show`
+    // sayfaya kendi ScaffoldMessenger'ını verir).
+    return Scaffold(
+      backgroundColor: r.duvar,
+      body: SafeArea(bottom: false, child: content),
+    );
+  }
+
+  /// Karşı tarafın adını unvan/yakınlıktan ayırır.
+  ///
+  /// Gelen biçimler: "Anne: Ayşe AKBAY" (öğretmen görünümü) ve
+  /// "Yusuf YILMAZ — Sınıf Öğretmeni" (veli görünümü). Başlıkta yalnız ad
+  /// durur, unvan alt satıra iner; baş harfler de yalnız addan çıkar.
+  static ({String ad, String rol}) _adVeRol(String metin) {
+    final t = metin.trim();
+    final tire = t.indexOf(' — ');
+    if (tire > 0) return (ad: t.substring(0, tire).trim(), rol: t.substring(tire + 3).trim());
+    final iki = t.indexOf(': ');
+    if (iki > 0) return (ad: t.substring(iki + 2).trim(), rol: t.substring(0, iki).trim());
+    return (ad: t, rol: '');
+  }
+
+  /// Ad soyadın baş harfleri ("Yusuf YILMAZ" → "YY").
+  static String _basHarfler(String ad) {
+    final parcalar = ad.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parcalar.isEmpty) return '?';
+    final ilk = parcalar.first.characters.first;
+    final son = parcalar.length > 1 ? parcalar.last.characters.first : '';
+    return (ilk + son).toUpperTr();
+  }
+
+  Widget _buildHeader(bool isDark) {
+    final r = _SohbetRenkleri(isDark);
+    final kisi = _adVeRol(widget.counterpartName);
+    final altSatir = [
+      if (kisi.rol.isNotEmpty) kisi.rol,
+      '${widget.studentName} hakkında',
+    ].join(' · ');
+    return Material(
+      color: r.baslik,
+      elevation: 0.5,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(widget.asSheet ? 4 : 14, 8, 4, 8),
+        child: Row(
+          children: [
+            if (widget.asSheet)
+              IconButton(
+                tooltip: 'Geri',
+                icon: Icon(Icons.arrow_back_rounded, color: r.yazi),
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+            CircleAvatar(
+              radius: 19,
+              backgroundColor: AppColors.primary.withValues(alpha: isDark ? 0.45 : 0.18),
+              child: Text(
+                _basHarfler(kisi.ad),
+                style: AppFonts.outfit(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: isDark ? Colors.white : AppColors.primary,
+                ),
+              ),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    kisi.ad,
+                    style: AppFonts.outfit(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w700,
+                      color: r.yazi,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    altSatir,
+                    style: AppFonts.outfit(fontSize: 12, color: r.saat),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              icon: Icon(Icons.refresh_rounded, size: 21, color: r.yazi),
+              tooltip: 'Yenile',
+              onPressed: _loading ? null : _loadMessages,
+            ),
+            PopupMenuButton<String>(
+              key: const ValueKey('sohbet_menu'),
+              tooltip: 'Bildir veya engelle',
+              icon: Icon(Icons.more_vert_rounded, size: 21, color: r.yazi),
+              onSelected: (secim) {
+                if (secim == 'bildir') _bildir();
+                if (secim == 'engelle') _engelleSor();
+                if (secim == 'kaldir') _engelDegistir(false);
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                  key: ValueKey('sohbet_bildir'),
+                  value: 'bildir',
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.flag_outlined, size: 20),
+                    title: Text('Mesaj bildir'),
+                  ),
+                ),
+                PopupMenuItem(
+                  key: const ValueKey('sohbet_engel'),
+                  value: _engel.benEngelledim ? 'kaldir' : 'engelle',
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      _engel.benEngelledim ? Icons.lock_open_rounded : Icons.block_rounded,
+                      size: 20,
+                    ),
+                    title: Text(_engel.benEngelledim ? 'Engeli kaldır' : 'Engelle'),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildHeader(bool isDark) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 8, 12),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(9),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.15),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              widget.asTeacher
-                  ? Icons.family_restroom_rounded
-                  : Icons.co_present_rounded,
-              color: AppColors.primary,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  widget.counterpartName,
-                  style: AppFonts.outfit(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  '${widget.studentName} hakkında',
-                  style: AppFonts.outfit(fontSize: 11.5, color: Colors.grey),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded, size: 20),
-            tooltip: 'Yenile',
-            onPressed: _loading ? null : _loadMessages,
-          ),
-          PopupMenuButton<String>(
-            key: const ValueKey('sohbet_menu'),
-            tooltip: 'Bildir veya engelle',
-            icon: const Icon(Icons.more_vert_rounded, size: 20),
-            onSelected: (secim) {
-              if (secim == 'bildir') _bildir();
-              if (secim == 'engelle') _engelleSor();
-              if (secim == 'kaldir') _engelDegistir(false);
-            },
-            itemBuilder: (_) => [
-              const PopupMenuItem(
-                key: ValueKey('sohbet_bildir'),
-                value: 'bildir',
-                child: ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.flag_outlined, size: 20),
-                  title: Text('Mesaj bildir'),
-                ),
-              ),
-              PopupMenuItem(
-                key: const ValueKey('sohbet_engel'),
-                value: _engel.benEngelledim ? 'kaldir' : 'engelle',
-                child: ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(
-                    _engel.benEngelledim ? Icons.lock_open_rounded : Icons.block_rounded,
-                    size: 20,
-                  ),
-                  title: Text(_engel.benEngelledim ? 'Engeli kaldır' : 'Engelle'),
-                ),
-              ),
-            ],
-          ),
-          IconButton(
-            icon: const Icon(Icons.close_rounded),
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-        ],
+  /// Duvarın ortasında küçük bilgi etiketi (gün ayracı, boş sohbet).
+  Widget _ortaEtiket(bool isDark, String metin, {Key? key}) {
+    final r = _SohbetRenkleri(isDark);
+    return Center(
+      key: key,
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: r.etiket,
+          borderRadius: BorderRadius.circular(8),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 1, offset: const Offset(0, 1)),
+          ],
+        ),
+        child: Text(
+          metin,
+          textAlign: TextAlign.center,
+          style: AppFonts.outfit(fontSize: 12, height: 1.4, color: r.saat),
+        ),
       ),
     );
   }
@@ -664,16 +700,9 @@ class _ParentTeacherChatModalState
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.cloud_off_rounded, size: 40, color: Colors.grey.shade400),
-              const SizedBox(height: 12),
-              Text(
-                _error!,
-                textAlign: TextAlign.center,
-                style: AppFonts.outfit(fontSize: 13, color: Colors.grey),
-              ),
-              const SizedBox(height: 12),
+              _ortaEtiket(isDark, _error!),
               TextButton.icon(
                 onPressed: _loadMessages,
                 icon: const Icon(Icons.refresh_rounded, size: 16),
@@ -686,34 +715,16 @@ class _ParentTeacherChatModalState
     }
 
     if (_messages.isEmpty) {
-      return Center(
+      return Align(
+        alignment: Alignment.topCenter,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.forum_outlined, size: 42, color: Colors.grey.shade400),
-              const SizedBox(height: 12),
-              Text(
-                'Henüz mesaj yok',
-                style: AppFonts.outfit(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                widget.asTeacher
-                    ? 'Veliye ilk mesajı siz gönderebilirsiniz.'
-                    : 'Öğretmene ${widget.studentName} hakkında ilk mesajı gönderebilirsiniz.',
-                textAlign: TextAlign.center,
-                style: AppFonts.outfit(
-                  fontSize: 12.5,
-                  color: Colors.grey,
-                  height: 1.4,
-                ),
-              ),
-            ],
+          padding: const EdgeInsets.fromLTRB(32, 16, 32, 0),
+          child: _ortaEtiket(
+            isDark,
+            widget.asTeacher
+                ? 'Henüz mesaj yok. Veliye ilk mesajı siz gönderebilirsiniz.'
+                : 'Henüz mesaj yok. Öğretmene ${widget.studentName} hakkında '
+                    'ilk mesajı gönderebilirsiniz.',
           ),
         ),
       );
@@ -722,16 +733,52 @@ class _ParentTeacherChatModalState
     return ListView.builder(
       controller: _scrollCtrl,
       physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
       itemCount: _messages.length,
-      itemBuilder: (context, idx) => _buildBubble(_messages[idx], isDark),
+      itemBuilder: (context, idx) {
+        final m = _messages[idx];
+        final onceki = idx == 0 ? null : _messages[idx - 1];
+        final yeniGun = onceki == null || !_ayniGun(onceki.createdAt, m.createdAt);
+        final grupBasi = yeniGun ||
+            onceki.isFromTeacher != m.isFromTeacher ||
+            m.createdAt.difference(onceki.createdAt) > const Duration(minutes: 10);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (yeniGun) _ortaEtiket(isDark, _gunEtiketi(m.createdAt)),
+            _buildBubble(m, isDark, grupBasi: grupBasi),
+          ],
+        );
+      },
     );
   }
 
-  Widget _buildBubble(CloudMessage m, bool isDark) {
+  static bool _ayniGun(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  static const _aylar = [
+    'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
+    'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık',
+  ];
+
+  /// "Bugün", "Dün", "12 Kasım" ya da başka yılsa "12 Kasım 2025".
+  static String _gunEtiketi(DateTime t, {DateTime? simdi}) {
+    final s = simdi ?? DateTime.now();
+    final bugun = DateTime(s.year, s.month, s.day);
+    final gun = DateTime(t.year, t.month, t.day);
+    final fark = bugun.difference(gun).inDays;
+    if (fark == 0) return 'Bugün';
+    if (fark == 1) return 'Dün';
+    final ay = _aylar[t.month - 1];
+    return t.year == s.year ? '${t.day} $ay' : '${t.day} $ay ${t.year}';
+  }
+
+  Widget _buildBubble(CloudMessage m, bool isDark, {required bool grupBasi}) {
+    final r = _SohbetRenkleri(isDark);
     // "Benim mesajım mı?" — rol karşılaştırması yeterli: sohbet birebirdir.
     final isMine = widget.asTeacher ? m.isFromTeacher : !m.isFromTeacher;
-    final timeStr = DateFormat('dd.MM HH:mm').format(m.createdAt);
+    final saat = DateFormat('HH:mm').format(m.createdAt);
+    const yaricap = Radius.circular(10);
 
     return Align(
       alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
@@ -741,53 +788,45 @@ class _ParentTeacherChatModalState
         onLongPress: isMine ? null : () => _bildir(secili: m),
         child: Container(
           constraints: BoxConstraints(
-            maxWidth: MediaQuery.sizeOf(context).width * 0.72,
+            maxWidth: MediaQuery.sizeOf(context).width * 0.78,
           ),
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+          margin: EdgeInsets.only(
+            top: grupBasi ? 8 : 2,
+            left: isMine ? 48 : 0,
+            right: isMine ? 0 : 48,
+          ),
+          padding: const EdgeInsets.fromLTRB(9, 6, 8, 6),
           decoration: BoxDecoration(
-            color: isMine
-                ? AppColors.primary
-                : (isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFF1F5F9)),
+            color: isMine ? r.benim : r.karsi,
+            // Grubun ilk balonunda konuşana bakan köşe sivri: WhatsApp'taki
+            // küçük çıkıntının yerini tutar.
             borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(14),
-              topRight: const Radius.circular(14),
-              bottomLeft: Radius.circular(isMine ? 14 : 4),
-              bottomRight: Radius.circular(isMine ? 4 : 14),
+              topLeft: !isMine && grupBasi ? Radius.zero : yaricap,
+              topRight: isMine && grupBasi ? Radius.zero : yaricap,
+              bottomLeft: yaricap,
+              bottomRight: yaricap,
             ),
+            boxShadow: [
+              BoxShadow(color: Colors.black.withValues(alpha: 0.07), blurRadius: 1, offset: const Offset(0, 1)),
+            ],
           ),
-          child: Column(
-            crossAxisAlignment:
-                isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          // Saat sağ altta: kısa mesajda metnin yanında, uzun mesajda
+          // altında. Metin düz `Text` kalır (ekran okuyucu ve arama için;
+          // görünmez boşluk hilesi metni bozuyordu).
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            spacing: 8,
             children: [
-              if (!isMine && m.authorName.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 3),
-                  child: Text(
-                    m.authorName,
-                    style: AppFonts.outfit(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                ),
               Text(
                 m.body,
-                style: AppFonts.outfit(
-                  fontSize: 13,
-                  height: 1.35,
-                  color: isMine
-                      ? Colors.white
-                      : (isDark ? Colors.white : Colors.black87),
-                ),
+                style: AppFonts.outfit(fontSize: 14.5, height: 1.35, color: r.yazi),
               ),
-              const SizedBox(height: 3),
-              Text(
-                timeStr,
-                style: AppFonts.outfit(
-                  fontSize: 9.5,
-                  color: isMine ? Colors.white70 : Colors.grey,
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  saat,
+                  style: AppFonts.outfit(fontSize: 11, color: r.saat),
                 ),
               ),
             ],
@@ -811,20 +850,20 @@ class _ParentTeacherChatModalState
     } else {
       return null;
     }
+    final r = _SohbetRenkleri(isDark);
     return Container(
       key: const ValueKey('sohbet_engel_seridi'),
       padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
-        border: Border(top: BorderSide(color: isDark ? Colors.white12 : Colors.black12)),
-      ),
+      color: r.baslik,
       child: SafeArea(
         top: false,
         child: Row(
           children: [
-            const Icon(Icons.block_rounded, size: 18, color: Colors.grey),
+            Icon(Icons.block_rounded, size: 18, color: r.saat),
             const SizedBox(width: 10),
-            Expanded(child: Text(metin, style: AppFonts.outfit(fontSize: 12.5, height: 1.4))),
+            Expanded(
+              child: Text(metin, style: AppFonts.outfit(fontSize: 12.5, height: 1.4, color: r.yazi)),
+            ),
             if (_engel.benEngelledim)
               TextButton(
                 key: const ValueKey('sohbet_engeli_kaldir'),
@@ -840,74 +879,68 @@ class _ParentTeacherChatModalState
   Widget _buildComposer(bool isDark) {
     final serit = _engelSeridi(isDark);
     if (serit != null) return serit;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        border: Border(
-          top: BorderSide(
-            color: isDark ? Colors.white12 : Colors.black12,
-          ),
-        ),
-      ),
-      child: SafeArea(
-        top: false,
+    final r = _SohbetRenkleri(isDark);
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Expanded(
-              child: TextField(
-                controller: _bodyCtrl,
-                enabled: !_sending,
-                minLines: 1,
-                maxLines: 4,
-                // Sınır zaten CommunicationIds.clampBody ile uygulanıyordu
-                // ama kullanıcıya gösterilmiyordu: metin sessizce
-                // kırpılıyordu.
-                maxLength: 4000,
-                buildCounter: (_, {required currentLength, required isFocused, maxLength}) =>
-                    currentLength > 3500
-                        ? Text('$currentLength / $maxLength',
-                            style: const TextStyle(fontSize: 11, color: Colors.orange))
-                        : null,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(
-                  hintText: 'Mesajınızı yazın...',
-                  hintStyle: AppFonts.outfit(fontSize: 13, color: Colors.grey),
-                  filled: true,
-                  fillColor: isDark
-                      ? Colors.white.withValues(alpha: 0.06)
-                      : const Color(0xFFF1F5F9),
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(20),
-                    borderSide: BorderSide.none,
-                  ),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: r.kutu,
+                  borderRadius: BorderRadius.circular(24),
+                  boxShadow: [
+                    BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 1, offset: const Offset(0, 1)),
+                  ],
                 ),
-                style: AppFonts.outfit(fontSize: 13),
+                child: TextField(
+                  controller: _bodyCtrl,
+                  enabled: !_sending,
+                  minLines: 1,
+                  maxLines: 5,
+                  // Sınır zaten CommunicationIds.clampBody ile uygulanıyordu
+                  // ama kullanıcıya gösterilmiyordu: metin sessizce
+                  // kırpılıyordu.
+                  maxLength: 4000,
+                  buildCounter: (_, {required currentLength, required isFocused, maxLength}) =>
+                      currentLength > 3500
+                          ? Text('$currentLength / $maxLength',
+                              style: const TextStyle(fontSize: 11, color: Colors.orange))
+                          : null,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: InputDecoration(
+                    hintText: 'Mesaj',
+                    hintStyle: AppFonts.outfit(fontSize: 15, color: r.saat),
+                    border: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                  ),
+                  style: AppFonts.outfit(fontSize: 15, color: r.yazi),
+                ),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             Material(
-              color: AppColors.primary,
+              color: _SohbetRenkleri.gonder,
               shape: const CircleBorder(),
               child: InkWell(
+                key: const ValueKey('sohbet_gonder'),
                 customBorder: const CircleBorder(),
                 onTap: _sending ? null : _send,
-                child: Padding(
-                  padding: const EdgeInsets.all(11),
-                  child: _sending
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(Icons.send_rounded,
-                          color: Colors.white, size: 18),
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Center(
+                    child: _sending
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Icon(Icons.send_rounded, color: Colors.white, size: 21),
+                  ),
                 ),
               ),
             ),
@@ -916,6 +949,27 @@ class _ParentTeacherChatModalState
       ),
     );
   }
+}
+
+/// Sohbet ekranının renkleri (1 Aralık 2026, "WhatsApp hissi").
+///
+/// Düzen ve renk dili WhatsApp'a yakın: bej duvar, sağda açık yeşil
+/// kendi balonun, solda beyaz gelen balon, saat balonun içinde. Koyu
+/// temada aynı düzenin koyu karşılıkları.
+class _SohbetRenkleri {
+  _SohbetRenkleri(this.koyu);
+
+  final bool koyu;
+
+  Color get duvar => koyu ? const Color(0xFF0B141A) : const Color(0xFFEFEAE2);
+  Color get baslik => koyu ? const Color(0xFF202C33) : const Color(0xFFF7F8FA);
+  Color get benim => koyu ? const Color(0xFF005C4B) : const Color(0xFFD9FDD3);
+  Color get karsi => koyu ? const Color(0xFF202C33) : Colors.white;
+  Color get kutu => koyu ? const Color(0xFF2A3942) : Colors.white;
+  Color get etiket => koyu ? const Color(0xFF182229) : const Color(0xFFFFFFFF);
+  Color get yazi => koyu ? const Color(0xFFE9EDEF) : const Color(0xFF111B21);
+  Color get saat => koyu ? const Color(0xFF8696A0) : const Color(0xFF667781);
+  static const gonder = Color(0xFF00A884);
 }
 
 /// Sohbeti alt sayfa olmadan, bulunduğu alanı doldurarak gösterir.

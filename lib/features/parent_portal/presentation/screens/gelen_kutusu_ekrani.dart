@@ -1,16 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/cloud/cloud_ids.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_fonts.dart';
 import '../../../../shared/widgets/custom_app_bar.dart';
 import '../../../../shared/widgets/liste_arama_kutusu.dart';
-import '../../../auth_profile/data/services/teacher_identity.dart';
-import '../../../auth_profile/providers/teacher_profile_provider.dart';
-import '../../data/gelen_kutusu.dart';
 import '../../providers/gelen_kutusu_provider.dart';
-import '../widgets/parent_teacher_chat_modal.dart';
+import '../widgets/sohbet_satiri.dart';
+import 'eski_kayitlar_ekrani.dart';
 import 'sinif_velileri_ekrani.dart';
 
 /// Gelen kutusunda gösterilenler.
@@ -52,28 +49,6 @@ class _GelenKutusuEkraniState extends ConsumerState<GelenKutusuEkrani> {
 
   /// Öğrenci ya da veli adıyla arama.
   String _arama = '';
-
-  Future<void> _sohbetiAc(SohbetOzeti o, GelenKutusuDurumu d) async {
-    final teacher = ref.read(teacherProfileProvider);
-    final uid = TeacherIdentity.resolve(teacher);
-    if (!CloudIds.isValidUid(uid)) return;
-    await ParentTeacherChatModal.show(
-      context,
-      classCloudId: o.classCloudId,
-      studentCloudId: o.studentCloudId,
-      studentName: o.studentName.isEmpty ? 'Öğrenci' : o.studentName,
-      parentUserId: o.parentUserId,
-      selfName: teacher.fullName,
-      selfUid: uid,
-      asTeacher: true,
-      counterpartName: o.parentName.isEmpty ? 'Veli' : o.parentName,
-      teacherUid: uid,
-    );
-    // Sohbet görüldü; öğretmenin bu sırada yazdıkları da bir sonraki
-    // delta okumasıyla özete işlenir.
-    await GelenKutusuDeposu(uid).gorulduIsaretle(o.anahtar);
-    ref.invalidate(gelenKutusuProvider);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -131,10 +106,9 @@ class _GelenKutusuEkraniState extends ConsumerState<GelenKutusuEkrani> {
     ];
     final aranabilir = d.sohbetler.isNotEmpty || d.randevular.isNotEmpty || d.bildirimler.isNotEmpty;
 
-    final sahipsiz = ref.watch(sahipsizVeliBaglariProvider).valueOrNull;
+    // Birden çok sınıf varken ve süzülmemişken satırda sınıf adı da yazar.
+    final sinifYaz = _sinif == null && d.siniflar.length > 1;
     final ogeler = <Widget>[
-      if (sahipsiz != null && sahipsiz.sahipsiz.isNotEmpty)
-        _sahipsizKarti(isDark, sahipsiz),
       _cipler(isDark, d),
       if (d.siniflar.isNotEmpty) _sinifNotu(isDark),
       if (aranabilir)
@@ -155,8 +129,15 @@ class _GelenKutusuEkraniState extends ConsumerState<GelenKutusuEkrani> {
       if (randevu)
         for (final r in randevular)
           _kart(isDark, RandevuKarti(randevu: r.randevu, classCloudId: r.classCloudId)),
-      if (mesajlar)
-        for (final o in sohbetler) _sohbetSatiri(isDark, o, d),
+      if (mesajlar && sohbetler.isNotEmpty)
+        sohbetKutusu([
+          for (final o in sohbetler)
+            SohbetSatiri(
+              ozet: o,
+              sinifAdi: sinifYaz ? d.sinifAdi(o.classCloudId) : '',
+              onTap: () => ogretmenSohbetiAc(context, ref, o),
+            ),
+        ]),
     ];
 
     final bos = (!mesajlar || sohbetler.isEmpty) &&
@@ -173,6 +154,10 @@ class _GelenKutusuEkraniState extends ConsumerState<GelenKutusuEkrani> {
                 : 'Burada gösterilecek bir şey yok.',
       ));
     }
+
+    // Silinmiş sınıf/öğrenci kayıtları ayrı ekranda; burada yalnız oraya
+    // götüren satır (1 Aralık 2026).
+    ogeler.add(const EskiKayitlarSatiri(ustBosluk: 14));
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -257,171 +242,6 @@ class _GelenKutusuEkraniState extends ConsumerState<GelenKutusuEkrani> {
           child: icerik,
         ),
       );
-
-  Widget _sohbetSatiri(bool isDark, SohbetOzeti o, GelenKutusuDurumu d) {
-    final sinif = d.sinifAdi(o.classCloudId);
-    final ogrenci = o.studentName.isEmpty ? 'Öğrenci' : o.studentName;
-    final veli = o.parentName.isEmpty ? 'Veli' : o.parentName;
-    final okunmamis = o.okunmamis > 0;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          key: ValueKey('gk_sohbet_${o.anahtar}'),
-          borderRadius: BorderRadius.circular(12),
-          onTap: () => _sohbetiAc(o, d),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 19,
-                  backgroundColor: AppColors.primary,
-                  child: Text(ogrenci.characters.first,
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        sinif.isEmpty ? ogrenci : '$ogrenci · $sinif',
-                        style: AppFonts.outfit(
-                          fontSize: 13.5,
-                          fontWeight: okunmamis ? FontWeight.w800 : FontWeight.w600,
-                          color: isDark ? Colors.white : const Color(0xFF0F172A),
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        '${o.sonYazanVeli ? veli : 'Siz'}: ${o.sonMesaj}',
-                        style: AppFonts.outfit(
-                          fontSize: 12,
-                          color: okunmamis
-                              ? (isDark ? Colors.white : const Color(0xFF1E293B))
-                              : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                if (okunmamis)
-                  Container(
-                    key: ValueKey('gk_okunmamis_${o.anahtar}'),
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEF4444),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text('${o.okunmamis}',
-                        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
-                  )
-                else
-                  Icon(Icons.chevron_right_rounded, size: 18, color: isDark ? Colors.white38 : Colors.grey),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Silinmiş sınıf ya da öğrenciye bağlı kalmış veliler (1 Aralık 2026).
-  ///
-  /// Bu velilerin mesajları öğretmenin bugünkü sınıflarına düşmüyordu.
-  /// Kart durumu söyler ve bağları kaldırmayı önerir; kaldırılınca veli
-  /// kendi ekranında "yeni kod isteyin" uyarısını görür.
-  Widget _sahipsizKarti(bool isDark, SahipsizBaglar baglar) {
-    final adlar = [
-      for (final b in baglar.sahipsiz)
-        '${b.bag.studentName.isEmpty ? 'Öğrenci' : b.bag.studentName}'
-            ' (${b.bag.relation}${b.bag.parentName.isEmpty ? '' : ': ${b.bag.parentName}'})',
-    ];
-    return Container(
-      key: const ValueKey('sahipsiz_veli_karti'),
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.orange.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.orange.withValues(alpha: 0.45)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${baglar.sahipsiz.length} veli eski bir kayda bağlı',
-            style: AppFonts.outfit(
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
-              color: Colors.orange.shade900,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '${adlar.join(', ')}. Bu bağlantılar telefonunuzdaki sınıf '
-            'listesinde olmayan (silinmiş) bir öğrenci kaydına ait; bu '
-            'velilerin mesajları sınıfınıza düşmez. Kaldırın ve veliye '
-            'yeni referans kodu verin. Telefon değiştirdiyseniz önce '
-            'yedeğinizi geri yükleyin.',
-            style: AppFonts.outfit(
-              fontSize: 12.5,
-              height: 1.45,
-              color: isDark ? Colors.white70 : const Color(0xFF7C2D12),
-            ),
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            key: const ValueKey('sahipsiz_kaldir'),
-            onPressed: () => _sahipsizleriKaldir(baglar),
-            icon: const Icon(Icons.link_off_rounded, size: 18),
-            label: const Text('Bağlantıları kaldır'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _sahipsizleriKaldir(SahipsizBaglar baglar) async {
-    final onay = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Bağlantılar kaldırılsın mı?'),
-        content: Text(
-          '${baglar.sahipsiz.length} veli bağlantısı ve kodu kapatılacak. '
-          'Veliler mesajlaşmaya devam etmek için sizden yeni kod ister.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Vazgeç'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Kaldır'),
-          ),
-        ],
-      ),
-    );
-    if (onay != true || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    final sonuc = await sahipsizBaglariKaldir(ref, baglar);
-    messenger.showSnackBar(SnackBar(
-      content: Text(sonuc.hataVar
-          ? '${sonuc.kaldirilan} bağlantı kaldırıldı; bazıları kaldırılamadı. '
-              'Aşağı çekip yeniden deneyin.'
-          : '${sonuc.kaldirilan} bağlantı kaldırıldı. Velilere sınıfın Veliler '
-              'sayfasından yeni kod verebilirsiniz.'),
-    ));
-  }
 
   Widget _bilgi(bool isDark, String metin, {bool uyari = false}) => Container(
         margin: const EdgeInsets.only(bottom: 8),

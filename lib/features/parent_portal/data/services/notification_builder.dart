@@ -14,7 +14,28 @@ class NotificationBuilder {
   const NotificationBuilder._();
 
   /// Velinin bildirim listesi.
+  ///
+  /// [studentCloudId]: bildirimlerin ait olduğu çocuk; dokununca doğru
+  /// çocuğun sohbeti ya da duyurusu açılır.
   static List<AppNotification> forParent({
+    required List<CloudAnnouncement> announcements,
+    required List<CloudMessage> messages,
+    required List<CloudAppointment> appointments,
+    required DateTime? lastSeenMessages,
+    String? studentCloudId,
+  }) {
+    return AppNotification.sorted([
+      for (final n in _forParent(
+        announcements: announcements,
+        messages: messages,
+        appointments: appointments,
+        lastSeenMessages: lastSeenMessages,
+      ))
+        n.copyWith(studentCloudId: studentCloudId),
+    ]);
+  }
+
+  static List<AppNotification> _forParent({
     required List<CloudAnnouncement> announcements,
     required List<CloudMessage> messages,
     required List<CloudAppointment> appointments,

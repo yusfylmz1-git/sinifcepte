@@ -3,9 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_fonts.dart';
+import '../../data/models/app_notification.dart';
 import '../../data/models/parent_link_model.dart';
+import '../../data/repositories/cloud_communication_repository.dart';
+import '../../data/services/bildirim_hedefi.dart';
 import '../../providers/cloud_communication_provider.dart';
 import '../../providers/parent_token_provider.dart';
+import '../../providers/unread_messages_provider.dart';
+import '../widgets/veli_sohbeti_ac.dart';
 import '../screens/parent_child_detail_screen.dart';
 import '../screens/parent_student_connect_screen.dart';
 import '../widgets/parent_app_bar.dart';
@@ -52,6 +57,7 @@ class ParentSummaryView extends ConsumerWidget {
             await NotificationCenterScreen.show(
               context,
               notifications: list,
+              onTap: (n) => _bildirimeGit(context, ref, n),
               onRefresh: () async {
                 for (final c in children) {
                   ref.invalidate(cloudAnnouncementsProvider(c));
@@ -66,6 +72,7 @@ class ParentSummaryView extends ConsumerWidget {
           child: RefreshIndicator(
             onRefresh: () async {
               ref.invalidate(myConnectedChildrenProvider);
+              ref.invalidate(parentNotificationsProvider(children));
               for (final c in children) {
                 ref.invalidate(cloudAnnouncementsProvider(c));
               }
@@ -99,6 +106,41 @@ class ParentSummaryView extends ConsumerWidget {
         ),
       ],
     );
+  }
+
+  /// Bildirime dokununca ilgili yer açılır: mesajda o öğretmenin sohbeti,
+  /// duyuruda çocuğun Duyurular sekmesi, randevuda Öğretmenler sekmesi.
+  Future<void> _bildirimeGit(BuildContext context, WidgetRef ref, AppNotification n) async {
+    final h = bildirimHedefi(n, children);
+    if (h == null) return;
+    if (h.tur != BildirimHedefTuru.sohbet) {
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => ParentChildDetailScreen(child: h.cocuk, ilkSekme: h.tur.sekme),
+      ));
+      return;
+    }
+    // Görüşme saatleri ve "Matematik — Ad" başlığı kadrodan; okunamazsa
+    // bildirimdeki adla açılır.
+    CloudStaffMember? ogretmen;
+    try {
+      final kadro = await ref.read(cloudClassStaffProvider(h.cocuk).future);
+      ogretmen = kadro.where((s) => s.teacherUid == h.teacherUid).firstOrNull;
+    } catch (_) {}
+    if (!context.mounted) return;
+    await veliSohbetiAc(
+      context,
+      ref,
+      cocuk: h.cocuk,
+      teacherUid: h.teacherUid,
+      ad: ogretmen?.displayTitle ?? h.ad,
+      meetingDay: ogretmen?.meetingDay ?? '',
+      meetingTime: ogretmen?.meetingTime ?? '',
+    );
+    // Mesajlar sekmesinin yaptığı gibi: bu çocuğun mesajları görüldü.
+    await UnreadMessageTracker.markSeen(h.cocuk.studentCloudId);
+    if (!context.mounted) return;
+    ref.invalidate(parentNotificationsProvider(children));
+    ref.invalidate(unreadMessagesTotalProvider(children));
   }
 }
 

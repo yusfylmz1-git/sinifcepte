@@ -33,6 +33,10 @@ class AppNotification {
   /// Dokununca gidilecek yer için bağlam (öğrenci, sınıf, öğretmen).
   final String? targetId;
 
+  /// Bildirimin ait olduğu çocuk: birden çok çocukta dokununca doğru
+  /// sohbet ya da duyuru açılsın (1 Aralık 2026).
+  final String? studentCloudId;
+
   const AppNotification({
     required this.id,
     required this.kind,
@@ -41,6 +45,7 @@ class AppNotification {
     required this.createdAt,
     this.isRead = false,
     this.targetId,
+    this.studentCloudId,
   });
 
   IconData get icon {
@@ -83,7 +88,7 @@ class AppNotification {
     return '${(diff.inDays / 7).floor()} hafta önce';
   }
 
-  AppNotification copyWith({bool? isRead}) {
+  AppNotification copyWith({bool? isRead, String? studentCloudId}) {
     return AppNotification(
       id: id,
       kind: kind,
@@ -92,6 +97,7 @@ class AppNotification {
       createdAt: createdAt,
       isRead: isRead ?? this.isRead,
       targetId: targetId,
+      studentCloudId: studentCloudId ?? this.studentCloudId,
     );
   }
 

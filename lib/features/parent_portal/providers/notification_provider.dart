@@ -31,6 +31,7 @@ final parentNotificationsProvider =
       messages: messages,
       appointments: appointments,
       lastSeenMessages: lastSeen,
+      studentCloudId: child.studentCloudId,
     ));
   }
 

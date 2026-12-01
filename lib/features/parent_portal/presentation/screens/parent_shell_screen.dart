@@ -19,6 +19,7 @@ import 'parent_student_connect_screen.dart';
 import '../../data/models/parent_token_model.dart';
 import '../../providers/cloud_communication_provider.dart';
 import 'parent_onboarding_screen.dart';
+import '../widgets/cikis_onayi.dart';
 
 /// Velinin ana ekranı: alt bar + dört sekme.
 ///
@@ -400,27 +401,8 @@ class _EmptyChildrenState extends ConsumerWidget {
   const _EmptyChildrenState({required this.isDark});
 
   Future<void> _cikisYap(BuildContext context, WidgetRef ref) async {
-    final onay = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Çıkış yapılsın mı?'),
-        content: const Text(
-          'Bir sonraki açılışta giriş ekranı gelir; yeniden Google ile '
-          'giriş yapmanız gerekir.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Vazgeç'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Çıkış yap'),
-          ),
-        ],
-      ),
-    );
-    if (onay != true || !context.mounted) return;
+    final onay = await cikisOnayiSor(context);
+    if (!onay || !context.mounted) return;
     await ref.read(parentAuthServiceProvider).signOut();
     await ref.read(userRoleProvider.notifier).resetRole();
     if (!context.mounted) return;

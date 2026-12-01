@@ -61,9 +61,13 @@ class GrupBasligi extends StatelessWidget {
 
 /// Bir gruptaki satırlar tek yüzeyde, araları ince çizgi.
 class GrupKutusu extends StatelessWidget {
-  const GrupKutusu({super.key, required this.satirlar});
+  const GrupKutusu({super.key, required this.satirlar, this.cizgiGirintisi = 56});
 
   final List<Widget> satirlar;
+
+  /// Ara çizginin soldan başladığı yer: satır yazısının hizası (simge
+  /// satırında 56; yazışma satırında yuvarlak büyük olduğu için daha içeri).
+  final double cizgiGirintisi;
 
   @override
   Widget build(BuildContext context) {
@@ -80,7 +84,7 @@ class GrupKutusu extends StatelessWidget {
         child: Column(
           children: [
             for (var i = 0; i < satirlar.length; i++) ...[
-              if (i > 0) Divider(height: 1, thickness: 1, indent: 56, color: _cizgi(isDark)),
+              if (i > 0) Divider(height: 1, thickness: 1, indent: cizgiGirintisi, color: _cizgi(isDark)),
               satirlar[i],
             ],
           ],

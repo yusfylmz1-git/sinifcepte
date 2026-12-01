@@ -41,6 +41,11 @@ class GelenKutusuDurumu {
   final List<SinifRandevusu> randevular;
   final List<SinifBildirimi> bildirimler;
 
+  /// Telefonda artık olmayan (silinmiş) sınıf kayıtlarının yazışmaları
+  /// (1 Aralık 2026). Gelen kutusunda değil, "Eski kayıtlar" ekranında
+  /// görünür; veli oraya yazdıysa mesaj kaybolmasın diye okunur.
+  final List<SohbetOzeti> eskiSohbetler;
+
   /// En az bir sınıf okunamadı (internet yok vb.).
   final bool eksik;
 
@@ -51,6 +56,7 @@ class GelenKutusuDurumu {
     required this.randevular,
     required this.bildirimler,
     required this.eksik,
+    this.eskiSohbetler = const [],
   });
 
   static const bulutsuz = GelenKutusuDurumu(
@@ -63,7 +69,8 @@ class GelenKutusuDurumu {
   );
 
   int get okunmamisMesaj => sohbetler.fold(0, (t, s) => t + s.okunmamis);
-  int get rozet => okunmamisMesaj + randevular.length + bildirimler.length;
+  int get eskiOkunmamis => eskiSohbetler.fold(0, (t, s) => t + s.okunmamis);
+  int get rozet => okunmamisMesaj + eskiOkunmamis + randevular.length + bildirimler.length;
 
   String sinifAdi(String classCloudId) =>
       siniflar.where((s) => s.classCloudId == classCloudId).firstOrNull?.ad ?? '';
@@ -199,31 +206,26 @@ final gelenKutusuProvider = FutureProvider<GelenKutusuDurumu>((ref) async {
   }
 
   // Silinmiş sınıfların kutuları da okunur: veli oraya yazdıysa mesaj
-  // kaybolmasın. Uyarı kartı bağları kaldırmayı önerir.
+  // kaybolmasın. Bu yazışmalar gelen kutusunda değil "Eski kayıtlar"
+  // ekranında durur; randevu ve bildirim okunmaz.
+  final eskiSiniflar = <String>{};
   try {
     final sahipsiz = (await ref.watch(sahipsizVeliBaglariProvider.future)).sahipsiz;
     for (final b in sahipsiz) {
       final cls = b.bag.classCloudId;
       if (cls.isEmpty || siniflar.any((s) => s.classCloudId == cls)) continue;
-      siniflar.add(GelenKutusuSinifi(
-        classCloudId: cls,
-        ad: b.bag.className.isEmpty
-            ? 'Silinmiş sınıf'
-            : '${b.bag.className} (eski kayıt)',
-        kendi: false,
-        aciklama: 'Telefonunuzda olmayan eski sınıf kaydı',
-      ));
+      eskiSiniflar.add(cls);
     }
   } catch (e) {
     debugPrint('Sahipsiz veli bağları okunamadı ($e)');
   }
 
   debugPrint('TESHIS gelen kutusu: ogretmen=$uid '
-      'siniflar=${[for (final s in siniflar) s.classCloudId]}');
+      'siniflar=${[for (final s in siniflar) s.classCloudId]} eski=$eskiSiniflar');
   if (await gelenKutusunuEsitle(
     depo: depo,
     bulut: bulut,
-    siniflar: [for (final s in siniflar) s.classCloudId],
+    siniflar: [for (final s in siniflar) s.classCloudId, ...eskiSiniflar],
   )) {
     eksik = true;
   }
@@ -276,13 +278,14 @@ final gelenKutusuProvider = FutureProvider<GelenKutusuDurumu>((ref) async {
     }
   }
 
-  final sohbetler = depo.sohbetler.values.toList()
+  final hepsi = depo.sohbetler.values.toList()
     ..sort((a, b) => b.sonZaman.compareTo(a.sonZaman));
 
   return GelenKutusuDurumu(
     bulutVar: true,
     siniflar: siniflar,
-    sohbetler: sohbetler,
+    sohbetler: [for (final o in hepsi) if (!eskiSiniflar.contains(o.classCloudId)) o],
+    eskiSohbetler: [for (final o in hepsi) if (eskiSiniflar.contains(o.classCloudId)) o],
     randevular: randevular,
     bildirimler: bildirimler,
     eksik: eksik,

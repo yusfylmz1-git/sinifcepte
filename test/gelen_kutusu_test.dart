@@ -15,6 +15,7 @@ import 'package:sinifcepte/features/classes/providers/class_provider.dart';
 import 'package:sinifcepte/features/parent_portal/data/gelen_kutusu.dart';
 import 'package:sinifcepte/features/parent_portal/data/models/parent_link_model.dart';
 import 'package:sinifcepte/features/parent_portal/data/repositories/cloud_communication_repository.dart';
+import 'package:sinifcepte/features/parent_portal/data/repositories/cloud_token_repository.dart';
 import 'package:sinifcepte/features/parent_portal/presentation/screens/gelen_kutusu_ekrani.dart';
 import 'package:sinifcepte/features/parent_portal/presentation/widgets/parent_teacher_chat_modal.dart';
 import 'package:sinifcepte/features/parent_portal/providers/cloud_communication_provider.dart';
@@ -345,8 +346,11 @@ void main() {
       String profilId = _uid,
       List<CloudAppointment> kendiRandevularim = const [],
       List<CloudStatusReport> bildirimler = const [],
+      SahipsizBaglar sahipsiz = SahipsizBaglar.bos,
     }) {
       final kap = ProviderContainer(overrides: [
+        // Eski kayıt sorgusu gerçek buluta gitmesin.
+        sahipsizVeliBaglariProvider.overrideWith((ref) async => sahipsiz),
         teacherProfileProvider.overrideWith((ref) => _SahteProfil(_profil.copyWith(id: profilId))),
         cloudCommunicationRepositoryProvider.overrideWithValue(bulut),
         homeroomClassProvider.overrideWithValue(_rehberlik),
@@ -396,6 +400,48 @@ void main() {
       expect([for (final b in d.bildirimler) b.bildirim.id], ['b1']);
       expect(d.okunmamisMesaj, 2);
       expect(d.rozet, 5);
+    });
+
+    test('KRITIK: silinmiş sınıfın kutusu okunur; yazışması gelen kutusunda değil eski kayıtlarda', () async {
+      // 1 Aralık 2026: eskiden "5-A (eski kayıt)" çipiyle bugünkü sınıfların
+      // arasına karışıyordu; kullanıcı ayrı bir yer istedi. Mesaj yine
+      // kaybolmamalı: kutu okunur, okunmamış sayısı rozete de girer.
+      const eskiCls = 'cls_ogr1_99';
+      final eski = BulutVeliBagi(
+        bag: ParentLinkModel(
+          id: 'eski1',
+          parentUserId: 'veli9',
+          parentName: 'Hatice KARA',
+          studentId: 99,
+          studentName: 'Can KARA',
+          studentNumber: 9,
+          schoolId: 'okul1',
+          schoolName: 'Okul',
+          classId: 99,
+          className: '6-D',
+          linkedAt: DateTime(2026, 9, 1),
+          linkedViaTokenCode: 'kod9',
+          classCloudId: eskiCls,
+          studentCloudId: 'stu_ogr1_99',
+        ),
+        codeHash: 'h9',
+      );
+      final bulut = _SahteBulut()
+        ..sunucu[_cls] = [_mesaj('m1', zaman: _t(10))]
+        ..sunucu[eskiCls] = [
+          _mesaj('e1', zaman: _t(11), stu: 'stu_ogr1_99', veli: 'veli9', ogrenciAdi: 'Can KARA', yazar: 'Hatice KARA'),
+        ];
+      final d = await kapsayici(bulut, sahipsiz: SahipsizBaglar(hepsi: [eski], sahipsiz: [eski]))
+          .read(gelenKutusuProvider.future);
+
+      expect([for (final s in d.siniflar) s.classCloudId], [_cls], reason: 'eski sınıf çip olmaz');
+      expect([for (final o in d.sohbetler) o.classCloudId], [_cls]);
+      expect([for (final o in d.eskiSohbetler) o.studentName], ['Can KARA']);
+      expect(d.eskiOkunmamis, 1);
+      expect(d.rozet, 2, reason: 'eski kutudaki okunmamış da üst çubukta sayılır');
+      expect(bulut.sorgular.any((q) => q.contains(eskiCls)), isTrue, reason: 'eski kutu okundu');
+      expect(bulut.randevuSorgulari.any((q) => q.contains(eskiCls)), isFalse,
+          reason: 'eski sınıfta randevu sorulmaz');
     });
 
     test('kadro sınıfları her açılışta değil, 6 saatte bir sorulur', () async {
@@ -500,13 +546,21 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('ust_gelen_kutusu')));
       await bekleKadar(tester, () => find.byKey(ValueKey('gk_okunmamis_$_anahtar')).evaluate().isNotEmpty);
-      expect(find.text('Ali YILMAZ · 5-A'), findsOneWidget);
-      expect(find.text('Fatma YILMAZ: Hocam ödev ne zaman?'), findsOneWidget);
+      // Yazışma satırı (1 Aralık 2026, WhatsApp hissi): başlıkta veli adı,
+      // altında öğrenci ve son mesaj. Tek sınıf varken sınıf adı yazılmaz.
+      final satir = find.byKey(ValueKey('gk_sohbet_$_anahtar'));
+      expect(find.descendant(of: satir, matching: find.text('Fatma YILMAZ')), findsOneWidget);
+      expect(find.descendant(of: satir, matching: find.text('Ali YILMAZ')), findsOneWidget);
+      expect(find.descendant(of: satir, matching: find.text('Hocam ödev ne zaman?')), findsOneWidget);
 
       await tester.tap(find.byKey(ValueKey('gk_sohbet_$_anahtar')));
       await bekleKadar(tester, () => find.byType(ParentTeacherChatModal).evaluate().isNotEmpty);
       await tester.pump(const Duration(milliseconds: 500));
       Navigator.of(tester.element(find.byType(ParentTeacherChatModal))).pop();
+      // Sohbet tam sayfa (1 Aralık 2026): kapanış geçişi bitene kadar alttaki
+      // gelen kutusu sahne dışında sayılır; önce sohbetin kalkmasını bekle.
+      await bekleKadar(tester, () => find.byType(ParentTeacherChatModal).evaluate().isEmpty);
+      await bekleKadar(tester, () => find.text('Okunmamış mesaj yok').evaluate().isNotEmpty);
       await bekleKadar(tester, () => find.byKey(ValueKey('gk_okunmamis_$_anahtar')).evaluate().isEmpty);
       expect(find.byKey(ValueKey('gk_okunmamis_$_anahtar')), findsNothing);
       expect(find.text('Okunmamış mesaj yok'), findsOneWidget);
@@ -546,14 +600,17 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('7-C'));
       await tester.pump();
-      expect(find.text('Can ÖZ · 7-C'), findsOneWidget);
+      // Tek sınıfa süzülünce satırda sınıf adı tekrar edilmez.
+      expect(find.text('Can ÖZ'), findsOneWidget);
+      expect(find.text('Ali YILMAZ'), findsNothing);
       expect(find.text('Ali YILMAZ · 5-A'), findsNothing);
       expect(find.text(bildirim), findsNothing, reason: 'bildirim 5-A sınıfının');
     });
 
     testWidgets('Veliler sayfasından açılınca yalnız o sınıf', (tester) async {
       await hazirDurumla(tester, const GelenKutusuEkrani(sinif: _kadroCls), _ornekDurum());
-      expect(find.text('Can ÖZ · 7-C'), findsOneWidget);
+      expect(find.text('Can ÖZ'), findsOneWidget);
+      expect(find.text('Ali YILMAZ'), findsNothing);
       expect(find.text('Ali YILMAZ · 5-A'), findsNothing);
       expect(find.text('Konu: Ödev takibi'), findsNothing);
     });

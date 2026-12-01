@@ -13,6 +13,7 @@ import '../../../auth_profile/data/services/teacher_identity.dart';
 import '../../../auth_profile/providers/teacher_profile_provider.dart';
 import '../../../classes/providers/student_provider.dart';
 import '../../../classes/screens/parent_contacts_screen.dart';
+import '../../data/gelen_kutusu.dart';
 import '../../data/models/parent_link_model.dart';
 import '../../data/repositories/cloud_communication_repository.dart';
 import '../../providers/cloud_communication_provider.dart';
@@ -23,6 +24,8 @@ import '../widgets/class_reference_codes_modal.dart';
 import '../widgets/duyuru_penceresi.dart';
 import '../widgets/parent_teacher_chat_modal.dart';
 import '../widgets/sinif_kadrosu_bolumu.dart';
+import '../widgets/sohbet_satiri.dart';
+import 'eski_kayitlar_ekrani.dart';
 import 'gelen_kutusu_ekrani.dart';
 
 /// Rehberlik sınıfının Veliler sayfası: tek sayfa, sekmesiz.
@@ -48,6 +51,14 @@ import 'gelen_kutusu_ekrani.dart';
 /// "ekle" düğmesi yan yana duruyordu. Bölüm sırası korundu; hepsi Rehberlik
 /// Dosyası ile Sınav İşlemleri'nin gruplu listesine geçti. Veli kodları
 /// üstteki bağlantı kartına, veli rehberi İletişim grubuna taşındı.
+///
+/// ## Mesajlar en üstte (1 Aralık 2026)
+/// Kullanıcı: "veliler e basınca gelen kutusu en başta olmalı… mesajlar
+/// whatsapp hissi vermeli." Yazışmalar artık bir satırın arkasında değil,
+/// sayfanın başında satır satır; altında "Yeni mesaj". Yanıt bekleyenler
+/// yalnız bekleyen varken çizilir. Veli kodları, rehber ve randevu geçmişi
+/// VELİLER grubunda. Eski (silinmiş) kayıtlar en dipte tek satır, yalnız
+/// varsa. Sekme yok (DEG-9 kararı sürüyor).
 class SinifVelileriEkrani extends ConsumerWidget {
   final ClassModel classModel;
 
@@ -82,6 +93,8 @@ class SinifVelileriEkrani extends ConsumerWidget {
         child: RefreshIndicator(
           onRefresh: () async {
             if (!bulutVar) return;
+            ref.invalidate(gelenKutusuProvider);
+            ref.invalidate(sahipsizVeliBaglariProvider);
             ref.invalidate(classLinkedParentsProvider(classModel));
             ref.invalidate(classAppointmentsCloudProvider(cls));
             ref.invalidate(classStatusReportsCloudProvider(cls));
@@ -92,7 +105,8 @@ class SinifVelileriEkrani extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
             children: [
               if (bulutVar) ...[
-                _BaglantiKarti(classModel: classModel),
+                _MesajlarBolumu(classModel: classModel, classCloudId: cls),
+                _Bekleyenler(classModel: classModel, classCloudId: cls),
                 const SizedBox(height: 18),
                 const GrupBasligi('DUYURULAR'),
                 const SizedBox(height: 7),
@@ -107,24 +121,24 @@ class SinifVelileriEkrani extends ConsumerWidget {
                   _GonderilenlerSatiri(classModel: classModel),
                 ]),
                 const SizedBox(height: 18),
-                _Bekleyenler(classModel: classModel, classCloudId: cls),
-                const SizedBox(height: 18),
-                const GrupBasligi('İLETİŞİM'),
+                const GrupBasligi('VELİLER'),
                 const SizedBox(height: 7),
                 GrupKutusu(satirlar: [
-                  _GelenKutusuSatiri(classCloudId: cls),
-                  GrupSatiri(
-                    ikon: Icons.edit_note_rounded,
-                    ad: 'Bir veliye yaz',
-                    alt: 'Bağlı veliler; dokununca sohbet açılır',
-                    onTap: () => _git(context, VeliYazismalariEkrani(classModel: classModel)),
-                  ),
+                  _BaglantiSatiri(classModel: classModel),
                   rehber,
+                  GrupSatiri(
+                    key: const ValueKey('veliler_gecmis'),
+                    ikon: Icons.history_rounded,
+                    ad: 'Randevu ve bildirim geçmişi',
+                    alt: 'Yanıtlananlar dahil',
+                    onTap: () => _git(context, VeliGecmisiEkrani(classModel: classModel)),
+                  ),
                 ]),
                 const SizedBox(height: 18),
                 const GrupBasligi('DERSE GİREN ÖĞRETMENLER'),
                 const SizedBox(height: 7),
                 SinifKadrosuBolumu(classModel: classModel),
+                const EskiKayitlarSatiri(),
               ] else ...[
                 _bilgi(
                   isDark,
@@ -183,36 +197,80 @@ Widget _simge(IconData ikon, Color renk, bool isDark) => Container(
 TextStyle? _dugmeYazisi(BuildContext context) =>
     Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 12, fontWeight: FontWeight.w700);
 
-/// "Gelen kutusu · 3 okunmamış" satırı (bu sınıfın mesajları).
-class _GelenKutusuSatiri extends ConsumerWidget {
+/// MESAJLAR: bu sınıfın yazışmaları WhatsApp listesi gibi, en yenisi
+/// üstte; altında "Yeni mesaj" (bağlı bir veli seçilir).
+class _MesajlarBolumu extends ConsumerWidget {
+  final ClassModel classModel;
   final String classCloudId;
 
-  const _GelenKutusuSatiri({required this.classCloudId});
+  const _MesajlarBolumu({required this.classModel, required this.classCloudId});
+
+  /// Sayfada gösterilen en çok yazışma; fazlası "Bütün yazışmalar"da.
+  static const enCok = 5;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final d = ref.watch(gelenKutusuProvider).valueOrNull;
-    final okunmamis = d == null
-        ? 0
-        : d.sohbetler
-            .where((o) => o.classCloudId == classCloudId)
-            .fold<int>(0, (t, o) => t + o.okunmamis);
-    return GrupSatiri(
-      ikon: Icons.inbox_outlined,
-      ad: okunmamis == 0 ? 'Gelen kutusu' : 'Gelen kutusu · $okunmamis okunmamış',
-      alt: 'Velilerin size yazdıkları; okunmamışlar önde',
-      uyari: okunmamis > 0,
-      onTap: () => GelenKutusuEkrani.ac(context, sinif: classCloudId),
+    final async = ref.watch(gelenKutusuProvider);
+    final d = async.valueOrNull;
+    final sohbetler = [
+      for (final o in d?.sohbetler ?? const <SohbetOzeti>[])
+        if (o.classCloudId == classCloudId) o,
+    ];
+    final okunmamis = sohbetler.fold<int>(0, (t, o) => t + o.okunmamis);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GrupBasligi('MESAJLAR', etiket: okunmamis > 0 ? '$okunmamis okunmamış' : null),
+        const SizedBox(height: 7),
+        sohbetKutusu([
+          if (d == null && async.isLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
+            )
+          else if (d == null)
+            const GrupSatiri(
+              ikon: Icons.cloud_off_rounded,
+              ad: 'Mesajlar yüklenemedi',
+              alt: 'İnternet bağlantınızı kontrol edip aşağı çekin',
+              uyari: true,
+            )
+          else if (sohbetler.isEmpty)
+            const GrupSatiri(
+              ikon: Icons.chat_bubble_outline_rounded,
+              ad: 'Henüz yazışma yok',
+              alt: 'Veliler size yazınca burada görünür',
+            ),
+          for (final o in sohbetler.take(enCok))
+            SohbetSatiri(ozet: o, onTap: () => ogretmenSohbetiAc(context, ref, o)),
+          if (sohbetler.length > enCok)
+            GrupSatiri(
+              key: const ValueKey('veliler_tum_yazismalar'),
+              ikon: Icons.forum_outlined,
+              ad: 'Bütün yazışmalar',
+              alt: '${sohbetler.length} yazışma',
+              onTap: () => GelenKutusuEkrani.ac(context, sinif: classCloudId),
+            ),
+          GrupSatiri(
+            key: const ValueKey('veliler_yeni_mesaj'),
+            ikon: Icons.add_comment_outlined,
+            ad: 'Yeni mesaj',
+            alt: 'Bağlı bir veli seçip yazın',
+            onTap: () => _git(context, VeliYazismalariEkrani(classModel: classModel)),
+          ),
+        ]),
+      ],
     );
   }
 }
 
-/// Veli bağlantısı: "18/28 öğrencinin velisi bağlı", ilerleme çubuğu;
-/// dokununca veli kodları açılır.
-class _BaglantiKarti extends ConsumerWidget {
+/// Veli kodları satırı: "18/28 öğrencinin velisi bağlı", ilerleme
+/// çubuğu; dokununca veli kodları açılır.
+class _BaglantiSatiri extends ConsumerWidget {
   final ClassModel classModel;
 
-  const _BaglantiKarti({required this.classModel});
+  const _BaglantiSatiri({required this.classModel});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -225,61 +283,61 @@ class _BaglantiKarti extends ConsumerWidget {
     final metin = yuklendi ? '$bagliOgrenci/$ogrenci öğrencinin velisi bağlı' : 'Veli bağlantıları yükleniyor…';
     final eksik = yuklendi ? (ogrenci - bagliOgrenci).clamp(0, ogrenci) : 0;
 
-    return Material(
-      color: isDark ? const Color(0xFF1E293B) : Colors.white,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        key: const ValueKey('veli_kodlari'),
-        borderRadius: BorderRadius.circular(14),
-        onTap: () => ClassReferenceCodesModal.show(context, classModel: classModel),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.primary.withValues(alpha: 0.45)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+    return InkWell(
+      key: const ValueKey('veli_kodlari'),
+      onTap: () => ClassReferenceCodesModal.show(context, classModel: classModel),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 10, 11),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _simge(Icons.qr_code_2_rounded, AppColors.primary, isDark),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Text('VELİ BAĞLANTISI',
-                        style: AppFonts.outfit(
-                            fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.primary, letterSpacing: 0.6)),
-                  ),
                   Text('Veli kodları',
-                      style: AppFonts.outfit(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.primary)),
-                  const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.primary),
+                      style: AppFonts.outfit(fontSize: 13, fontWeight: FontWeight.w700, color: _yazi(isDark))),
+                  const SizedBox(height: 2),
+                  Text(
+                    metin,
+                    key: const ValueKey('veli_baglanti_ozeti'),
+                    style: AppFonts.outfit(fontSize: 11.5, fontWeight: FontWeight.w600, color: _soluk(isDark)),
+                  ),
+                  if (yuklendi && ogrenci > 0) ...[
+                    const SizedBox(height: 7),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: (bagliOgrenci / ogrenci).clamp(0.0, 1.0),
+                        minHeight: 5,
+                        color: AppColors.success,
+                        backgroundColor: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      eksik == 0
+                          ? 'Bütün öğrencilerin velisi bağlı'
+                          : '$eksik öğrencinin velisi bağlanmadı · kodunu verin',
+                      style: AppFonts.outfit(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: eksik == 0
+                            ? _soluk(isDark)
+                            : (isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309)),
+                      ),
+                    ),
+                  ],
                 ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                metin,
-                key: const ValueKey('veli_baglanti_ozeti'),
-                style: AppFonts.outfit(fontSize: 15, fontWeight: FontWeight.w800, color: _yazi(isDark)),
-              ),
-              if (yuklendi && ogrenci > 0) ...[
-                const SizedBox(height: 10),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: (bagliOgrenci / ogrenci).clamp(0.0, 1.0),
-                    minHeight: 6,
-                    color: AppColors.success,
-                    backgroundColor: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  eksik == 0
-                      ? 'Bütün öğrencilerin velisi bağlı'
-                      : '$eksik öğrencinin velisi bağlanmadı · kodunu verin',
-                  style: AppFonts.outfit(fontSize: 11, fontWeight: FontWeight.w600, color: _soluk(isDark)),
-                ),
-              ],
-            ],
-          ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 7),
+              child: Icon(Icons.chevron_right_rounded, size: 18, color: isDark ? Colors.white38 : Colors.black26),
+            ),
+          ],
         ),
       ),
     );
@@ -329,41 +387,30 @@ class _Bekleyenler extends ConsumerWidget {
         .toList();
     final sayi = bekleyenRandevu.length + bekleyenBildirim.length;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        GrupBasligi('YANIT BEKLEYENLER', etiket: yukleniyor || hata || sayi == 0 ? null : '$sayi yeni'),
-        const SizedBox(height: 7),
-        if (hata)
-          _bilgi(isDark, 'Randevu ve bildirimler yüklenemedi. İnternet bağlantınızı kontrol edin.')
-        else
-          GrupKutusu(satirlar: [
-            if (yukleniyor)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
-              )
-            else if (sayi == 0)
-              const GrupSatiri(
-                ikon: Icons.check_circle_outline_rounded,
-                ad: 'Bekleyen yok',
-                alt: 'Randevu talebi ya da veli bildirimi gelince burada görünür',
-              )
-            else ...[
+    // Bekleyen yoksa bölüm hiç çizilmez (1 Aralık 2026): "Bekleyen yok"
+    // satırı mesajları aşağı itiyordu. Geçmiş, VELİLER grubunda.
+    if (!hata && (yukleniyor || sayi == 0)) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          GrupBasligi('YANIT BEKLEYENLER', etiket: hata ? null : '$sayi yeni'),
+          const SizedBox(height: 7),
+          if (hata)
+            _bilgi(isDark, 'Randevu ve bildirimler yüklenemedi. İnternet bağlantınızı kontrol edin.')
+          else
+            GrupKutusu(satirlar: [
               for (final r in bekleyenBildirim) BildirimKarti(rapor: r, classCloudId: cls),
               for (final a in bekleyenRandevu) RandevuKarti(randevu: a, classCloudId: cls),
-            ],
-            GrupSatiri(
-              ikon: Icons.history_rounded,
-              ad: 'Geçmiş randevu ve bildirimler',
-              alt: 'Yanıtlananlar dahil',
-              onTap: () => _git(context, VeliGecmisiEkrani(classModel: classModel)),
-            ),
-          ]),
-      ],
+            ]),
+        ],
+      ),
     );
   }
 }
+
 
 /// Veli durum bildirimi (geç gelme, erken çıkış, not) satırı.
 class BildirimKarti extends ConsumerWidget {
