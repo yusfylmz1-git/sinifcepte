@@ -142,15 +142,16 @@ void main() {
     final plan = await tester.runAsync(() => planKur());
     await ac(tester, plan!);
 
+    await bekleKadar(tester, find.text('1/6 · Öğrenci ve Tanı'));
     expect(find.text('1/6 · Öğrenci ve Tanı'), findsOneWidget);
     expect(find.text('Amaçlar'), findsNothing, reason: 'eski sekmeler kalktı');
 
     final tani = bepEgitselTaniBankasi.first;
     await tester.tap(find.text(tani));
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('bep_ileri')));
-    await bekle(tester);
+    await ileri(tester);
 
+    await bekleKadar(tester, find.text('2/6 · Kaba Değerlendirme'));
     expect(find.text('2/6 · Kaba Değerlendirme'), findsOneWidget);
     final kayitli = await tester.runAsync(() => repo.getPlan(plan.id!));
     expect(kayitli!.diagnosis, tani, reason: 'İleri bilgiyi kaydetmedi');
@@ -166,8 +167,7 @@ void main() {
     await tester.pump();
     expect(find.text('Özel öğrenme güçlüğü'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('bep_ileri')));
-    await bekle(tester);
+    await ileri(tester);
     final kayitli = await tester.runAsync(() => repo.getPlan(plan.id!));
     expect(kayitli!.diagnosis, 'Özel öğrenme güçlüğü');
   });
@@ -176,16 +176,16 @@ void main() {
     final plan = await tester.runAsync(() => planKur());
     await ac(tester, plan!);
 
-    await tester.tap(find.byKey(const ValueKey('bep_ileri')));
-    await bekle(tester);
-    await tester.tap(find.byKey(const ValueKey('bep_ileri')));
-    await bekle(tester);
+    await ileri(tester);
+    await ileri(tester);
+    await bekleKadar(tester, find.text('3/6 · BEP İçeriği'));
     expect(find.text('3/6 · BEP İçeriği'), findsOneWidget);
 
     // Telefonun geri tuşu.
     final dynamic uygulama = tester.state(find.byType(WidgetsApp));
     await uygulama.didPopRoute();
     await bekle(tester);
+    await bekleKadar(tester, find.text('2/6 · Kaba Değerlendirme'));
     expect(find.text('2/6 · Kaba Değerlendirme'), findsOneWidget);
   });
 
@@ -194,17 +194,16 @@ void main() {
     final plan = await tester.runAsync(() => planKur());
     await ac(tester, plan!);
 
-    await tester.tap(find.byKey(const ValueKey('bep_ileri')));
-    await bekle(tester);
+    await ileri(tester);
     // Dönem sonu seçenekleri bu adımda YOK (ayrı görünüm).
     expect(find.text('Dönem sonu değerlendirmesi'), findsNothing);
 
     await tester.tap(find.text('− Yapamıyor').first);
     // Kayıt bitene kadar "İleri" kilitli; sayaç güncellenince biter.
     await bekleKadar(tester, find.textContaining('1 / '));
-    await tester.tap(find.byKey(const ValueKey('bep_ileri')));
-    await bekle(tester);
+    await ileri(tester);
 
+    await bekleKadar(tester, find.text('3/6 · BEP İçeriği'));
     expect(find.text('3/6 · BEP İçeriği'), findsOneWidget);
     expect(find.text('1 kısa dönemli amaç'), findsOneWidget);
     expect(find.text('UZUN DÖNEMLİ AMAÇ'), findsOneWidget);
@@ -236,9 +235,9 @@ void main() {
     final plan = await tester.runAsync(() => planKur());
     await ac(tester, plan!);
     for (var i = 0; i < 5; i++) {
-      await tester.tap(find.byKey(const ValueKey('bep_ileri')));
-      await bekle(tester);
+      await ileri(tester);
     }
+    await bekleKadar(tester, find.text('6/6 · Önizleme ve İndir'));
     expect(find.text('6/6 · Önizleme ve İndir'), findsOneWidget);
     var kayitli = await tester.runAsync(() => repo.getPlan(plan.id!));
     expect(kayitli!.physicalArrangements, isEmpty);
@@ -251,11 +250,11 @@ void main() {
     await bekle(tester);
     await uygulama.didPopRoute();
     await bekle(tester);
+    await bekleKadar(tester, find.text('4/6 · Eğitim Ortamı'));
     expect(find.text('4/6 · Eğitim Ortamı'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('bep_sik_ortam')));
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('bep_ileri')));
-    await bekle(tester);
+    await ileri(tester);
     kayitli = await tester.runAsync(() => repo.getPlan(plan.id!));
     expect(kayitli!.physicalArrangements, isNotEmpty);
   });
@@ -266,12 +265,12 @@ void main() {
 
     await tester.tap(find.text('Yöntem, Materyal ve Ölçüt'));
     await bekle(tester);
+    await bekleKadar(tester, find.text('5/6 · Yöntem, Materyal ve Ölçüt'));
     expect(find.text('5/6 · Yöntem, Materyal ve Ölçüt'), findsOneWidget);
 
     await tester.tap(find.text('Gösterip Yaptırma'));
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('bep_ileri')));
-    await bekle(tester);
+    await ileri(tester);
 
     final kayitli = await tester.runAsync(() => repo.getPlan(plan.id!));
     expect(kayitli!.teachingMethods, 'Gösterip Yaptırma');
@@ -295,4 +294,20 @@ Future<void> bekleKadar(WidgetTester tester, Finder bulucu) async {
   }
   expect(bulucu, findsWidgets);
   await bekle(tester);
+}
+
+/// "İleri"ye basar ve bir sonraki adımın başlığı görünene kadar bekler.
+///
+/// Sabit bekleme tam takımın yükü altında yetmiyordu: kayıt bitmeden
+/// adım değişmiyor, test başlığı bulamıyordu (1 Aralık 2026).
+Future<void> ileri(WidgetTester tester) async {
+  final baslik = find.textContaining('/6 · ');
+  final simdiki = (baslik.evaluate().first.widget as Text).data!;
+  final n = int.parse(simdiki.split('/').first);
+  await tester.tap(find.byKey(const ValueKey('bep_ileri')));
+  if (n < 6) {
+    await bekleKadar(tester, find.textContaining('${n + 1}/6 · '));
+  } else {
+    await bekleKadar(tester, find.text('PLANI DÜZENLE'));
+  }
 }

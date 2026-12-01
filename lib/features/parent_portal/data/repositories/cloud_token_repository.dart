@@ -278,6 +278,16 @@ class CloudTokenRepository {
     }
 
     try {
+      // Velinin bu sınıfa erişim kaydı zaten var mı? (Aynı sınıfta ikinci
+      // çocuk, 1 Aralık 2026.) Varsa yeniden yazılmaz: kural veliye yalnız
+      // OLUŞTURMA izni veriyor, var olanı yazmak güncelleme sayılıp bütün
+      // bağ batch'ini düşürüyordu ("Bağlantı kaydedilemedi, Kod: IZIN").
+      final erisim = await _client.belgeOku(
+        '$_classAccessCollection/${CloudIds.parentClassAccessId(parentUid: parentUid, classCloudId: token.classCloudId!)}',
+        zamanAsimi: FirestoreClient.kullaniciYazmaSuresi,
+      );
+      if (erisim.hata != null) return erisim.hata;
+
       final writes = veliBagYazimlari(
         parentUid: parentUid,
         parentName: parentName,
@@ -286,6 +296,7 @@ class CloudTokenRepository {
         codeHash: codeHash,
         studentNumber: studentNumber,
         simdi: DateTime.now(),
+        erisimVar: erisim.veri != null,
       );
 
       return await _client.topluYaz(
@@ -315,6 +326,9 @@ class CloudTokenRepository {
     required String codeHash,
     required int studentNumber,
     required DateTime simdi,
+    // Velinin bu sınıfa erişim kaydı zaten varsa (aynı sınıfta başka
+    // çocuğu) erişim yazılmaz.
+    bool erisimVar = false,
   }) {
     final studentCloudId = token.studentCloudId!;
     final classCloudId = token.classCloudId!;
@@ -348,12 +362,13 @@ class CloudTokenRepository {
         // bağ reddedilir. 23 Kasım 2026'ya kadar yazılmıyordu.
         'codeHash': codeHash,
       },
-      '$_classAccessCollection/$accessId': {
-        'parentUid': parentUid,
-        'classCloudId': classCloudId,
-        'studentCloudId': studentCloudId,
-        'grantedAt': now,
-      },
+      if (!erisimVar)
+        '$_classAccessCollection/$accessId': {
+          'parentUid': parentUid,
+          'classCloudId': classCloudId,
+          'studentCloudId': studentCloudId,
+          'grantedAt': now,
+        },
       // Sayaç yalnız bir artar; sınır kuralda da denetlenir.
       '$_tokensCollection/$codeHash': {
         'linkedParentCount': token.linkedParentCount + 1,

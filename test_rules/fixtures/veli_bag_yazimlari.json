@@ -92,5 +92,45 @@
         }
       ]
     }
-  ]
+  ],
+  "ikinciCocuk": {
+    "kod": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "token": {
+      "classCloudId": "cls_teacherAhmet_7",
+      "studentCloudId": "stu_teacherAhmet_43",
+      "teacherUid": "teacherAhmet",
+      "status": "active",
+      "linkedParentCount": 0,
+      "maxLinkedParents": 2
+    },
+    "veli": "parentAyse",
+    "yazimlar": [
+      {
+        "yol": "parent_links/parentAyse_stu_teacherAhmet_43",
+        "veri": {
+          "parentUid": "parentAyse",
+          "parentName": "Ayşe YILMAZ",
+          "relation": "Anne",
+          "studentCloudId": "stu_teacherAhmet_43",
+          "studentName": "Ece YILMAZ",
+          "studentNumber": 43,
+          "classCloudId": "cls_teacherAhmet_7",
+          "className": "7-A",
+          "schoolId": "999999",
+          "schoolName": "Deneme Ortaokulu",
+          "teacherUid": "teacherAhmet",
+          "status": "active",
+          "linkedAt": "2026-11-23T12:00:00.000Z",
+          "codeHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      },
+      {
+        "yol": "parent_tokens/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "veri": {
+          "linkedParentCount": 1,
+          "updatedAt": "2026-11-23T12:00:00.000Z"
+        }
+      }
+    ]
+  }
 }

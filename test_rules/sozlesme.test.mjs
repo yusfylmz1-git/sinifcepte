@@ -232,3 +232,42 @@ describe('Öğretmen: eski kayda bağlı velileri bulur ve kaldırır (1 Aralık
     await assertFails(topluYaz(t, [{ yol: erisimYolu(), veri: null }]));
   });
 });
+
+describe('Aynı velinin aynı sınıfta ikinci çocuğu (1 Aralık 2026)', () => {
+  // Sahada: Abdullatif'e bağlı veli, aynı 5-A'daki Yusuf Emre'nin yeni
+  // kodunu girince "Bağlantı kaydedilemedi (IZIN)" gördü. Erişim kaydı
+  // ilk çocuktan zaten vardı; yeniden yazmak güncelleme sayılıyor ve
+  // kural veliye güncelleme izni vermiyor. Uygulama artık var olan erişimi
+  // yazmıyor (cloud_token_repository.dart: erisimVar).
+  const IK = sozlesme.ikinciCocuk;
+
+  beforeEach(async () => {
+    await testEnv.clearFirestore();
+    await ogretmenKodYayimlar();
+    await assertSucceeds(
+      topluYaz(db(OGRETMEN), [{ yol: `parent_tokens/${IK.kod}`, veri: { ...IK.token } }]),
+    );
+    await assertSucceeds(topluYaz(db(ILK.veli), ILK.yazimlar));
+  });
+
+  it('ikinci çocuğa bağlanır ve ona mesaj yazar', async () => {
+    const v = db(IK.veli);
+    await assertSucceeds(topluYaz(v, IK.yazimlar));
+    await assertSucceeds(
+      setDoc(doc(v, `class_rooms/${SINIF}/messages/m_ikinci`), {
+        ...mesaj(IK.veli),
+        studentCloudId: IK.token.studentCloudId,
+      }),
+    );
+  });
+
+  it('eski davranış: var olan erişimi yeniden yazmak bütün bağı düşürür', async () => {
+    const erisim = ILK.yazimlar.find((y) => y.yol.startsWith('parent_class_access/'));
+    await assertFails(
+      topluYaz(db(IK.veli), [
+        ...IK.yazimlar,
+        { yol: erisim.yol, veri: { ...erisim.veri, studentCloudId: IK.token.studentCloudId } },
+      ]),
+    );
+  });
+});

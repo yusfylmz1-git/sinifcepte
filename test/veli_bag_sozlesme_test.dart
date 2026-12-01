@@ -58,6 +58,37 @@ void main() {
           {'yol': e.key, 'veri': e.value},
       ];
 
+  // Aynı velinin aynı sınıftaki İKİNCİ çocuğu (1 Aralık 2026): erişim
+  // kaydı zaten var, yazılmaz.
+  const ogrenci2 = 'stu_${ogretmen}_43';
+  final kod2 = 'd' * 64;
+  List<Map<String, dynamic>> ikinciCocuk() => [
+        for (final e in CloudTokenRepository.veliBagYazimlari(
+          parentUid: veli1,
+          parentName: 'Ayşe YILMAZ',
+          relation: 'Anne',
+          token: CloudTokenLookup(
+            found: true,
+            classCloudId: sinif,
+            studentCloudId: ogrenci2,
+            teacherUid: ogretmen,
+            schoolId: '999999',
+            schoolName: 'Deneme Ortaokulu',
+            className: '7-A',
+            studentName: 'Ece YILMAZ',
+            secondFactorHash: 'c' * 64,
+            expiresAt: DateTime.utc(2099, 12, 31),
+            linkedParentCount: 0,
+            maxLinkedParents: 2,
+          ),
+          codeHash: kod2,
+          studentNumber: 43,
+          simdi: simdi,
+          erisimVar: true,
+        ).entries)
+          {'yol': e.key, 'veri': e.value},
+      ];
+
   test('veli bağlantı yazımları kural testindeki dosyayla aynı', () {
     final uretilen = {
       'aciklama': 'test/veli_bag_sozlesme_test.dart uretir; elle degistirme.',
@@ -74,6 +105,19 @@ void main() {
         {'ad': 'ilk veli', 'veli': veli1, 'yazimlar': yazimlar(veli1, 0)},
         {'ad': 'ikinci veli', 'veli': veli2, 'yazimlar': yazimlar(veli2, 1)},
       ],
+      'ikinciCocuk': {
+        'kod': kod2,
+        'token': {
+          'classCloudId': sinif,
+          'studentCloudId': ogrenci2,
+          'teacherUid': ogretmen,
+          'status': 'active',
+          'linkedParentCount': 0,
+          'maxLinkedParents': 2,
+        },
+        'veli': veli1,
+        'yazimlar': ikinciCocuk(),
+      },
     };
     final metin = '${const JsonEncoder.withIndent('  ').convert(uretilen)}\n';
     final dosya = File('test_rules/fixtures/veli_bag_yazimlari.json');
