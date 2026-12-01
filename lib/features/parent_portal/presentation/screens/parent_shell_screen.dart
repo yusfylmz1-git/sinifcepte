@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_fonts.dart';
 import '../../../auth/screens/welcome_screen.dart';
 import '../../data/models/parent_link_model.dart';
+import '../../../auth_profile/providers/user_role_provider.dart';
 import '../../providers/parent_token_provider.dart';
 import '../../providers/unread_messages_provider.dart';
 import '../parent_shell_tab.dart';
@@ -151,13 +153,9 @@ class _ParentShellScreenState extends ConsumerState<ParentShellScreen> {
           return;
         }
 
-        if (children.isEmpty) {
-          Navigator.of(context).pushAndRemoveUntil(
-            MaterialPageRoute(builder: (_) => const WelcomeScreen()),
-            (route) => false,
-          );
-          return;
-        }
+        // Çocuk bağlı olmasa da geri tuşu GİRİŞ EKRANINA atmaz
+        // (23 Kasım 2026): veli çıkış yapmadıkça giriş ekranını görmez.
+        // Çıkış boş ekrandaki "Çıkış yap" ya da Profil'den.
 
         // Çift dokunuşla çıkış: tek dokunuşta kapanmak, yanlışlıkla
         // basıldığında uygulamayı kapatıyordu.
@@ -173,7 +171,10 @@ class _ParentShellScreenState extends ConsumerState<ParentShellScreen> {
             ));
           return;
         }
-        Navigator.of(context).maybePop();
+        // Uygulamadan çık. Eskiden `maybePop` vardı ve ikinci geri
+        // tuşu hiçbir şey yapmıyordu: kök sayfadaki bu PopScope
+        // kapanmaya izin vermiyor (testte ölçüldü, 23 Kasım 2026).
+        SystemNavigator.pop();
       },
       child: Scaffold(
         backgroundColor:
@@ -353,6 +354,37 @@ class _EmptyChildrenState extends ConsumerWidget {
 
   const _EmptyChildrenState({required this.isDark});
 
+  Future<void> _cikisYap(BuildContext context, WidgetRef ref) async {
+    final onay = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Çıkış yapılsın mı?'),
+        content: const Text(
+          'Bir sonraki açılışta giriş ekranı gelir; yeniden Google ile '
+          'giriş yapmanız gerekir.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Çıkış yap'),
+          ),
+        ],
+      ),
+    );
+    if (onay != true || !context.mounted) return;
+    await ref.read(parentAuthServiceProvider).signOut();
+    await ref.read(userRoleProvider.notifier).resetRole();
+    if (!context.mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+      (route) => false,
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Center(
@@ -415,6 +447,16 @@ class _EmptyChildrenState extends ConsumerWidget {
                   ),
                 ),
               ),
+            ),
+            const SizedBox(height: 10),
+            // Çocuk bağlı değilken başka çıkış yolu yok: alt çubuk (ve
+            // Profil sekmesi) çocuk bağlanınca görünür. Eskiden geri tuşu
+            // giriş ekranına atıyordu; o yol kalktı.
+            TextButton.icon(
+              key: const ValueKey('veli_bos_cikis'),
+              onPressed: () => _cikisYap(context, ref),
+              icon: const Icon(Icons.logout_rounded, size: 18),
+              label: const Text('Çıkış yap'),
             ),
           ],
         ),

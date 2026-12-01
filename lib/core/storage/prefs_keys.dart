@@ -26,6 +26,10 @@ class PrefsKeys {
   /// Veli Google hesabının görünen adı (bağlantı kartlarında gösterilir).
   static const parentDisplayName = 'sinifcepte_parent_display_name';
 
+  /// Son Google girişi yapan velinin kimliği. Açılışta bulut oturumu
+  /// henüz okunamadıysa çocuk listesi bununla cihazdan gösterilir.
+  static const sonVeliUid = 'sinifcepte_son_veli_uid';
+
   /// Reklam gösterimi için kullanıcı onayı ve yapılandırma durumu.
   static const adsEnabled = 'sinifcepte_ads_enabled';
 }

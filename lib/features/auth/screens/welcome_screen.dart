@@ -1,7 +1,7 @@
 import 'dart:io';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'acilis_kapisi.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_fonts.dart';
 import '../../../core/database/database_helper.dart';
@@ -14,7 +14,6 @@ import '../../auth_profile/providers/user_role_provider.dart';
 import '../../auth_profile/presentation/views/school_bind_gate.dart';
 import '../../parent_portal/data/services/parent_auth_service.dart';
 import '../../parent_portal/presentation/screens/parent_shell_screen.dart';
-import '../../parent_portal/providers/parent_token_provider.dart';
 import '../../../core/cloud/cloud_ids.dart';
 import '../../../core/database/account_switch.dart';
 
@@ -61,46 +60,15 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
     final roleState = ref.read(userRoleProvider);
     if (!roleState.hasSelectedRole) return;
 
-    await FirebaseBootstrap.ensureInitialized();
-    if (!mounted) return;
-
-    final signedIn =
-        FirebaseBootstrap.ready && FirebaseAuth.instance.currentUser != null;
-
-    if (roleState.isTeacher) {
-      if (signedIn) {
-        final uid = FirebaseAuth.instance.currentUser!.uid;
-        await DatabaseHelper.instance.openForUid(uid);
-        // `ensureLoaded` sonucu önbelleğe alır; kimlik ancak burada belli
-        // olduğu için hesabın KENDİ anahtarlarından taze okumak gerekir.
-        // Aksi hâlde okul ve branş bilgisi okunmuyor ve kurulum ekranı
-        // her açılışta yeniden çıkıyordu.
-        await ref
-            .read(teacherProfileProvider.notifier)
-            .loadProfileFromStorage();
-      }
-      if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const SchoolBindGate()),
-      );
-      return;
-    }
-
-    if (roleState.isParent) {
-      // Veli oturumu düşmüşse karşılama ekranında kalıp yeniden giriş ister:
-      // bulut bağlantısı olmadan çocuk verisi getirilemez.
-      if (!signedIn) return;
-
-      final repo = ref.read(parentTokenRepositoryProvider);
-      final children = await repo.getMyConnectedChildren();
-      if (!mounted) return;
-
-      if (children.isNotEmpty) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const ParentShellScreen()),
-        );
-      }
-    }
+    // Rol kayıtlıyken buraya düşüldüyse açılış kapısıyla AYNI karar:
+    // öğretmen kendi ekranına, veli kendi ekranına. İnternet ve bulut
+    // oturumu beklenmez (23 Kasım 2026). Eskiden veli çocuklarını yanlış
+    // kimlikle arıyor, boş geldiği için burada kalıyordu.
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (ctx) => AcilisKapisi.hedef(roleState, context: ctx),
+      ),
+    );
   }
 
   /// Masaüstünde (Windows/Linux/macOS) Google girişi yapılamaz.

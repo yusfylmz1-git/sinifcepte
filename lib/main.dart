@@ -18,7 +18,7 @@ import 'core/share/incoming_share_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'core/database/database_helper.dart';
-import 'features/auth/screens/welcome_screen.dart';
+import 'features/auth/screens/acilis_kapisi.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -158,7 +158,9 @@ class SinifCepteUygulamasi extends ConsumerWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      home: const WelcomeScreen(),
+      // Kayıtlı role göre doğrudan öğretmen ya da veli ekranı; giriş
+      // ekranı yalnız hiç giriş yapılmamışsa (bkz. AcilisKapisi).
+      home: const AcilisKapisi(),
     );
   }
 }

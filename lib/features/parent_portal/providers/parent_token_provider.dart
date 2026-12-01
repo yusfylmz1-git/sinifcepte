@@ -162,7 +162,10 @@ final parentConnectedChildrenProvider = FutureProvider.family<List<ParentLinkMod
 /// değiştirdiğinde de aynı çocuklara ulaşır.
 final myConnectedChildrenProvider = FutureProvider<List<ParentLinkModel>>((ref) async {
   final repo = ref.watch(parentTokenRepositoryProvider);
-  final uid = ref.watch(parentAuthServiceProvider).currentIdentity?.uid;
+  // Bulut oturumu henüz okunamadıysa son giriş yapan velinin kimliği:
+  // çocuk listesi cihazdan gelir, internet beklenmez.
+  final uid = ref.watch(parentAuthServiceProvider).currentIdentity?.uid ??
+      await ParentAuthService.sonVeliUid();
   return repo.getMyConnectedChildren(parentUid: uid);
 });
 

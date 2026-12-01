@@ -105,6 +105,7 @@ class ParentAuthService {
       final prefs = await PrefsService.instance();
       if (prefs != null) {
         await prefs.setString(PrefsKeys.parentDisplayName, displayName);
+        await prefs.setString(PrefsKeys.sonVeliUid, user.uid);
       }
     } catch (e, stackTrace) {
       debugPrint('Veli görünen adı kaydedilemedi: $e\n$stackTrace');
@@ -129,7 +130,25 @@ class ParentAuthService {
     }
   }
 
+  /// Son giriş yapan velinin kimliği (çıkışta silinir).
+  ///
+  /// Uygulama açılırken bulut oturumu bir an geç okunursa veli çocuk
+  /// listesini kaybetmesin, "kod gir" ekranıyla karşılaşmasın diye.
+  static Future<String?> sonVeliUid() async {
+    try {
+      final prefs = await PrefsService.instance();
+      final uid = prefs?.getString(PrefsKeys.sonVeliUid);
+      return (uid == null || uid.isEmpty) ? null : uid;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> signOut() async {
+    try {
+      final prefs = await PrefsService.instance();
+      await prefs?.remove(PrefsKeys.sonVeliUid);
+    } catch (_) {}
     try {
       if (FirebaseBootstrap.ready) {
         await FirebaseAuth.instance.signOut();

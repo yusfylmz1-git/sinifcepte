@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_fonts.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../shared/widgets/glass_card.dart';
-import '../../../auth/screens/welcome_screen.dart';
 import '../../../auth_profile/providers/user_role_provider.dart';
 import '../../data/services/kvkk_consent_service.dart';
 import '../../providers/parent_token_provider.dart';
@@ -243,6 +242,23 @@ class _ParentStudentConnectScreenState extends ConsumerState<ParentStudentConnec
     }
   }
 
+  /// Geri: velinin ana ekranına döner, giriş ekranına DEĞİL.
+  ///
+  /// Eskiden ilk çocuk eklenirken geri tuşu giriş ekranına atıyor, üstteki
+  /// geri düğmesi bir de veli rolünü siliyordu: veli fark etmeden çıkış
+  /// yapmış oluyordu (23 Kasım 2026). Bu ekran her zaman veli ana
+  /// ekranının üstünden açılır.
+  void _geri() {
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+      return;
+    }
+    navigator.pushReplacement(
+      MaterialPageRoute(builder: (_) => const ParentShellScreen()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -252,14 +268,7 @@ class _ParentStudentConnectScreenState extends ConsumerState<ParentStudentConnec
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        if (widget.isAddingAnotherChild && Navigator.canPop(context)) {
-          Navigator.of(context).pop();
-        } else {
-          Navigator.of(context).pushAndRemoveUntil(
-            MaterialPageRoute(builder: (_) => const WelcomeScreen()),
-            (route) => false,
-          );
-        }
+        _geri();
       },
       child: Scaffold(
         backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
@@ -272,17 +281,7 @@ class _ParentStudentConnectScreenState extends ConsumerState<ParentStudentConnec
               color: isDark ? Colors.white : AppColors.textPrimaryLight,
               size: 20,
             ),
-            onPressed: () {
-              if (widget.isAddingAnotherChild && Navigator.canPop(context)) {
-                Navigator.of(context).pop();
-              } else {
-                ref.read(userRoleProvider.notifier).resetRole();
-                Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute(builder: (_) => const WelcomeScreen()),
-                  (route) => false,
-                );
-              }
-            },
+            onPressed: _geri,
           ),
         title: Text(
           widget.isAddingAnotherChild ? 'Yeni Çocuk Ekle' : 'Veli Girişi & Öğrenci Bağlama',
