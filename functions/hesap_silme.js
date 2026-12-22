@@ -30,6 +30,8 @@ export const SILME_PLANI = Object.freeze([
   { kapsam: 'koleksiyon', ad: 'school_teachers', alan: 'teacherUid' },
   // Kapanan bağın sebep notu (22 Aralık 2026): öğrenci adı taşır.
   { kapsam: 'koleksiyon', ad: 'parent_link_endings', alan: 'teacherUid' },
+  // Sınıf devri kodu (22 Aralık 2026).
+  { kapsam: 'koleksiyon', ad: 'class_handovers', alan: 'fromUid' },
   { kapsam: 'grup', ad: 'staff', alan: 'teacherUid' },
   { kapsam: 'grup', ad: 'messages', alan: 'teacherUid' },
   { kapsam: 'grup', ad: 'appointments', alan: 'teacherUid' },

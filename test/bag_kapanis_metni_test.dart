@@ -19,6 +19,16 @@ void main() {
       expect(bagKapanisMetni([(ad: 'Ece', sebep: BagKapanisSebebi.kaldirildi)]), contains('Öğretmen, Ece için bağlantınızı kaldırdı'));
     });
 
+    test('KRITIK (Ö10): devirde taşınan ve taşınamayan veliye ayrı metin', () {
+      expect(bagKapanisMetni([(ad: 'Ali', sebep: BagKapanisSebebi.devredildi)]),
+          allOf(contains('sınıf öğretmeni değişti'), contains('yeni öğretmeniyle yazışabilirsiniz')));
+      expect(bagKapanisMetni([(ad: 'Can', sebep: BagKapanisSebebi.devirKapandi)]),
+          allOf(contains('taşınamadı'), contains('referans kodu isteyin')));
+      // Fonksiyonun yazdığı kodlar (functions/devir.js) çözülür.
+      expect(BagKapanisSebebi.coz('devir'), BagKapanisSebebi.devredildi);
+      expect(BagKapanisSebebi.coz('devir_kapandi'), BagKapanisSebebi.devirKapandi);
+    });
+
     test('sebep bilinmiyorsa genel metin; mezun metni genel metni içermez', () {
       final genel = bagKapanisMetni([(ad: 'Ali', sebep: null)]);
       expect(genel, contains('Ali için bağlantınız artık geçerli değil'));

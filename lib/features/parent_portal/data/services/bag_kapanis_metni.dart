@@ -18,6 +18,8 @@ String bagKapanisMetni(List<KapananBag> baglar) {
 
   final paragraflar = <String>[];
   for (final sebep in [
+    BagKapanisSebebi.devredildi,
+    BagKapanisSebebi.devirKapandi,
     BagKapanisSebebi.mezun,
     BagKapanisSebebi.nakil,
     BagKapanisSebebi.silindi,
@@ -28,6 +30,10 @@ String bagKapanisMetni(List<KapananBag> baglar) {
     if (l == null) continue;
     final a = adlar(l);
     paragraflar.add(switch (sebep) {
+      BagKapanisSebebi.devredildi => '$a için sınıf öğretmeni değişti; artık yeni öğretmeniyle '
+          'yazışabilirsiniz. Önceki öğretmeninizle yazışmalarınız bu sınıfta kapandı.',
+      BagKapanisSebebi.devirKapandi => '$a için sınıf öğretmeni değişti; bağlantınız yeni öğretmene '
+          'taşınamadı. Yazışmaya devam etmek için yeni sınıf öğretmeninden referans kodu isteyin.',
       BagKapanisSebebi.mezun => '$a mezun oldu; bu sınıfla bağlantınız kapandı. Sınıfın duyuruları '
           've öğretmen mesajları artık görünmez. Yeni okulundaki öğretmeninden kod isteyerek '
           'yeniden bağlanabilirsiniz.',

@@ -29,6 +29,7 @@ import {
   getDocs,
   limit,
   query,
+  serverTimestamp,
   setDoc,
   where,
   writeBatch,
@@ -430,5 +431,108 @@ describe('Kapanan bağın sebep notu (V9, 22 Aralık 2026)', () => {
     await assertFails(setDoc(doc(t, `parent_link_endings/${id()}`), not({ reason: 'baska' })));
     await assertFails(setDoc(doc(t, `parent_link_endings/${id()}`), not({ telefon: '0555' })));
     await assertFails(setDoc(doc(t, `parent_link_endings/${IKINCI.veli}_${OGRENCI}`), not()));
+  });
+});
+
+describe('Sınıf devri (Ö10, 22 Aralık 2026)', () => {
+  // Eski öğretmen devir kodu belgesini yazar; yeni öğretmen kodu girer,
+  // fonksiyon (Admin SDK) velileri taşır. Buradaki testler kuralı ve
+  // taşınan bağın gerçek kurallarla çalıştığını sınar.
+  const KOD_OZETI = 'f'.repeat(64);
+  const YENI = 'teacherZeynep';
+  const YENI_SINIF = `cls_${YENI}_rk3m9q2x7v1pz`;
+  const YENI_OGRENCI = `stu_${YENI}_rali00000001`;
+  const devir = (ek = {}) => ({
+    fromUid: OGRETMEN,
+    fromName: 'Ahmet Öğretmen',
+    schoolId: '999999',
+    classCloudId: SINIF,
+    className: '7-A',
+    createdAt: serverTimestamp(),
+    status: 'acik',
+    ...ek,
+  });
+
+  beforeEach(async () => {
+    await testEnv.clearFirestore();
+  });
+
+  it('KRİTİK: eski öğretmen kendi sınıfı için devir kodu yazar, görür ve iptal eder', async () => {
+    const t = db(OGRETMEN);
+    await assertSucceeds(setDoc(doc(t, `class_handovers/${KOD_OZETI}`), devir()));
+    await assertSucceeds(getDoc(doc(t, `class_handovers/${KOD_OZETI}`)));
+    await assertSucceeds(deleteDoc(doc(t, `class_handovers/${KOD_OZETI}`)));
+  });
+
+  it('KRİTİK: başkasının sınıfı için devir kodu yazılamaz; başkası okuyamaz, listeleyemez', async () => {
+    await assertFails(
+      setDoc(doc(db(YENI), `class_handovers/${KOD_OZETI}`), devir({ fromUid: YENI })),
+    );
+    await assertSucceeds(setDoc(doc(db(OGRETMEN), `class_handovers/${KOD_OZETI}`), devir()));
+    await assertFails(getDoc(doc(db(YENI), `class_handovers/${KOD_OZETI}`)));
+    await assertFails(getDocs(query(collection(db(YENI), 'class_handovers'), limit(5))));
+  });
+
+  it('KRİTİK: kod kullanıldı yapılamaz, süresi uzatılamaz, fazla alan yazılamaz', async () => {
+    const t = db(OGRETMEN);
+    await assertFails(setDoc(doc(t, `class_handovers/${KOD_OZETI}`), devir({ status: 'kullanildi' })));
+    await assertFails(
+      setDoc(doc(t, `class_handovers/${KOD_OZETI}`), devir({ createdAt: '2099-01-01T00:00:00.000Z' })),
+    );
+    await assertFails(setDoc(doc(t, `class_handovers/${KOD_OZETI}`), devir({ ogrenciler: [1, 2] })));
+    await assertSucceeds(setDoc(doc(t, `class_handovers/${KOD_OZETI}`), devir()));
+    await assertFails(
+      setDoc(doc(t, `class_handovers/${KOD_OZETI}`), { status: 'kullanildi' }, { merge: true }),
+    );
+  });
+
+  it('KRİTİK: taşınan bağla veli yeni öğretmene yazar, yeni öğretmen görür; eski odaya yazamaz', async () => {
+    // Fonksiyonun yazdıkları (Admin SDK, kural dışı): yeni oda, yeni bağ,
+    // yeni erişim; eski bağ ve erişim yok.
+    await testEnv.withSecurityRulesDisabled(async (c) => {
+      const a = c.firestore();
+      await setDoc(doc(a, `class_rooms/${YENI_SINIF}`), { classCloudId: YENI_SINIF, teacherUid: YENI });
+      await setDoc(doc(a, `class_rooms/${YENI_SINIF}/staff/${YENI}`), { teacherUid: YENI, isHomeroom: true });
+      await setDoc(doc(a, `class_rooms/${SINIF}`), { classCloudId: SINIF, teacherUid: OGRETMEN });
+      await setDoc(doc(a, `parent_links/${ILK.veli}_${YENI_OGRENCI}`), {
+        parentUid: ILK.veli,
+        studentCloudId: YENI_OGRENCI,
+        classCloudId: YENI_SINIF,
+        teacherUid: YENI,
+        status: 'active',
+        codeHash: '',
+        devirFrom: OGRETMEN,
+      });
+      await setDoc(doc(a, `parent_class_access/${ILK.veli}_${YENI_SINIF}`), {
+        parentUid: ILK.veli,
+        classCloudId: YENI_SINIF,
+        studentCloudId: YENI_OGRENCI,
+      });
+    });
+    const v = db(ILK.veli);
+    await assertSucceeds(
+      setDoc(doc(v, `class_rooms/${YENI_SINIF}/messages/m_devir`), {
+        ...mesaj(ILK.veli),
+        studentCloudId: YENI_OGRENCI,
+        teacherUid: YENI,
+      }),
+    );
+    const snap = await assertSucceeds(
+      getDocs(
+        query(
+          collection(db(YENI), 'parent_links'),
+          where('classCloudId', '==', YENI_SINIF),
+          where('teacherUid', '==', YENI),
+        ),
+      ),
+    );
+    assert.equal(snap.size, 1);
+    // Eski öğrenciye bağ yok: eski odaya yazamaz.
+    await assertFails(setDoc(doc(v, `class_rooms/${SINIF}/messages/m_eski`), mesaj(ILK.veli)));
+    // Veli A2 sorgusuyla yeni bağını görür (telefonu eşitlenir).
+    const kendi = await assertSucceeds(
+      getDocs(query(collection(v, 'parent_links'), where('parentUid', '==', ILK.veli), limit(50))),
+    );
+    assert.deepEqual(kendi.docs.map((d) => d.id), [`${ILK.veli}_${YENI_OGRENCI}`]);
   });
 });

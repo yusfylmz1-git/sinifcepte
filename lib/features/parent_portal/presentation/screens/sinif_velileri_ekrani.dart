@@ -27,6 +27,7 @@ import '../widgets/sinif_kadrosu_bolumu.dart';
 import '../widgets/sohbet_satiri.dart';
 import 'eski_kayitlar_ekrani.dart';
 import 'gelen_kutusu_ekrani.dart';
+import 'sinif_devri_ekrani.dart';
 
 /// Rehberlik sınıfının Veliler sayfası: tek sayfa, sekmesiz.
 ///
@@ -132,6 +133,15 @@ class SinifVelileriEkrani extends ConsumerWidget {
                     ad: 'Randevu ve bildirim geçmişi',
                     alt: 'Yanıtlananlar dahil',
                     onTap: () => _git(context, VeliGecmisiEkrani(classModel: classModel)),
+                  ),
+                  // Sınıf devri (Ö10, 22 Aralık 2026): sınıf öğretmeni
+                  // değişince veliler yeni öğretmene taşınır.
+                  GrupSatiri(
+                    key: const ValueKey('veliler_devir'),
+                    ikon: Icons.swap_horiz_rounded,
+                    ad: 'Sınıf öğretmeni değişti (devir)',
+                    alt: 'Velileri yeni öğretmene taşıyın ya da devralın',
+                    onTap: () => _git(context, SinifDevriEkrani(classModel: classModel)),
                   ),
                 ]),
                 const SizedBox(height: 18),

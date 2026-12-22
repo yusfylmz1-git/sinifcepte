@@ -40,6 +40,7 @@ import {
 } from './okullar.js';
 import { imzala, istekDogrula, kodBicimle, mesaj as destekMesaji } from './destek.js';
 import { bulutVerisiniSil } from './hesap_silme.js';
+import { DevirHatasi, devirOnizle as devirOnizleIs, devirUygula as devirUygulaIs } from './devir.js';
 import { istekDogrula as duyuruIstegi, uygula as duyuruUygula } from './idare_duyurusu.js';
 
 initializeApp();
@@ -639,3 +640,46 @@ export const idareDuyurusu = onCall(
     return sonuc;
   }
 );
+
+/**
+ * Sınıf devri (22 Aralık 2026): sınıf öğretmeni değişince veliler yeni
+ * öğretmene taşınır. Mantık ve kararlar `devir.js`'te.
+ *
+ * Girdi (önizleme): { kod }
+ * Girdi (uygulama): { kod, yeniSinif, yeniSinifAdi, eslesmeler: [{ eski, yeni }] }
+ * Hata: failed-precondition, details.kod (uygulama metni seçer).
+ */
+function devirCagrisi(is, { denetimKaydi }) {
+  return onCall({ region: BOLGE, maxInstances: 5, timeoutSeconds: 120 }, async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError('unauthenticated', 'Oturum açılmamış.');
+    }
+    let sonuc;
+    try {
+      sonuc = await is(getFirestore(), uid, request.data ?? {});
+    } catch (e) {
+      if (e instanceof DevirHatasi) {
+        throw new HttpsError('failed-precondition', e.message, { kod: e.kod });
+      }
+      throw e;
+    }
+    if (denetimKaydi) {
+      try {
+        await getFirestore().collection('audit_logs').add({
+          tur: 'sinif_devri',
+          uid,
+          tasinan: sonuc.tasinan,
+          kapanan: sonuc.kapanan,
+          olusturmaZamani: FieldValue.serverTimestamp(),
+        });
+      } catch (e) {
+        console.error('Denetim kaydı yazılamadı:', e);
+      }
+    }
+    return sonuc;
+  });
+}
+
+export const devirOnizle = devirCagrisi(devirOnizleIs, { denetimKaydi: false });
+export const devirUygula = devirCagrisi(devirUygulaIs, { denetimKaydi: true });

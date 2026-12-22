@@ -444,6 +444,32 @@ service cloud.firestore {
         || ownsStudent(resource.data.studentCloudId);
     }
 
+    // Sınıf devri kodu (Ö10, 22 Aralık 2026).
+    //
+    // Sınıf öğretmeni değişince eski öğretmen bir devir kodu üretir; yeni
+    // öğretmen kodu girer, `devirUygula` fonksiyonu velileri taşır. Kimlik
+    // kodun SHA-256 özeti. Belgeyi yalnız fonksiyon kullanır (Admin SDK);
+    // eski öğretmen yalnız kendi kodunu yazar, durumunu görür ve iptal
+    // eder. Süre (7 gün) sunucu saatine bağlı: `createdAt == request.time`.
+    match /class_handovers/{codeHash} {
+      allow get: if request.auth != null
+        && resource.data.fromUid == request.auth.uid;
+      allow list: if false;
+
+      allow create: if request.auth != null
+        && request.resource.data.fromUid == request.auth.uid
+        && ownsClassRoom(request.resource.data.classCloudId)
+        && request.resource.data.status == 'acik'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly(
+             ['fromUid', 'fromName', 'schoolId', 'classCloudId', 'className', 'createdAt', 'status']);
+
+      // Kullanıldı işaretini yalnız fonksiyon koyar.
+      allow update: if false;
+      allow delete: if request.auth != null
+        && resource.data.fromUid == request.auth.uid;
+    }
+
     // `school_admin_requests` ve `content_reports` kuralları 18 Ekim
     // 2026'da kalktı (uygulamadan da silindiler). Kural yoksa erişim
     // kapalıdır.

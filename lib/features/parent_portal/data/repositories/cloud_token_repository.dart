@@ -23,7 +23,13 @@ enum BagKapanisSebebi {
   mezun('mezun'),
   nakil('nakil'),
   silindi('silindi'),
-  kaldirildi('kaldirildi');
+  kaldirildi('kaldirildi'),
+
+  /// Sınıf devri (Ö10): bağ yeni öğretmene taşındı. Notu fonksiyon yazar.
+  devredildi('devir'),
+
+  /// Sınıf devri: öğrenci yeni listede eşleşmedi, bağ kapandı.
+  devirKapandi('devir_kapandi');
 
   const BagKapanisSebebi(this.kod);
   final String kod;
