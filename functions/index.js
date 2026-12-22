@@ -15,6 +15,7 @@
  * `europe-west1` — Firestore `eur3` ile aynı kıta.
  */
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onDocumentDeleted } from 'firebase-functions/v2/firestore';
 import { defineSecret } from 'firebase-functions/params';
 import { initializeApp } from 'firebase-admin/app';
 import { getRemoteConfig } from 'firebase-admin/remote-config';
@@ -41,6 +42,7 @@ import {
 import { imzala, istekDogrula, kodBicimle, mesaj as destekMesaji } from './destek.js';
 import { bulutVerisiniSil } from './hesap_silme.js';
 import { DevirHatasi, devirOnizle as devirOnizleIs, devirUygula as devirUygulaIs } from './devir.js';
+import { baglariTasi as baglariTasiIs, bagSilindi } from './bag_tasima.js';
 import { istekDogrula as duyuruIstegi, uygula as duyuruUygula } from './idare_duyurusu.js';
 
 initializeApp();
@@ -667,10 +669,10 @@ function devirCagrisi(is, { denetimKaydi }) {
     if (denetimKaydi) {
       try {
         await getFirestore().collection('audit_logs').add({
-          tur: 'sinif_devri',
+          tur: denetimKaydi,
           uid,
           tasinan: sonuc.tasinan,
-          kapanan: sonuc.kapanan,
+          kapanan: sonuc.kapanan ?? 0,
           olusturmaZamani: FieldValue.serverTimestamp(),
         });
       } catch (e) {
@@ -681,5 +683,31 @@ function devirCagrisi(is, { denetimKaydi }) {
   });
 }
 
-export const devirOnizle = devirCagrisi(devirOnizleIs, { denetimKaydi: false });
-export const devirUygula = devirCagrisi(devirUygulaIs, { denetimKaydi: true });
+export const devirOnizle = devirCagrisi(devirOnizleIs, { denetimKaydi: null });
+export const devirUygula = devirCagrisi(devirUygulaIs, { denetimKaydi: 'sinif_devri' });
+
+/**
+ * Öğretmenin kendi öğrencileri arasında veli bağı taşıma (A5, 23 Aralık
+ * 2026): yeniden eşleştirme (telefon yedeksiz değişti, sınıf yeniden
+ * yüklendi) ve şube taşıma. Mantık `bag_tasima.js`'te.
+ *
+ * Girdi: { tasimalar: [{ eski, yeni, sinif, sinifAdi, ogrenciAdi, okulNo }] }
+ */
+export const baglariTasi = devirCagrisi(baglariTasiIs, { denetimKaydi: 'bag_tasima' });
+
+/**
+ * Erişim güvencesi (A5/İ6, 23 Aralık 2026): bir veli bağı silinince
+ * velinin o sınıftaki duyuru erişimi bağlarla eşitlenir. Telefonun
+ * "kardeşi var mı" hesabına güvenilmez.
+ */
+export const bagSilinince = onDocumentDeleted(
+  { document: 'parent_links/{id}', region: BOLGE, maxInstances: 5 },
+  async (event) => {
+    const veri = event.data?.data();
+    if (!veri) return;
+    const sonuc = await bagSilindi(getFirestore(), veri);
+    if (sonuc === 'kuruldu') {
+      console.log(`Erişim yeniden kuruldu: ${veri.parentUid} ${veri.classCloudId}`);
+    }
+  }
+);

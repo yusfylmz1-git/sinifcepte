@@ -134,8 +134,9 @@ class _SahteBulut extends CloudTokenRepository {
 
   @override
   Future<({List<BulutVeliBagi> baglar, BulutHatasi? hata})> ogretmeninBaglari(
-    String teacherUid,
-  ) async {
+    String teacherUid, {
+    bool sunucudan = false,
+  }) async {
     sorguSayisi++;
     if (okumaHatasi != null) {
       return (baglar: const <BulutVeliBagi>[], hata: okumaHatasi);

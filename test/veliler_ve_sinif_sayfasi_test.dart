@@ -26,7 +26,9 @@ import 'package:sinifcepte/features/parent_portal/data/gelen_kutusu.dart';
 import 'package:sinifcepte/features/parent_portal/data/models/parent_link_model.dart';
 import 'package:sinifcepte/features/parent_portal/data/repositories/cloud_communication_repository.dart';
 import 'package:sinifcepte/features/parent_portal/data/repositories/cloud_token_repository.dart';
+import 'package:sinifcepte/features/parent_portal/data/repositories/devir_deposu.dart';
 import 'package:sinifcepte/features/parent_portal/presentation/screens/eski_kayitlar_ekrani.dart';
+import 'package:sinifcepte/features/parent_portal/presentation/screens/sinif_devri_ekrani.dart';
 import 'package:sinifcepte/features/parent_portal/presentation/screens/sinif_velileri_ekrani.dart';
 import 'package:sinifcepte/features/parent_portal/presentation/widgets/duyuru_penceresi.dart';
 import 'package:sinifcepte/features/parent_portal/providers/cloud_communication_provider.dart';
@@ -449,6 +451,89 @@ void main() {
     });
   });
 
+  testWidgets('KRITIK A5: yeni kaydı bulunan öğrencinin velisi tek dokunuşla taşınır; kaldırma yalnız ötekine',
+      (tester) async {
+    tester.view.physicalSize = const Size(1080, 3200);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    BulutVeliBagi eski(String veli, String ogrenci, String ad, int no) => BulutVeliBagi(
+          bag: ParentLinkModel(
+            id: '${veli}_stu_${uid}_$ogrenci',
+            parentUserId: veli,
+            parentName: 'Veli $veli',
+            studentId: 0,
+            studentName: ad,
+            studentNumber: no,
+            schoolId: 'okul1',
+            schoolName: 'Okul',
+            classId: 0,
+            className: '5-A',
+            linkedAt: DateTime(2026, 9, 1),
+            linkedViaTokenCode: '',
+            classCloudId: 'cls_${uid}_eski',
+            studentCloudId: 'stu_${uid}_$ogrenci',
+          ),
+          codeHash: '',
+        );
+    // Telefon yedeksiz değişti: Ali telefonda yeni kimlikle (no 1) duruyor,
+    // Can'ın kaydı hiç yok.
+    final ali = eski('veliA', 'eski77', 'Ali YILMAZ', 1);
+    final can = eski('veliC', 'eski78', 'Can KARA', 9);
+    // Can'ın aynı no + soyadıyla kaydı yalnız eski okuldaki sınıfta var:
+    // aday değil (eski okulun veli bölümü kapalı, A4).
+    await tester.runAsync(() async {
+      final eid = await ClassRepository().insertClass(
+          const ClassModel(name: '7-C', subject: 'Türkçe', academicYear: '2026-2027'));
+      await StudentRepository().insertStudent(
+          StudentModel(classId: eid, schoolNumber: 9, firstName: 'Can', lastName: 'KARA'));
+      await ClassRepository().eskiOkulaAl([eid], 'Eski Ortaokulu');
+    });
+    final tasima = _SahteTasimaDeposu();
+    final oda = _OdaKuran();
+    final kap = ProviderContainer(overrides: [
+      sahipsizVeliBaglariProvider.overrideWith((ref) async => SahipsizBaglar(hepsi: [ali, can], sahipsiz: [ali, can])),
+      gelenKutusuProvider.overrideWith((ref) async => GelenKutusuDurumu.bulutsuz),
+      teacherProfileProvider.overrideWith((ref) => _SahteProfil(uid)),
+      cloudCommunicationRepositoryProvider.overrideWithValue(oda),
+      devirDeposuProvider.overrideWithValue(tasima),
+    ]);
+    addTearDown(kap.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: kap,
+      child: const MaterialApp(home: EskiKayitlarEkrani()),
+    ));
+    await bekleKadar(tester, () => find.byKey(const ValueKey('yeniden_eslestir')).evaluate().isNotEmpty);
+
+    expect(find.text('YENİ KAYDI BULUNANLAR'), findsOneWidget);
+    expect(find.text('5-A · No 1 · 1 veli'), findsOneWidget);
+    expect(find.text('KAYDI BULUNAMAYANLAR'), findsOneWidget);
+    expect(find.text('Can KARA'), findsOneWidget);
+    expect(find.text('7-C · No 9 · 1 veli'), findsNothing, reason: 'eski okul öğrencisi aday değil');
+    expect(find.text('Ali YILMAZ'), findsOneWidget, reason: 'Ali yalnız taşınacaklarda');
+
+    // Kaldırma yalnız eşleşmeyene uygulanır.
+    await tester.tap(find.byKey(const ValueKey('sahipsiz_kaldir')));
+    await bekleKadar(tester, () => find.text('Bağlantılar kaldırılsın mı?').evaluate().isNotEmpty);
+    expect(find.textContaining('1 veli bağlantısı ve kodu kapatılacak'), findsOneWidget);
+    await bekle(tester, 10);
+    await tester.tap(find.text('Vazgeç'));
+    await bekleKadar(tester, () => find.text('Bağlantılar kaldırılsın mı?').evaluate().isEmpty);
+
+    await tester.tap(find.byKey(const ValueKey('yeniden_eslestir')));
+    await bekleKadar(tester, () => tasima.cagrilar.isNotEmpty);
+    final rehberlikBulut = CloudIds.classId(teacherUid: uid, localClassId: rehberlik.id!);
+    expect(oda.kurulan, [rehberlikBulut], reason: 'hedef sınıfın odası önce kurulur');
+    final t = tasima.cagrilar.single.single;
+    expect(t.eski, 'stu_${uid}_eski77');
+    expect(t.yeni, CloudIds.studentId(teacherUid: uid, localStudentId: aliId));
+    expect(t.sinif, rehberlikBulut);
+    expect(t.sinifAdi, '5-A');
+    expect(t.ogrenciAdi, 'Ali YILMAZ');
+    expect(t.okulNo, 1);
+    await bekleKadar(tester, () => find.textContaining('yeni kayda taşındı').evaluate().isNotEmpty);
+    expect(find.textContaining('1 veli yeni kayda taşındı'), findsOneWidget);
+  });
+
   testWidgets('A4: tayinde eski okulda kalan sınıf ayrı grupta; rehberlik kartı değil, veli bölümü nedenini söyler',
       (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
@@ -594,6 +679,35 @@ CloudStatusReport _bildirim() => CloudStatusReport(
       details: 'Saat 12:30 hastaneye',
       createdAt: DateTime(2026, 10, 18, 8),
     );
+
+class _SahteTasimaDeposu extends DevirDeposu {
+  final cagrilar = <List<BagTasima>>[];
+
+  @override
+  Future<({int tasinan, String? hata, bool kalici})> baglariTasi(List<BagTasima> tasimalar) async {
+    cagrilar.add(tasimalar);
+    return (tasinan: tasimalar.length, hata: null, kalici: false);
+  }
+}
+
+class _OdaKuran extends CloudCommunicationRepository {
+  final kurulan = <String>[];
+
+  @override
+  Future<bool> ensureClassRoom({
+    required String classCloudId,
+    required String className,
+    required String teacherUid,
+    required String teacherName,
+    String schoolId = '',
+    String schoolName = '',
+    String meetingDay = '',
+    String meetingTime = '',
+  }) async {
+    kurulan.add(classCloudId);
+    return true;
+  }
+}
 
 class _SahteProfil extends TeacherProfileNotifier {
   _SahteProfil(String id) {

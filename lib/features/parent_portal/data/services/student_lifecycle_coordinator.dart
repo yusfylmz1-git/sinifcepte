@@ -1,10 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/cloud/cloud_ids.dart';
 import '../models/parent_link_model.dart';
 import '../../providers/parent_token_provider.dart';
+import '../repositories/cloud_communication_repository.dart';
 import '../repositories/cloud_token_repository.dart';
+import '../repositories/devir_deposu.dart';
 import '../repositories/parent_token_repository.dart';
+import 'bekleyen_veli_isleri.dart';
 import 'kvkk_consent_service.dart';
 import 'parent_lifecycle_service.dart';
 import 'student_lifecycle_policy.dart';
@@ -20,16 +24,27 @@ class LifecycleOutcome {
   /// Bulut tarafı tamamlanabildi mi? (İnternet yoksa false.)
   final bool cloudSynced;
 
+  /// Bulut adımı telefonda saklandı; internet gelince kendiliğinden
+  /// tamamlanacak (A5). [cloudSynced] false iken anlamlı.
+  final bool bekliyor;
+
   const LifecycleOutcome({
     this.affectedParents = 0,
     this.revokedTokens = 0,
     this.cloudSynced = true,
+    this.bekliyor = false,
   });
 
   bool get hadParents => affectedParents > 0;
 
   /// Öğretmene gösterilecek özet.
   String get summary {
+    if (!cloudSynced) {
+      // İnternetsizken kaç veli olduğu bilinmez (bağlar buluttan okunur).
+      return bekliyor
+          ? 'İnternet yok; velilerin bağlantısı internet gelince kendiliğinden kapanacak.'
+          : 'Veli bağlantıları kapatılamadı. Biraz sonra yeniden deneyin.';
+    }
     if (affectedParents == 0 && revokedTokens == 0) {
       return 'Bu öğrenciye bağlı veli erişimi yoktu.';
     }
@@ -37,10 +52,6 @@ class LifecycleOutcome {
     if (affectedParents > 0) parts.add('$affectedParents veli erişimi');
     if (revokedTokens > 0) parts.add('$revokedTokens referans kodu');
     final what = parts.join(' ve ');
-    if (!cloudSynced) {
-      return '$what cihazda kapatıldı, ancak buluta ulaşılamadı. '
-          'İnternet bağlantısı gelince tekrar deneyin.';
-    }
     return '$what kapatıldı.';
   }
 }
@@ -58,6 +69,9 @@ class LifecycleOutcome {
 class StudentLifecycleCoordinator {
   final ParentTokenRepository _tokens;
   final CloudTokenRepository _cloud;
+  final CloudCommunicationRepository _iletisim;
+  final DevirDeposu _tasima;
+  final BekleyenVeliIsleri _bekleyen;
 
   /// Ayrılış sebebinin veliye söylenecek karşılığı (V9, 22 Aralık 2026).
   static BagKapanisSebebi _sebep(DepartureReason reason) => switch (reason) {
@@ -71,8 +85,14 @@ class StudentLifecycleCoordinator {
   StudentLifecycleCoordinator({
     ParentTokenRepository? tokens,
     CloudTokenRepository? cloud,
+    CloudCommunicationRepository? iletisim,
+    DevirDeposu? tasima,
+    BekleyenVeliIsleri? bekleyen,
   })  : _tokens = tokens ?? ParentTokenRepository(),
-        _cloud = cloud ?? CloudTokenRepository();
+        _cloud = cloud ?? CloudTokenRepository(),
+        _iletisim = iletisim ?? CloudCommunicationRepository(),
+        _tasima = tasima ?? DevirDeposu(),
+        _bekleyen = bekleyen ?? BekleyenVeliIsleri();
 
   /// Öğrenci okuldan ayrıldı: mezuniyet, başka okula nakil veya silme.
   ///
@@ -87,11 +107,13 @@ class StudentLifecycleCoordinator {
     // Öğretmenin buluttaki bağları; sınıf silinirken bir kez okunup
     // her öğrenciye verilir (öğrenci başına ayrı sorgu olmasın).
     List<BulutVeliBagi>? bulutBaglari,
+    // Toplu işte bağlar okunamadı: bu öğrencinin bağları bilinmiyor.
+    bool baglarOkunamadi = false,
   }) async {
     final decision = StudentLifecyclePolicy.forDeparture(reason);
 
     final links = await _tokens.getLinkedParentsForStudent(studentId);
-    var cloudOk = true;
+    var cloudOk = !baglarOkunamadi;
     var bulutBagSayisi = 0;
 
     // 1. Buluttaki bağ ve sınıf erişimini kaldır.
@@ -126,7 +148,8 @@ class StudentLifecycleCoordinator {
       // olduğu için öğrenci silinse de velinin bulut erişimi kalıyordu.
       final bulut = bulutBaglari ??
           await () async {
-            final sonuc = await _cloud.ogretmeninBaglari(teacherUid);
+            // Sunucudan: önbellek internetsizken boş döner (A5).
+            final sonuc = await _cloud.ogretmeninBaglari(teacherUid, sunucudan: true);
             if (sonuc.hata != null) cloudOk = false;
             return sonuc.baglar;
           }();
@@ -153,6 +176,20 @@ class StudentLifecycleCoordinator {
         final ok = await _cloud.revokeToken(token.codeHash);
         if (!ok) cloudOk = false;
       }
+    }
+
+    // 2b. Bulut adımı tamamlanamadıysa iş telefonda saklanır, internet
+    // gelince yeniden denenir (A5). Kod özetleri şimdi saklanır: öğrenci
+    // aşağıda telefondan silinince kaybolurlar.
+    var bekliyor = false;
+    if (!cloudOk && decision.endParentLinks && CloudIds.isValidUid(teacherUid)) {
+      await _bekleyen.kapatEkle(
+        uid: teacherUid,
+        ogrenciler: [CloudIds.studentId(teacherUid: teacherUid, localStudentId: studentId)],
+        sebep: _sebep(reason),
+        kodlar: [if (decision.revokeTokens) for (final t in activeTokens) t.codeHash],
+      );
+      bekliyor = true;
     }
 
     // 3. Cihazdaki kayıtları güncelle.
@@ -187,6 +224,7 @@ class StudentLifecycleCoordinator {
       affectedParents: links.length > bulutBagSayisi ? links.length : bulutBagSayisi,
       revokedTokens: revoked,
       cloudSynced: cloudOk,
+      bekliyor: bekliyor,
     );
   }
 
@@ -246,14 +284,20 @@ class StudentLifecycleCoordinator {
     required String note,
   }) async {
     var cloudOk = true;
+    var okunamadi = false;
     var bulut = const <BulutVeliBagi>[];
     if (CloudIds.isValidUid(teacherUid)) {
-      final sonuc = await _cloud.ogretmeninBaglari(teacherUid);
-      if (sonuc.hata != null) cloudOk = false;
+      // Sunucudan: önbellek internetsizken boş döner (A5).
+      final sonuc = await _cloud.ogretmeninBaglari(teacherUid, sunucudan: true);
+      if (sonuc.hata != null) {
+        cloudOk = false;
+        okunamadi = true;
+      }
       bulut = sonuc.baglar;
     }
     var veli = 0;
     var kod = 0;
+    var bekliyor = false;
     for (final id in studentIds) {
       final sonuc = await handleDeparture(
         studentId: id,
@@ -261,89 +305,130 @@ class StudentLifecycleCoordinator {
         teacherUid: teacherUid,
         note: note,
         bulutBaglari: bulut,
+        baglarOkunamadi: okunamadi,
       );
       veli += sonuc.affectedParents;
       kod += sonuc.revokedTokens;
       if (!sonuc.cloudSynced) cloudOk = false;
+      if (sonuc.bekliyor) bekliyor = true;
     }
     return LifecycleOutcome(
       affectedParents: veli,
       revokedTokens: kod,
       cloudSynced: cloudOk,
+      bekliyor: bekliyor,
     );
   }
 
-  /// Öğrenci aynı okulda başka bir şubeye geçti.
+  /// Öğrenciler aynı öğretmenin başka şubesine geçti (Ö4).
   ///
-  /// Bağ korunur; yalnızca sınıf erişimi taşınır. Böylece veli yeniden
-  /// kod almak zorunda kalmaz.
+  /// Bağ korunur, sınıfı ve duyuru erişimi yeni şubeye geçer; veli yeniden
+  /// kod almaz. Kodlar da yeni şubeye geçer.
+  ///
+  /// ## Neden yeniden yazıldı (A5, 23 Aralık 2026)
+  /// Eskiden bağlar öğretmenin TELEFONUNDA aranıyordu (orada boş; bağ
+  /// velinin telefonunda) ve kural da öğretmene velinin bağını
+  /// değiştirtmiyordu: taşıma hiç olmuyor, veli eski şubede kalıyordu.
+  /// Şimdi bağlar buluttan okunur, taşımayı `baglariTasi` fonksiyonu yapar
+  /// (bütün öğrenciler tek çağrıda). İnternet yoksa iş bekleyen işlere
+  /// yazılır.
   Future<LifecycleOutcome> handleClassChange({
-    required int studentId,
+    required List<int> studentIds,
     required int oldClassId,
     required int newClassId,
     required String newClassName,
     required String teacherUid,
+    String teacherName = '',
+    String schoolId = '',
+    String schoolName = '',
   }) async {
     final decision = StudentLifecyclePolicy.forClassChange(
       oldClassId: oldClassId,
       newClassId: newClassId,
     );
-    if (decision.isNoOp) return const LifecycleOutcome();
+    if (decision.isNoOp || studentIds.isEmpty) return const LifecycleOutcome();
 
-    final links = await _tokens.getLinkedParentsForStudent(studentId);
     var cloudOk = true;
+    var bekliyor = false;
+    var veli = 0;
 
     if (CloudIds.isValidUid(teacherUid)) {
-      final studentCloudId = CloudIds.studentId(
-        teacherUid: teacherUid,
-        localStudentId: studentId,
-      );
-      final oldClassCloudId = CloudIds.classId(
-        teacherUid: teacherUid,
-        localClassId: oldClassId,
-      );
-      final newClassCloudId = CloudIds.classId(
-        teacherUid: teacherUid,
-        localClassId: newClassId,
-      );
+      final yeniSinif = CloudIds.classId(teacherUid: teacherUid, localClassId: newClassId);
+      final ogrenciler = {
+        for (final id in studentIds) CloudIds.studentId(teacherUid: teacherUid, localStudentId: id),
+      };
+      final tasimalar = [
+        for (final s in ogrenciler) BagTasima(eski: s, yeni: s, sinif: yeniSinif, sinifAdi: newClassName),
+      ];
+      final oda = {
+        'classCloudId': yeniSinif,
+        'className': newClassName,
+        'teacherName': teacherName,
+        'schoolId': schoolId,
+        'schoolName': schoolName,
+      };
+      var kodVar = false;
+      for (final id in studentIds) {
+        if ((await _tokens.getTokensForStudent(id)).isNotEmpty) kodVar = true;
+      }
 
-      for (final link in links) {
-        final ok = await _cloud.moveClassAccess(
-          parentUid: link.parentUserId,
-          studentCloudId: link.studentCloudId.isNotEmpty
-              ? link.studentCloudId
-              : studentCloudId,
-          oldClassCloudId: link.classCloudId.isNotEmpty
-              ? link.classCloudId
-              : oldClassCloudId,
-          newClassCloudId: newClassCloudId,
-          newClassName: newClassName,
-        );
-        if (!ok) cloudOk = false;
+      final baglar = await _cloud.ogretmeninBaglari(teacherUid, sunucudan: true);
+      var sakla = false;
+      if (baglar.hata != null) {
+        cloudOk = false;
+        sakla = true;
+      } else {
+        veli = baglar.baglar.where((b) => ogrenciler.contains(b.bag.studentCloudId)).length;
+        // Velisi ya da kodu olmayan öğrenci için fonksiyon çağrılmaz.
+        if (veli > 0 || kodVar) {
+          final odaTamam = await _iletisim.ensureClassRoom(
+            classCloudId: yeniSinif,
+            className: newClassName,
+            teacherUid: teacherUid,
+            teacherName: teacherName,
+            schoolId: schoolId,
+            schoolName: schoolName,
+          );
+          final r = odaTamam ? await _tasima.baglariTasi(tasimalar) : null;
+          if (r == null || r.hata != null) {
+            cloudOk = false;
+            // Sunucu reddettiyse yeniden denemek işe yaramaz; öteki her
+            // durumda (internet yok, yanıt yok) iş saklanır.
+            sakla = r == null || !r.kalici;
+            if (r != null && r.kalici) debugPrint('Şube taşıma reddedildi: ${r.hata}');
+          }
+        }
+      }
+      if (sakla) {
+        await _bekleyen.tasiEkle(uid: teacherUid, tasimalar: tasimalar, odalar: [oda]);
+        bekliyor = true;
       }
     }
 
     // Cihazdaki bağ ve kod kayıtlarını yeni şubeye taşı.
-    await _tokens.moveStudentTokensAndLinks(
-      studentId: studentId,
-      newClassId: newClassId,
-      newClassName: newClassName,
-    );
+    for (final id in studentIds) {
+      await _tokens.moveStudentTokensAndLinks(
+        studentId: id,
+        newClassId: newClassId,
+        newClassName: newClassName,
+      );
+    }
 
-    if (links.isNotEmpty) {
+    if (veli > 0) {
       await KvkkConsentService.logAudit(
         actorId: teacherUid,
         actorRole: 'teacher',
         action: 'student_class_changed',
-        targetId: 'student_$studentId',
-        details: 'Şube değişikliği: $oldClassId → $newClassId '
-            '(veli bağları korundu, sınıf erişimi güncellendi).',
+        targetId: 'class_$oldClassId',
+        details: 'Şube değişikliği: $oldClassId → $newClassId, ${studentIds.length} öğrenci '
+            '(veli bağları korundu, sınıf erişimi taşındı).',
       );
     }
 
     return LifecycleOutcome(
-      affectedParents: links.length,
+      affectedParents: veli,
       cloudSynced: cloudOk,
+      bekliyor: bekliyor,
     );
   }
 
@@ -356,5 +441,6 @@ final studentLifecycleCoordinatorProvider =
     Provider<StudentLifecycleCoordinator>((ref) {
   return StudentLifecycleCoordinator(
     tokens: ref.read(parentTokenRepositoryProvider),
+    bekleyen: ref.read(bekleyenVeliIsleriProvider),
   );
 });

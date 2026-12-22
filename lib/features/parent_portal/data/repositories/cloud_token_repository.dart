@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart' show GetOptions, Source;
 import 'package:flutter/foundation.dart';
 import '../../../../core/cloud/bulut_hatasi.dart';
 import '../../../../core/cloud/cloud_ids.dart';
@@ -35,7 +36,12 @@ enum BagKapanisSebebi {
   devredildi('devir'),
 
   /// Sınıf devri: öğrenci yeni listede eşleşmedi, bağ kapandı.
-  devirKapandi('devir_kapandi');
+  devirKapandi('devir_kapandi'),
+
+  /// Öğretmen kayıtları yeniledi (yeniden eşleştirme, A5): bağ aynı
+  /// çocuğun yeni kaydına taşındı. Notu fonksiyon yazar. Kullanıcı kararı
+  /// (23 Aralık 2026): veli hiçbir şey görmez; eski kayıt sessizce düşer.
+  tasindi('tasindi');
 
   const BagKapanisSebebi(this.kod);
   final String kod;
@@ -413,6 +419,19 @@ class CloudTokenRepository {
     };
   }
 
+  /// Bekleyen işler için kod kapatma (A5): kod zaten yoksa iş tamamdır.
+  ///
+  /// Olmayan belgeyi silmeyi kural reddeder (`resource` boş); düz
+  /// [revokeToken] bu yüzden her denemede "başarısız" derdi ve iş hiç
+  /// bitmezdi. Önce okunur (1 okuma).
+  Future<BulutHatasi?> koduKapat(String codeHash) async {
+    if (codeHash.isEmpty) return null;
+    final okunan = await _client.belgeOku(_tokenPath(codeHash));
+    if (okunan.hata != null) return okunan.hata;
+    if (okunan.veri == null) return null;
+    return await revokeToken(codeHash) ? null : BulutHatasi.bilinmiyor;
+  }
+
   /// Öğretmen kodu iptal ettiğinde bulut kaydını siler.
   Future<bool> revokeToken(String codeHash) async {
     await _client.ensureConfigured();
@@ -493,9 +512,16 @@ class CloudTokenRepository {
   /// cihazında tutulduğu için bulutta hiçbiri kaldırılmıyordu.
   ///
   /// Kural öğretmene yalnız `teacherUid == kendisi` sorgusunu açar.
+  ///
+  /// [sunucudan]: yalnız sunucudan oku (A5, 23 Aralık 2026). Çevrimdışı
+  /// önbellek açık; internet yokken sorgu hata vermeden önbellekten (çoğu
+  /// zaman BOŞ) dönüyordu. Öğrenci silinirken "kapatılacak bağ yok" sanılıp
+  /// bağlar bulutta açık kalıyordu. Yaşam olayları bunu kullanır; okunamazsa
+  /// iş bekleyen işlere yazılır.
   Future<({List<BulutVeliBagi> baglar, BulutHatasi? hata})> ogretmeninBaglari(
-    String teacherUid,
-  ) async {
+    String teacherUid, {
+    bool sunucudan = false,
+  }) async {
     if (!CloudIds.isValidUid(teacherUid)) {
       return (baglar: const <BulutVeliBagi>[], hata: null);
     }
@@ -509,7 +535,7 @@ class CloudTokenRepository {
           .collection(_linksCollection)
           .where('teacherUid', isEqualTo: teacherUid)
           .limit(500)
-          .get()
+          .get(sunucudan ? const GetOptions(source: Source.server) : null)
           .timeout(const Duration(seconds: 8));
       await _client.recordQueryReads(snap.docs.length);
       return (

@@ -4,12 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/cloud/cloud_ids.dart';
 import '../../auth_profile/data/services/teacher_identity.dart';
 import '../../auth_profile/providers/teacher_profile_provider.dart';
+import '../../../data/models/class_model.dart';
+import '../../../data/models/student_model.dart';
 import '../../../data/repositories/class_repository.dart';
 import '../../../data/repositories/student_repository.dart';
 import '../../classes/providers/class_provider.dart';
 import '../data/gelen_kutusu.dart';
 import '../data/repositories/cloud_communication_repository.dart';
 import '../data/repositories/cloud_token_repository.dart';
+import '../data/repositories/devir_deposu.dart';
 import 'cloud_communication_provider.dart';
 import 'parent_token_provider.dart';
 
@@ -124,6 +127,70 @@ final sahipsizVeliBaglariProvider = FutureProvider<SahipsizBaglar>((ref) async {
   debugPrint('TESHIS sahipsiz baglar: toplam=${sonuc.baglar.length} '
       'sahipsiz=${[for (final b in sahipsiz) b.bag.studentCloudId]}');
   return SahipsizBaglar(hepsi: sonuc.baglar, sahipsiz: sahipsiz);
+});
+
+/// Eski kayıtlardan telefonda yeni kaydı bulunan öğrenciler (A5).
+class YenidenEslestirme {
+  const YenidenEslestirme({required this.eslesen, required this.eslesmeyenBaglar});
+
+  /// Eski öğrenci kimliği (bulut) → telefondaki yeni kayıt ve sınıfı.
+  final List<({DevirOgrencisi eski, StudentModel yeni, ClassModel sinif})> eslesen;
+
+  /// Eşleşmeyen öğrencilere bağlı veliler (kaldırılır, yeni kod verilir).
+  final List<BulutVeliBagi> eslesmeyenBaglar;
+
+  static const bos = YenidenEslestirme(eslesen: [], eslesmeyenBaglar: []);
+}
+
+/// Yeniden eşleştirme önerisi (Ö3, H2; A5, 23 Aralık 2026).
+///
+/// Telefon yedeksiz değişince ya da sınıf silinip Excel'den yeniden
+/// yüklenince öğrenciler yeni kimlik alır; veliler eski kimliğe bağlı kalır
+/// ("Eski kayıtlar"). Telefondaki öğrenciler arasında okul numarası ve adla
+/// eşleşen bulunur (devirdeki kural, `devirEslestir`). Öğrenci listesi
+/// buluta gitmez; buluta yalnız kimlik çiftleri gider.
+final yenidenEslestirmeProvider = FutureProvider<YenidenEslestirme>((ref) async {
+  final baglar = await ref.watch(sahipsizVeliBaglariProvider.future);
+  if (baglar.sahipsiz.isEmpty) return YenidenEslestirme.bos;
+
+  final eskiler = <String, DevirOgrencisi>{};
+  for (final b in baglar.sahipsiz) {
+    final o = eskiler[b.bag.studentCloudId];
+    eskiler[b.bag.studentCloudId] = DevirOgrencisi(
+      eskiOgrenci: b.bag.studentCloudId,
+      okulNo: b.bag.studentNumber,
+      ad: b.bag.studentName,
+      veliSayisi: (o?.veliSayisi ?? 0) + 1,
+    );
+  }
+
+  // Eski okul sınıfları aday değildir (veli bölümü kapalı).
+  final siniflar = <int, ClassModel>{};
+  final ogrenciler = <StudentModel>[];
+  try {
+    for (final c in await ClassRepository().getAllClasses()) {
+      if (c.id == null || c.eskiOkulda) continue;
+      siniflar[c.id!] = c;
+      ogrenciler.addAll(await StudentRepository().getStudentsByClassId(c.id!));
+    }
+  } catch (e) {
+    debugPrint('Yeniden eşleştirme: telefon kayıtları okunamadı ($e)');
+    return YenidenEslestirme(eslesen: const [], eslesmeyenBaglar: baglar.sahipsiz);
+  }
+
+  final sonuc = devirEslestir(eskiler.values.toList(), ogrenciler);
+  final eslesen = [
+    for (final e in sonuc.eslesen)
+      if (siniflar[e.yeni.classId] case final sinif?) (eski: e.eski, yeni: e.yeni, sinif: sinif),
+  ];
+  final tasinacak = {for (final e in eslesen) e.eski.eskiOgrenci};
+  return YenidenEslestirme(
+    eslesen: eslesen,
+    eslesmeyenBaglar: [
+      for (final b in baglar.sahipsiz)
+        if (!tasinacak.contains(b.bag.studentCloudId)) b,
+    ],
+  );
 });
 
 /// Telefonda karşılığı olmayan bağları kaldırır (kodlarıyla birlikte).

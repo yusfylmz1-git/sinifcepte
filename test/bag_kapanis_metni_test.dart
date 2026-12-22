@@ -80,4 +80,13 @@ void main() {
       expect(varsayilanMezunlar(siniflar, null), isEmpty);
     });
   });
+
+  test('KRITIK A5: yeniden eşleştirmede (tasindi) veli hiçbir şey görmez; öteki sebepler söylenir', () {
+    expect(veliyeSoylenir(BagKapanisSebebi.tasindi), isFalse, reason: 'kullanıcı kararı: veli pencere görmez');
+    for (final s in BagKapanisSebebi.values.where((s) => s != BagKapanisSebebi.tasindi)) {
+      expect(veliyeSoylenir(s), isTrue, reason: s.name);
+    }
+    expect(veliyeSoylenir(null), isTrue, reason: 'sebep bilinmiyorsa genel uyarı');
+    expect(BagKapanisSebebi.coz('tasindi'), BagKapanisSebebi.tasindi, reason: 'fonksiyonun yazdığı kod');
+  });
 }

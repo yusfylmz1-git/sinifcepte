@@ -5,6 +5,7 @@ import '../../../../data/repositories/class_repository.dart';
 import '../../../../data/repositories/student_repository.dart';
 import '../../../auth_profile/data/repositories/school_directory_repository.dart';
 import '../repositories/cloud_communication_repository.dart';
+import 'bekleyen_veli_isleri.dart';
 import 'student_lifecycle_coordinator.dart';
 
 /// Tayinin sonucu: öğretmene ne olduğunu söylemek için.
@@ -67,15 +68,18 @@ class TayinServisi {
     SchoolDirectoryRepository? dizin,
     ClassRepository? siniflar,
     StudentRepository? ogrenciler,
+    BekleyenVeliIsleri? bekleyen,
   })  : dizin = dizin ?? SchoolDirectoryRepository(),
         siniflar = siniflar ?? ClassRepository(),
-        ogrenciler = ogrenciler ?? StudentRepository();
+        ogrenciler = ogrenciler ?? StudentRepository(),
+        bekleyen = bekleyen ?? BekleyenVeliIsleri();
 
   final StudentLifecycleCoordinator koordinator;
   final CloudCommunicationRepository iletisim;
   final SchoolDirectoryRepository dizin;
   final ClassRepository siniflar;
   final StudentRepository ogrenciler;
+  final BekleyenVeliIsleri bekleyen;
 
   Future<TayinSonucu> uygula({
     required List<int> eskiOkulSiniflari,
@@ -105,7 +109,8 @@ class TayinServisi {
     var dizinTamam = true;
     if (CloudIds.isValidUid(uid)) {
       try {
-        for (final k in await iletisim.fetchMyStaffClasses(uid)) {
+        // Sunucudan: önbellek internetsizken boş dönüp "kadro yok" derdi (A5).
+        for (final k in await iletisim.fetchMyStaffClasses(uid, sunucudan: true)) {
           if (k.schoolId.isNotEmpty && k.schoolId != eskiOkulId) continue;
           if (await iletisim.kadrodanCik(classCloudId: k.classCloudId, teacherUid: uid)) {
             kadro++;
@@ -119,6 +124,11 @@ class TayinServisi {
       }
       if (eskiOkulId.isNotEmpty) {
         dizinTamam = await dizin.unregisterTeacher(teacherUid: uid, schoolId: eskiOkulId);
+      }
+      // Kadro ya da dizin adımı düştüyse iş saklanır, internet gelince
+      // yeniden denenir (A5). Veli bağlarını koordinatör kendisi saklar.
+      if (!kadroTamam || !dizinTamam) {
+        await bekleyen.tayinEkle(uid: uid, eskiOkulId: eskiOkulId);
       }
     }
 

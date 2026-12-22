@@ -849,15 +849,16 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
       if (!outcome.cloudSynced) cloudOk = false;
     }
 
-    if (!mounted || parents == 0) return;
+    // İnternetsizken kaç veli olduğu bilinmez (bağlar buluttan okunur);
+    // iş telefonda saklandı, internet gelince tamamlanır (A5).
+    if (!mounted || (cloudOk && parents == 0)) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           cloudOk
               ? '$parents veli erişimi kapatıldı.'
-              : '$parents veli erişimi cihazda kapatıldı, ancak buluta '
-                  'ulaşılamadı. İnternet gelince tekrar deneyin.',
+              : 'İnternet yok; velilerin bağlantısı internet gelince kendiliğinden kapanacak.',
         ),
         backgroundColor: cloudOk ? const Color(0xFF10B981) : Colors.orange,
         duration: const Duration(seconds: 5),
@@ -1274,21 +1275,20 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
     final teacher = ref.read(teacherProfileProvider);
     final coordinator = ref.read(studentLifecycleCoordinatorProvider);
 
-    var parents = 0;
-    var cloudOk = true;
-    for (final id in studentIds) {
-      final outcome = await coordinator.handleClassChange(
-        studentId: id,
-        oldClassId: widget.classModel.id!,
-        newClassId: newClassId,
-        newClassName: newClassName,
-        teacherUid: teacher.id,
-      );
-      parents += outcome.affectedParents;
-      if (!outcome.cloudSynced) cloudOk = false;
-    }
+    final outcome = await coordinator.handleClassChange(
+      studentIds: studentIds,
+      oldClassId: widget.classModel.id!,
+      newClassId: newClassId,
+      newClassName: newClassName,
+      teacherUid: teacher.id,
+      teacherName: teacher.fullName,
+      schoolId: teacher.schoolId ?? '',
+      schoolName: teacher.schoolName,
+    );
+    final parents = outcome.affectedParents;
+    final cloudOk = outcome.cloudSynced;
 
-    if (!mounted || parents == 0) return;
+    if (!mounted || (cloudOk && parents == 0)) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -1296,8 +1296,9 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
           cloudOk
               ? '$parents velinin erişimi $newClassName sınıfına taşındı. '
                   'Yeniden kod göndermenize gerek yok.'
-              : '$parents veli erişimi cihazda taşındı, ancak buluta '
-                  'ulaşılamadı. İnternet gelince tekrar deneyin.',
+              : outcome.bekliyor
+                  ? 'İnternet yok; veliler internet gelince $newClassName sınıfına geçecek.'
+                  : 'Veliler $newClassName sınıfına taşınamadı. Biraz sonra yeniden deneyin.',
         ),
         backgroundColor: cloudOk ? const Color(0xFF10B981) : Colors.orange,
         duration: const Duration(seconds: 5),

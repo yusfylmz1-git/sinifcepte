@@ -115,18 +115,12 @@ class _TayinEkraniState extends ConsumerState<TayinEkrani> {
                 textAlign: TextAlign.center,
                 style: AppFonts.outfit(fontSize: 15, fontWeight: FontWeight.w800, color: yazi),
               ),
-              if (!sonuc.bulutTamam) ...[
+              // Bulut adımları telefonda saklandı; internet gelince
+              // kendiliğinden tamamlanır (A5). Tek sade cümle.
+              if (!sonuc.tamam) ...[
                 const SizedBox(height: 8),
-                metin('Veli bağlantılarının bir kısmı buluta ulaşılamadığı için kapatılamadı. İnternet varken '
-                    'eski okul sınıfını silerseniz bağlantıları da kapanır.'),
-              ],
-              if (!sonuc.kadroTamam) ...[
-                const SizedBox(height: 8),
-                metin('Eski okulun bazı kadrolarından çıkılamadı. O sınıfın öğretmeni sizi kadrosundan çıkarabilir.'),
-              ],
-              if (!sonuc.dizinTamam) ...[
-                const SizedBox(height: 8),
-                metin('Eski okulun öğretmen listesinden çıkılamadı. İnternet bağlantınızı kontrol edin.'),
+                metin('İnternet yok; eski okuldaki veli bağlantılarınız ve kadrolarınız internet gelince '
+                    'kendiliğinden kapanacak.'),
               ],
               const SizedBox(height: 20),
               FilledButton(

@@ -756,16 +756,23 @@ class CloudCommunicationRepository {
   Future<bool> kadrodanCik({required String classCloudId, required String teacherUid}) =>
       _client.deleteDoc('class_rooms/$classCloudId/staff/$teacherUid');
 
-  Future<List<KadroSinifi>> fetchMyStaffClasses(String teacherUid) async {
+  /// [sunucudan]: yalnız sunucudan oku; okunamazsa hata fırlat (tayinin
+  /// bekleyen işi, A5). Önbellek internet yokken boş liste döndürüp "çıkılacak
+  /// kadro yok" dedirtiyordu.
+  Future<List<KadroSinifi>> fetchMyStaffClasses(String teacherUid, {bool sunucudan = false}) async {
     await _client.ensureConfigured();
     final db = _client.db;
-    if (db == null) return const [];
+    if (db == null) {
+      if (sunucudan) throw const BulutIstisnasi(BulutHatasi.hazirDegil);
+      return const [];
+    }
+    final secenek = sunucudan ? const GetOptions(source: Source.server) : null;
 
     try {
       final snap = await db
           .collectionGroup('staff')
           .where('teacherUid', isEqualTo: teacherUid)
-          .get()
+          .get(secenek)
           .timeout(_queryTimeout);
       await _client.recordQueryReads(snap.docs.length);
 
@@ -779,13 +786,15 @@ class CloudCommunicationRepository {
         var sinifOgretmeni = '';
         var okul = '';
         try {
-          final oda = await sinifRef.get().timeout(_queryTimeout);
+          final oda = await sinifRef.get(secenek).timeout(_queryTimeout);
           await _client.recordQueryReads(1);
           ad = oda.data()?['className'] as String? ?? '';
           sinifOgretmeni = oda.data()?['teacherName'] as String? ?? '';
           okul = oda.data()?['schoolId'] as String? ?? '';
         } catch (e) {
           debugPrint('Kadro sınıfı okunamadı ($e)');
+          // Okulu bilinmeyen oda tayinde eski okul sayılırdı.
+          if (sunucudan) rethrow;
         }
         siniflar.add(KadroSinifi(
           classCloudId: sinifRef.id,

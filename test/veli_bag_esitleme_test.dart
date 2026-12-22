@@ -99,6 +99,25 @@ void main() {
     expect(bulut.erisimKaldi, [true]);
   });
 
+  test('KRITIK (Ö4, A5): öğretmen öğrenciyi başka şubesine taşıyınca velinin telefonu da yeni şubeye geçer', () async {
+    final yerel = ParentTokenRepository();
+    await yerel.cacheParentLinkLocally(bag('r1abc').copyWith(linkedViaTokenCode: 'KOD-1234'));
+    final yeniSube = bag('r1abc', sinifId: 'cls_${ogretmen}_44').copyWith(className: '5-B');
+    final bulut = _SahteBulut([yeniSube]);
+
+    final sonuc = await VeliBagEsitleme(yerel: yerel, bulut: bulut).esitle(veli);
+
+    expect(sonuc.guncellenen, 1);
+    expect(sonuc.eklenen, 0);
+    final cocuk = (await yerel.getMyConnectedChildren(parentUid: veli)).single;
+    expect(cocuk.classCloudId, 'cls_${ogretmen}_44', reason: 'yoksa veli eski şubenin odasına yazardı');
+    expect(cocuk.className, '5-B');
+    expect(cocuk.linkedViaTokenCode, 'KOD-1234', reason: 'telefondaki kayıtlı kod korunur');
+
+    // İkinci eşitlemede değişiklik yok.
+    expect((await VeliBagEsitleme(yerel: yerel, bulut: bulut).esitle(veli)).guncellenen, 0);
+  });
+
   test('KRITIK: bulut okunamazsa (internet yok, kural yayında değil) liste olduğu gibi kalır', () async {
     final yerel = ParentTokenRepository();
     await yerel.cacheParentLinkLocally(bag('r1abc'));

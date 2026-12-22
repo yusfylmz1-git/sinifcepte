@@ -6,7 +6,6 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_fonts.dart';
 import '../../../auth/screens/welcome_screen.dart';
 import '../../data/models/parent_link_model.dart';
-import '../../data/repositories/cloud_token_repository.dart';
 import '../../../auth_profile/providers/user_role_provider.dart';
 import '../../providers/parent_token_provider.dart';
 import '../../providers/unread_messages_provider.dart';
@@ -22,6 +21,7 @@ import 'parent_onboarding_screen.dart';
 import '../widgets/cikis_onayi.dart';
 import '../../data/services/parent_auth_service.dart';
 import '../../data/services/bag_kapanis_metni.dart';
+import '../../data/services/kapanan_bag_denetimi.dart';
 import '../../data/services/veli_bag_esitleme.dart';
 
 /// Velinin ana ekranı: alt bar + dört sekme.
@@ -109,56 +109,17 @@ class _ParentShellScreenState extends ConsumerState<ParentShellScreen> {
           await ParentAuthService.sonVeliUid() ??
           '';
       final esitleme = await VeliBagEsitleme(yerel: repo, bulut: cloud).esitle(veliUid);
-      if ((esitleme.eklenen > 0 || esitleme.kapatilan > 0) && mounted) {
+      if ((esitleme.eklenen > 0 || esitleme.kapatilan > 0 || esitleme.guncellenen > 0) && mounted) {
         ref.invalidate(myConnectedChildrenProvider);
       }
 
-      // Her bağı bulutla karşılaştır (çocuk başına 1 okuma).
-      //
-      // * Yalnız cihazda kalmış bağ (eski sürümlerin sahte "bağlandı"sı,
-      //   23 Kasım 2026) kayıtlı kodla buluta kurulur.
-      // * Bulutta olmayan ve kurulamayan bağ (öğretmen kaldırmış, sınıf
-      //   silinmiş, kod kapanmış) listeden düşer ve veliye söylenir
-      //   (1 Aralık 2026). Eskiden veli bu çocuğu görmeye devam ediyor,
-      //   yazdığı mesajlar silinmiş sınıfın kutusunda kayboluyordu.
+      // Her bağı bulutla karşılaştır; bulutta olmayan düşer, sebebi
+      // veliye söylenir (kapananBaglariDenetle).
       final children = await ref.read(myConnectedChildrenProvider.future);
-      final kaldirilanlar = <KapananBag>[];
-      for (final child in children) {
-        if (!child.hasCloudBinding) {
-          debugPrint('TESHIS veli bag: bulut kimligi yok '
-              '(sinif="${child.classCloudId}" ogrenci="${child.studentCloudId}")');
-          continue;
-        }
-        final durum = await cloud.veliBaginiDenetle(
-          parentUid: child.parentUserId,
-          parentName: child.parentName,
-          relation: child.relation,
-          studentCloudId: child.studentCloudId,
-          studentNumber: child.studentNumber,
-          kod: child.linkedViaTokenCode,
-        );
-        debugPrint('TESHIS veli bag: ogrenci=${child.studentCloudId} '
-            'sinif=${child.classCloudId} ogretmen=${child.teacherUid} '
-            'kodVar=${child.linkedViaTokenCode.isNotEmpty} '
-            'durum=${durum.name}');
-        if (durum == BagDurumu.kaldirilmis) {
-          await ref.read(parentTokenRepositoryProvider).removeParentLink(
-                child.id,
-                actorId: child.parentUserId,
-                actorRole: 'system',
-                reason: 'Bulutta bağ yok: öğretmen kaldırmış ya da kod kapanmış',
-              );
-          // Öğretmen sebebi not ettiyse (mezun, nakil, kayıt silindi,
-          // kaldırıldı) veliye o söylenir; not okununca silinir (V9).
-          final kapanis = await cloud.bagKapanisi(child.id);
-          if (kapanis.sebep != null) await cloud.bagKapanisiniSil(child.id);
-          kaldirilanlar.add((ad: child.studentName, sebep: kapanis.sebep));
-        }
-      }
-
-      if (kaldirilanlar.isNotEmpty && mounted) {
-        ref.invalidate(myConnectedChildrenProvider);
-        await _kaldirilanlariBildir(kaldirilanlar);
+      final denetim = await kapananBaglariDenetle(cocuklar: children, yerel: repo, bulut: cloud);
+      if (denetim.degisti && mounted) ref.invalidate(myConnectedChildrenProvider);
+      if (denetim.bildirilecek.isNotEmpty && mounted) {
+        await _kaldirilanlariBildir(denetim.bildirilecek);
       }
 
       if (mounted && children.isNotEmpty) {

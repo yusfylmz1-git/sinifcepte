@@ -9,7 +9,10 @@ import '../../../shared/widgets/custom_app_bar.dart';
 import '../../../shared/widgets/custom_bottom_nav_bar.dart';
 import '../../classes/presentation/views/student_import_preview_view.dart';
 import '../../classes/screens/sinifim_sekmesi.dart';
+import '../../auth_profile/data/services/teacher_identity.dart';
+import '../../auth_profile/providers/teacher_profile_provider.dart';
 import '../../dashboard/screens/dashboard_screen.dart';
+import '../../parent_portal/data/services/bekleyen_veli_isleri.dart';
 import '../../parent_portal/presentation/screens/gelen_kutusu_ekrani.dart';
 import '../../parent_portal/providers/gelen_kutusu_provider.dart';
 import '../../profile/screens/profile_screen.dart';
@@ -31,25 +34,53 @@ class MainNavigationScreen extends ConsumerStatefulWidget {
   ConsumerState<MainNavigationScreen> createState() => _MainNavigationScreenState();
 }
 
-class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
+class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> with WidgetsBindingObserver {
   DateTime? _lastBackPressTime;
+
+  /// Bekleyen veli işlerinin son denenme zamanı (A5).
+  DateTime? _sonVeliDenemesi;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final shares = IncomingShareService.instance;
     unawaited(shares.attach());
     shares.onNeedOpenPreview = _openSharedImport;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       shares.consumePendingIfUnhandled();
+      _bekleyenVeliIsleriniDene();
     });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     IncomingShareService.instance.onNeedOpenPreview = null;
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _bekleyenVeliIsleriniDene();
+  }
+
+  /// İnternet yokken yarım kalan veli işleri (A5): açılışta ve uygulama öne
+  /// gelince denenir; en sık 10 dakikada bir (her öne gelişte sorgu olmasın).
+  void _bekleyenVeliIsleriniDene() {
+    final simdi = DateTime.now();
+    final son = _sonVeliDenemesi;
+    if (son != null && simdi.difference(son) < const Duration(minutes: 10)) return;
+    _sonVeliDenemesi = simdi;
+    final uid = TeacherIdentity.resolve(ref.read(teacherProfileProvider));
+    unawaited(() async {
+      try {
+        await ref.read(bekleyenVeliIsleriProvider).calistir(uid);
+      } catch (e) {
+        debugPrint('Bekleyen veli işleri denenemedi: $e');
+      }
+    }());
   }
 
   void _openSharedImport(String path) {

@@ -908,7 +908,7 @@ class _SahteBulut extends CloudCommunicationRepository {
   }
 
   @override
-  Future<List<KadroSinifi>> fetchMyStaffClasses(String teacherUid) async {
+  Future<List<KadroSinifi>> fetchMyStaffClasses(String teacherUid, {bool sunucudan = false}) async {
     kadroSorgusu++;
     if (kadroBozuk) throw Exception('bağlantı yok');
     return kadro;

@@ -138,4 +138,17 @@ class SchoolDirectoryRepository {
       '$_collection/${docId(schoolId: schoolId, teacherUid: teacherUid)}',
     );
   }
+
+  /// Bekleyen tayin işi için (A5): kayıt zaten yoksa iş tamamdır. Olmayan
+  /// belgeyi silmeyi kural reddeder; önce okunur (1 okuma).
+  Future<bool> dizindenCik({
+    required String teacherUid,
+    required String schoolId,
+  }) async {
+    final yol = '$_collection/${docId(schoolId: schoolId, teacherUid: teacherUid)}';
+    final okunan = await _client.belgeOku(yol);
+    if (okunan.hata != null) return false;
+    if (okunan.veri == null) return true;
+    return _client.deleteDoc(yol);
+  }
 }

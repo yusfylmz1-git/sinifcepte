@@ -57,6 +57,46 @@ class DevirSonucu {
   final int kapanan;
 }
 
+/// Bir öğrencinin velilerini taşıma isteği (A5, `functions/bag_tasima.js`).
+///
+/// Yeniden eşleştirmede [eski] ile [yeni] farklıdır (öğrenci telefonda yeni
+/// kimlik aldı); şube taşımada aynıdır, yalnız [sinif] değişir.
+class BagTasima {
+  const BagTasima({
+    required this.eski,
+    required this.yeni,
+    required this.sinif,
+    required this.sinifAdi,
+    this.ogrenciAdi = '',
+    this.okulNo = 0,
+  });
+
+  final String eski;
+  final String yeni;
+  final String sinif;
+  final String sinifAdi;
+  final String ogrenciAdi;
+  final int okulNo;
+
+  Map<String, dynamic> toJson() => {
+        'eski': eski,
+        'yeni': yeni,
+        'sinif': sinif,
+        'sinifAdi': sinifAdi,
+        if (ogrenciAdi.isNotEmpty) 'ogrenciAdi': ogrenciAdi,
+        if (okulNo > 0) 'okulNo': okulNo,
+      };
+
+  factory BagTasima.json(Map<String, dynamic> j) => BagTasima(
+        eski: j['eski'] as String? ?? '',
+        yeni: j['yeni'] as String? ?? '',
+        sinif: j['sinif'] as String? ?? '',
+        sinifAdi: j['sinifAdi'] as String? ?? '',
+        ogrenciAdi: j['ogrenciAdi'] as String? ?? '',
+        okulNo: (j['okulNo'] as num?)?.toInt() ?? 0,
+      );
+}
+
 /// Telefonda yapılan eşleştirme: okul numarası aynı ve soyadı tutmalı.
 class DevirEslesmesi {
   const DevirEslesmesi({required this.eslesen, required this.eslesmeyen});
@@ -248,6 +288,20 @@ class DevirDeposu {
     );
   }
 
+  /// Öğretmenin kendi öğrencileri arasında veli taşıma (A5): yeniden
+  /// eşleştirme ve şube taşıma. Aynı çağrı yolu, ayrı fonksiyon.
+  ///
+  /// [kalici]: sunucu isteği reddetti; yeniden denemek işe yaramaz.
+  /// Değilse (internet yok, sunucu yanıt vermedi) iş sonra yeniden denenir.
+  Future<({int tasinan, String? hata, bool kalici})> baglariTasi(List<BagTasima> tasimalar) async {
+    if (tasimalar.isEmpty) return (tasinan: 0, hata: null, kalici: false);
+    final s = await _cagir('baglariTasi', {
+      'tasimalar': [for (final t in tasimalar) t.toJson()],
+    });
+    if (s.hata != null) return (tasinan: 0, hata: s.hata, kalici: s.kalici);
+    return (tasinan: (s.sonuc!['tasinan'] as num?)?.toInt() ?? 0, hata: null, kalici: false);
+  }
+
   /// Fonksiyonun hata kodunun öğretmene söylenen karşılığı.
   static String hataMetni(String? kod) => switch (kod) {
         'gecersiz-kod' => 'Devir kodu 8 harf ve rakamdan oluşur (ör. K7M2-9QPX).',
@@ -256,21 +310,29 @@ class DevirDeposu {
         'suresi-doldu' => 'Devir kodunun süresi dolmuş (7 gün). Eski öğretmenden yeni kod isteyin.',
         'kendi-kodu' => 'Kendi ürettiğiniz devir kodunu kullanamazsınız.',
         'farkli-okul' => 'Devir yalnız aynı okulun öğretmenleri arasında yapılır. Okul kaydınızı kontrol edin.',
-        'gecersiz-sinif' || 'gecersiz-eslesme' => 'Eşleşme listesi geçersiz. Sayfayı kapatıp yeniden deneyin.',
+        'gecersiz-sinif' || 'gecersiz-eslesme' || 'gecersiz-tasima' =>
+          'Eşleşme listesi geçersiz. Sayfayı kapatıp yeniden deneyin.',
         'oda-yok' => 'Sınıfınızın bulut kaydı hazırlanamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.',
         _ => 'Devir yapılamadı. Biraz sonra yeniden deneyin.',
       };
 
-  Future<({Map<String, dynamic>? sonuc, String? hata})> _cagir(String ad, Map<String, dynamic> veri) async {
+  Future<({Map<String, dynamic>? sonuc, String? hata, bool kalici})> _cagir(
+    String ad,
+    Map<String, dynamic> veri,
+  ) async {
     final String? jeton;
     try {
       jeton = await _kimlikJetonu();
     } catch (e) {
       debugPrint('Devir: kimlik jetonu alınamadı: $e');
-      return (sonuc: null, hata: 'Oturum doğrulanamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.');
+      return (
+        sonuc: null,
+        hata: 'Oturum doğrulanamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.',
+        kalici: false,
+      );
     }
     if (jeton == null || jeton.isEmpty) {
-      return (sonuc: null, hata: 'Google ile giriş yapmadan devir yapılamaz.');
+      return (sonuc: null, hata: 'Google ile giriş yapmadan devir yapılamaz.', kalici: false);
     }
     final proje = _projeKimligi ?? Firebase.app().options.projectId;
     final istemci = _istemci ?? http.Client();
@@ -284,18 +346,20 @@ class DevirDeposu {
           .timeout(const Duration(seconds: 60));
       final govde = _json(yanit.body);
       if (yanit.statusCode == 200 && govde?['result'] is Map) {
-        return (sonuc: Map<String, dynamic>.from(govde!['result'] as Map), hata: null);
+        return (sonuc: Map<String, dynamic>.from(govde!['result'] as Map), hata: null, kalici: false);
       }
       final kod = (govde?['error']?['details'] as Map?)?['kod'] as String?;
       debugPrint('Devir $ad reddedildi (${yanit.statusCode}): ${yanit.body}');
-      return (sonuc: null, hata: hataMetni(kod));
+      // 4xx: sunucu isteği reddetti (oturum hariç); 5xx: geçici.
+      final kalici = yanit.statusCode >= 400 && yanit.statusCode < 500 && yanit.statusCode != 401;
+      return (sonuc: null, hata: hataMetni(kod), kalici: kalici);
     } on TimeoutException {
-      return (sonuc: null, hata: 'Sunucu zamanında yanıt vermedi. Yeniden deneyin.');
+      return (sonuc: null, hata: 'Sunucu zamanında yanıt vermedi. Yeniden deneyin.', kalici: false);
     } on SocketException {
-      return (sonuc: null, hata: 'İnternet bağlantısı yok. Bağlanınca yeniden deneyin.');
+      return (sonuc: null, hata: 'İnternet bağlantısı yok. Bağlanınca yeniden deneyin.', kalici: false);
     } catch (e) {
       debugPrint('Devir $ad hatası: $e');
-      return (sonuc: null, hata: hataMetni(null));
+      return (sonuc: null, hata: hataMetni(null), kalici: false);
     } finally {
       if (_istemci == null) istemci.close();
     }

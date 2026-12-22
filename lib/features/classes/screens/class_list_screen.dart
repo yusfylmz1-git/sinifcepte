@@ -511,8 +511,8 @@ class ClassListScreen extends ConsumerWidget {
       content: Text(!ok
           ? 'Sınıflar atlatılamadı. Lütfen tekrar deneyin.'
           : !bulutTamam
-              ? 'Sınıflar atlatıldı; mezunların veli bağlantıları buluta ulaşılamadığı için '
-                  'kapatılamadı. İnternet varken mezun sınıfı silerseniz bağlantıları da kapanır.'
+              ? 'Sınıflar atlatıldı. İnternet yok; mezunların veli bağlantıları internet gelince '
+                  'kendiliğinden kapanacak.'
               : mezunlar.isEmpty
                   ? 'Sınıflar bir üst sınıfa taşındı.'
                   : 'Sınıflar taşındı; ${mezunlar.length} mezun sınıfta $veli veli bağlantısı kapatıldı.'),
@@ -1425,9 +1425,8 @@ class ClassListScreen extends ConsumerWidget {
         content: Text(
           sonuc.cloudSynced
               ? 'Sınıf silindi; ${sonuc.affectedParents} veli bağlantısı kapatıldı.'
-              : 'Sınıf silindi, ancak veli bağlantıları buluta ulaşılamadığı '
-                  'için kapatılamadı. Veli gelen kutusundaki uyarıdan '
-                  'kaldırabilirsiniz.',
+              : 'Sınıf silindi. İnternet yok; velilerin bağlantısı internet gelince '
+                  'kendiliğinden kapanacak.',
         ),
         backgroundColor: sonuc.cloudSynced ? const Color(0xFF10B981) : Colors.orange,
         duration: const Duration(seconds: 6),

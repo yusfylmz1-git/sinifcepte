@@ -3,6 +3,11 @@ import '../repositories/cloud_token_repository.dart';
 /// Kapanan bir bağ: çocuğun adı ve (biliniyorsa) sebebi.
 typedef KapananBag = ({String ad, BagKapanisSebebi? sebep});
 
+/// Kapanış veliye söylenir mi? Yeniden eşleştirmede (A5) bağ aynı çocuğun
+/// yeni kaydına taşındı; kullanıcı kararı (23 Aralık 2026): veli hiçbir şey
+/// görmez, eski kayıt sessizce düşer.
+bool veliyeSoylenir(BagKapanisSebebi? sebep) => sebep != BagKapanisSebebi.tasindi;
+
 /// Velinin "bağlantı kapandı" uyarısının metni (V9, 22 Aralık 2026).
 ///
 /// Eskiden her durumda aynı metin vardı ("öğretmen kaldırmış ya da kayıt
@@ -49,6 +54,8 @@ String bagKapanisMetni(List<KapananBag> baglar) {
           'kapandı. Bir yanlışlık olduğunu düşünüyorsanız öğretmeninizden yeni referans kodu isteyin.',
       BagKapanisSebebi.kaldirildi => 'Öğretmen, $a için bağlantınızı kaldırdı. Devam etmek için '
           'öğretmeninizden yeni referans kodu isteyin.',
+      // Veliye gösterilmez (ana kabuk ayıklar); sıra listesinde de yok.
+      BagKapanisSebebi.tasindi => '$a için bağlantınız sürüyor.',
       null => '$a için bağlantınız artık geçerli değil. Öğretmen bağlantıyı kaldırmış ya da öğrenci '
           'kaydı değişmiş olabilir. Mesajlaşmaya devam etmek için öğretmeninizden yeni referans '
           'kodu isteyin.',

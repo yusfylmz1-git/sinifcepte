@@ -237,7 +237,7 @@ class _SahteJeton extends CloudTokenRepository {
   final sebepler = <BagKapanisSebebi?>[];
 
   @override
-  Future<({List<BulutVeliBagi> baglar, BulutHatasi? hata})> ogretmeninBaglari(String teacherUid) async =>
+  Future<({List<BulutVeliBagi> baglar, BulutHatasi? hata})> ogretmeninBaglari(String teacherUid, {bool sunucudan = false}) async =>
       okumaHatasi != null
           ? (baglar: const <BulutVeliBagi>[], hata: okumaHatasi)
           : (baglar: [for (final b in baglar) BulutVeliBagi(bag: b, codeHash: '')], hata: null);
@@ -260,7 +260,7 @@ class _SahteIletisim extends CloudCommunicationRepository {
   final cikilan = <String>[];
 
   @override
-  Future<List<KadroSinifi>> fetchMyStaffClasses(String teacherUid) async => kadro;
+  Future<List<KadroSinifi>> fetchMyStaffClasses(String teacherUid, {bool sunucudan = false}) async => kadro;
 
   @override
   Future<bool> kadrodanCik({required String classCloudId, required String teacherUid}) async {

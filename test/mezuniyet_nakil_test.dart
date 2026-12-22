@@ -252,7 +252,7 @@ class _SahteBulut extends CloudTokenRepository {
   final sebepler = <BagKapanisSebebi?>[];
 
   @override
-  Future<({List<BulutVeliBagi> baglar, BulutHatasi? hata})> ogretmeninBaglari(String teacherUid) async =>
+  Future<({List<BulutVeliBagi> baglar, BulutHatasi? hata})> ogretmeninBaglari(String teacherUid, {bool sunucudan = false}) async =>
       (baglar: [for (final b in baglar) BulutVeliBagi(bag: b, codeHash: '')], hata: null);
 
   @override

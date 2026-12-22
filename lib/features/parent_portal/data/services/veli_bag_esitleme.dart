@@ -14,6 +14,9 @@ import '../repositories/parent_token_repository.dart';
 ///
 /// ## Ne yapar
 /// * Bulutta olup telefonda olmayan bağ telefona yazılır.
+/// * Bulutta sınıfı değişmiş bağ (öğretmen öğrenciyi kendi başka
+///   şubesine taşıdı, Ö4) telefonda da yeni sınıfa geçer; yoksa veli eski
+///   şubenin odasına yazar, yeni şubenin duyurularını görmezdi.
 /// * Veli bağı telefonda kaldırmış (arşiv) ama bulutta hâlâ duruyorsa:
 ///   eski sürüm yalnız telefonda kaldırıyordu (V1). Bağ geri getirilmez,
 ///   buluttan da kaldırılır; velinin isteği yerine gelir.
@@ -28,16 +31,17 @@ class VeliBagEsitleme {
   final ParentTokenRepository yerel;
   final CloudTokenRepository bulut;
 
-  Future<({int eklenen, int kapatilan, BulutHatasi? hata})> esitle(String parentUid) async {
+  Future<({int eklenen, int kapatilan, int guncellenen, BulutHatasi? hata})> esitle(String parentUid) async {
     final sonuc = await bulut.velininBaglari(parentUid);
     if (sonuc.hata != null) {
       debugPrint('TESHIS veli esitleme: bulut okunamadi (${sonuc.hata!.kod})');
-      return (eklenen: 0, kapatilan: 0, hata: sonuc.hata);
+      return (eklenen: 0, kapatilan: 0, guncellenen: 0, hata: sonuc.hata);
     }
 
     final telefonda = {for (final l in await yerel.velininButunBaglari(parentUid)) l.id: l};
     var eklenen = 0;
     var kapatilan = 0;
+    var guncellenen = 0;
 
     for (final b in sonuc.baglar) {
       final l = telefonda[b.bag.id];
@@ -58,10 +62,21 @@ class VeliBagEsitleme {
           erisimKalsin: kardes,
         );
         if (hata == null) kapatilan++;
+        continue;
+      }
+      if (b.bag.classCloudId.isNotEmpty &&
+          (l.classCloudId != b.bag.classCloudId || l.className != b.bag.className)) {
+        // Telefondaki öteki alanlar (kayıtlı kod) korunur.
+        await yerel.cacheParentLinkLocally(l.copyWith(
+          classCloudId: b.bag.classCloudId,
+          className: b.bag.className,
+          classId: b.bag.classId,
+        ));
+        guncellenen++;
       }
     }
     debugPrint('TESHIS veli esitleme: bulut=${sonuc.baglar.length} '
-        'eklenen=$eklenen kapatilan=$kapatilan');
-    return (eklenen: eklenen, kapatilan: kapatilan, hata: null);
+        'eklenen=$eklenen kapatilan=$kapatilan guncellenen=$guncellenen');
+    return (eklenen: eklenen, kapatilan: kapatilan, guncellenen: guncellenen, hata: null);
   }
 }
