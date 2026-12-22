@@ -10,6 +10,10 @@ enum DepartureReason {
   /// bu öğretmenin telefonunda değil; yeni sınıf öğretmeni kendisi ekler.
   movedToAnotherTeachersClass,
 
+  /// Öğretmen başka okula atandı (tayin, A4, 22 Aralık 2026); sınıf eski
+  /// okulda kaldı. Öğrenci kaydı telefonda durur (eski okul grubu).
+  teacherReassigned,
+
   /// Öğrenci kaydı silindi (yanlış giriş, veli talebi, KVKK).
   deleted,
 }
@@ -76,6 +80,7 @@ class StudentLifecyclePolicy {
         );
       case DepartureReason.transferredToAnotherSchool:
       case DepartureReason.movedToAnotherTeachersClass:
+      case DepartureReason.teacherReassigned:
         return const LifecycleDecision(
           revokeTokens: true,
           endParentLinks: true,

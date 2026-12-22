@@ -18,6 +18,9 @@ void main() {
       expect(bagKapanisMetni([(ad: 'Ece', sebep: BagKapanisSebebi.subeDegisti)]),
           allOf(contains('başka bir şubeye geçti'), contains('Yeni sınıf öğretmeninden')));
       expect(BagKapanisSebebi.coz('sube'), BagKapanisSebebi.subeDegisti);
+      expect(bagKapanisMetni([(ad: 'Ece', sebep: BagKapanisSebebi.tayin)]),
+          allOf(contains('başka bir okula atandı'), contains('Yeni sınıf öğretmeninden')));
+      expect(BagKapanisSebebi.coz('tayin'), BagKapanisSebebi.tayin);
       expect(bagKapanisMetni([(ad: 'Ece', sebep: BagKapanisSebebi.silindi)]), contains('öğrenci kaydı öğretmen tarafından silindi'));
       expect(bagKapanisMetni([(ad: 'Ece', sebep: BagKapanisSebebi.kaldirildi)]), contains('Öğretmen, Ece için bağlantınızı kaldırdı'));
     });

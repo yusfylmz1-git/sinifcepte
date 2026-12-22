@@ -23,6 +23,7 @@ String bagKapanisMetni(List<KapananBag> baglar) {
     BagKapanisSebebi.mezun,
     BagKapanisSebebi.nakil,
     BagKapanisSebebi.subeDegisti,
+    BagKapanisSebebi.tayin,
     BagKapanisSebebi.silindi,
     BagKapanisSebebi.kaldirildi,
     null,
@@ -42,6 +43,8 @@ String bagKapanisMetni(List<KapananBag> baglar) {
           'öğretmeninden kod isteyerek bağlanabilirsiniz.',
       BagKapanisSebebi.subeDegisti => '$a okulda başka bir şubeye geçti; bu sınıfla bağlantınız '
           'kapandı. Yeni sınıf öğretmeninden referans kodu isteyerek bağlanabilirsiniz.',
+      BagKapanisSebebi.tayin => '$a için sınıf öğretmeni başka bir okula atandı; bu sınıfla '
+          'bağlantınız kapandı. Yeni sınıf öğretmeninden referans kodu isteyerek bağlanabilirsiniz.',
       BagKapanisSebebi.silindi => '$a için öğrenci kaydı öğretmen tarafından silindi; bağlantınız '
           'kapandı. Bir yanlışlık olduğunu düşünüyorsanız öğretmeninizden yeni referans kodu isteyin.',
       BagKapanisSebebi.kaldirildi => 'Öğretmen, $a için bağlantınızı kaldırdı. Devam etmek için '

@@ -32,6 +32,18 @@ class ClassRepository {
     return id;
   }
 
+  /// Tayin (A4, 22 Aralık 2026): sınıflar eski okulda kalır. Rehberlik
+  /// unvanı düşer (veli bölümü kapalı); veriler durur.
+  Future<void> eskiOkulaAl(List<int> siniflar, String okulAdi) async {
+    if (siniflar.isEmpty) return;
+    final db = await _dbHelper.database;
+    final ad = okulAdi.trim().isEmpty ? 'Eski okul' : okulAdi.trim();
+    await db.rawUpdate(
+      'UPDATE classes SET eski_okul = ?, is_homeroom = 0 WHERE id IN (${List.filled(siniflar.length, '?').join(',')})',
+      [ad, ...siniflar],
+    );
+  }
+
   Future<List<ClassModel>> getAllClasses() async {
     final db = await _dbHelper.database;
     final maps = await db.query('classes', orderBy: 'name ASC');

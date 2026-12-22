@@ -7,6 +7,17 @@ class ClassModel {
   final String? description;
   final bool isHomeroom; // Öğretmenin Rehberlik / Şube Sınıfı mı?
 
+  /// Tayinde eski okulda kalan sınıfın okulu (A4, 22 Aralık 2026); boşsa
+  /// etkin sınıf. Eski okul sınıfı listede ayrı grupta durur, veli
+  /// bölümü kapalıdır, atlatılmaz.
+  ///
+  /// [toMap]'e BİLEREK girmez: sınıf düzenlenip kaydedilince (ya da
+  /// atlatılınca) bu alan sessizce silinmesin. Yalnız
+  /// `ClassRepository.eskiOkulaAl` yazar.
+  final String? eskiOkul;
+
+  bool get eskiOkulda => (eskiOkul ?? '').isNotEmpty;
+
   const ClassModel({
     this.id,
     required this.name,
@@ -14,6 +25,7 @@ class ClassModel {
     required this.academicYear,
     this.description,
     this.isHomeroom = false,
+    this.eskiOkul,
   });
 
   Map<String, dynamic> toMap() {
@@ -35,6 +47,7 @@ class ClassModel {
       academicYear: map['academic_year'] as String,
       description: map['description'] as String?,
       isHomeroom: (map['is_homeroom'] as int? ?? 0) == 1,
+      eskiOkul: map['eski_okul'] as String?,
     );
   }
 
@@ -53,6 +66,7 @@ class ClassModel {
       academicYear: academicYear ?? this.academicYear,
       description: description ?? this.description,
       isHomeroom: isHomeroom ?? this.isHomeroom,
+      eskiOkul: eskiOkul,
     );
   }
 }

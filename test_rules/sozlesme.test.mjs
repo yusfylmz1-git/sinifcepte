@@ -428,6 +428,7 @@ describe('Kapanan bağın sebep notu (V9, 22 Aralık 2026)', () => {
 
   it('başka öğretmenin şubesine geçiş ("sube", Ö5) sebebi yazılabilir', async () => {
     await assertSucceeds(setDoc(doc(db(OGRETMEN), `parent_link_endings/${id()}`), not({ reason: 'sube' })));
+    await assertSucceeds(setDoc(doc(db(OGRETMEN), `parent_link_endings/${id()}`), not({ reason: 'tayin' })));
   });
 
   it('bilinmeyen sebep, fazla alan ve kimlik uyuşmazlığı reddedilir', async () => {
@@ -538,5 +539,36 @@ describe('Sınıf devri (Ö10, 22 Aralık 2026)', () => {
       getDocs(query(collection(v, 'parent_links'), where('parentUid', '==', ILK.veli), limit(50))),
     );
     assert.deepEqual(kendi.docs.map((d) => d.id), [`${ILK.veli}_${YENI_OGRENCI}`]);
+  });
+});
+
+describe('Tayin: öğretmen başkasının kadrosundan kendini çıkarır (A4, 22 Aralık 2026)', () => {
+  // Başka okula atanan öğretmen eski okulun kadrolarında kalıyor, o
+  // sınıfların velileri ona yazmaya devam ediyordu.
+  const BRANS = 'teacherBrans';
+
+  beforeEach(async () => {
+    await testEnv.clearFirestore();
+    await testEnv.withSecurityRulesDisabled(async (c) => {
+      const a = c.firestore();
+      await setDoc(doc(a, `class_rooms/${SINIF}`), { classCloudId: SINIF, teacherUid: OGRETMEN });
+      await setDoc(doc(a, `class_rooms/${SINIF}/staff/${BRANS}`), { teacherUid: BRANS, branch: 'Matematik' });
+      await setDoc(doc(a, `class_rooms/${SINIF}/staff/teacherBaska`), { teacherUid: 'teacherBaska', branch: 'Fen' });
+    });
+  });
+
+  it('KRİTİK: branş öğretmeni kendi kadro satırını siler', async () => {
+    await assertSucceeds(deleteDoc(doc(db(BRANS), `class_rooms/${SINIF}/staff/${BRANS}`)));
+  });
+
+  it('KRİTİK: başkasının kadro satırını silemez; kendini ekleyemez', async () => {
+    await assertFails(deleteDoc(doc(db(BRANS), `class_rooms/${SINIF}/staff/teacherBaska`)));
+    await assertFails(
+      setDoc(doc(db('teacherYeni'), `class_rooms/${SINIF}/staff/teacherYeni`), { teacherUid: 'teacherYeni' }),
+    );
+  });
+
+  it('sınıf öğretmeni kadroyu yönetmeye devam eder', async () => {
+    await assertSucceeds(deleteDoc(doc(db(OGRETMEN), `class_rooms/${SINIF}/staff/teacherBaska`)));
   });
 });

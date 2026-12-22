@@ -438,7 +438,7 @@ service cloud.firestore {
              + request.resource.data.studentCloudId
         && request.resource.data.keys().hasOnly(
              ['parentUid', 'studentCloudId', 'teacherUid', 'studentName', 'reason', 'at'])
-        && request.resource.data.reason in ['mezun', 'nakil', 'sube', 'silindi', 'kaldirildi'];
+        && request.resource.data.reason in ['mezun', 'nakil', 'sube', 'tayin', 'silindi', 'kaldirildi'];
 
       // Veli okuduktan sonra siler; öğretmen de silebilir.
       allow delete: if isOwnParentLink(id)
@@ -632,7 +632,13 @@ service cloud.firestore {
         allow read: if request.auth != null || parentHasClass(classCloudId);
 
         // Sınıf öğretmeni kadroyu yönetir.
-        allow create, update, delete: if ownsClassRoom(classCloudId);
+        allow create, update: if ownsClassRoom(classCloudId);
+        // Silme: sınıf öğretmeni ya da öğretmenin KENDİSİ (tayin, A4,
+        // 22 Aralık 2026). Eskiden başka okula atanan öğretmen eski okulun
+        // kadrolarında kalıyor, o sınıfların velileri ona yazmaya devam
+        // ediyordu. Kendini EKLEYEMEZ (yukarıdaki kural).
+        allow delete: if ownsClassRoom(classCloudId)
+          || (request.auth != null && resource.data.teacherUid == request.auth.uid);
 
         // Katılım kodlu ("pending_{kod}") yol kaldırıldı. Kadroyu
         // yalnızca sınıf öğretmeni yönetir (yukarıdaki kural); öğretmen

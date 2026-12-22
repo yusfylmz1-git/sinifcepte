@@ -64,6 +64,7 @@ class StudentLifecycleCoordinator {
         DepartureReason.graduated => BagKapanisSebebi.mezun,
         DepartureReason.transferredToAnotherSchool => BagKapanisSebebi.nakil,
         DepartureReason.movedToAnotherTeachersClass => BagKapanisSebebi.subeDegisti,
+        DepartureReason.teacherReassigned => BagKapanisSebebi.tayin,
         DepartureReason.deleted => BagKapanisSebebi.silindi,
       };
 
@@ -223,6 +224,19 @@ class StudentLifecycleCoordinator {
         teacherUid: teacherUid,
         reason: DepartureReason.graduated,
         note: 'Mezun oldu',
+      );
+
+  /// Tayin (A4, 22 Aralık 2026): eski okulda kalan sınıfların veli bağları
+  /// ve kodları kapanır; veliye "öğretmeniniz başka okula atandı".
+  Future<LifecycleOutcome> handleTeacherReassignment({
+    required List<int> studentIds,
+    required String teacherUid,
+  }) =>
+      _topluAyrilis(
+        studentIds: studentIds,
+        teacherUid: teacherUid,
+        reason: DepartureReason.teacherReassigned,
+        note: 'Öğretmen başka okula atandı',
       );
 
   Future<LifecycleOutcome> _topluAyrilis({

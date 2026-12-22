@@ -84,9 +84,13 @@ class SinifSeridi extends StatelessWidget {
               ? () => SinifVelileriEkrani.ac(context, classModel)
               : () => _neden(
                   context,
-                  'Veli bağlantıları rehberlik sınıfında kurulur. Bu sınıfın '
-                  'rehber öğretmeni sizi kadroya eklediyse velilerin size '
-                  'yazdıkları üst çubuktaki gelen kutusuna gelir.',
+                  classModel.eskiOkulda
+                      // Tayin (A4): eski okulda kalan sınıfın veli bölümü kapalı.
+                      ? 'Bu sınıf eski okulunuzda (${classModel.eskiOkul}) kaldı; veli '
+                          'bağlantıları kapandı. Öğrenci ve not kayıtları açık kalır.'
+                      : 'Veli bağlantıları rehberlik sınıfında kurulur. Bu sınıfın '
+                          'rehber öğretmeni sizi kadroya eklediyse velilerin size '
+                          'yazdıkları üst çubuktaki gelen kutusuna gelir.',
                 ),
         ),
         _dugme(

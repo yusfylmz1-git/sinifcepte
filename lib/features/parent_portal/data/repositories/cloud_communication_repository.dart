@@ -359,11 +359,15 @@ class KadroSinifi {
   final String homeroomTeacherName;
   final String branch;
 
+  /// Odanın okulu (tayinde yalnız eski okulun kadrolarından çıkılır).
+  final String schoolId;
+
   const KadroSinifi({
     required this.classCloudId,
     required this.className,
     required this.homeroomTeacherName,
     required this.branch,
+    this.schoolId = '',
   });
 }
 
@@ -748,6 +752,10 @@ class CloudCommunicationRepository {
   /// veli ona yazınca mesaj kimsenin görmediği yere düşüyordu (17 Ekim
   /// 2026 tespiti). Collection group sorgusu yalnız kendi satırlarını
   /// getirir (kural). Okuma: kadro satırı sayısı + her sınıf odası için 1.
+  /// Öğretmen başkasının kadrosundan kendini çıkarır (tayin, A4).
+  Future<bool> kadrodanCik({required String classCloudId, required String teacherUid}) =>
+      _client.deleteDoc('class_rooms/$classCloudId/staff/$teacherUid');
+
   Future<List<KadroSinifi>> fetchMyStaffClasses(String teacherUid) async {
     await _client.ensureConfigured();
     final db = _client.db;
@@ -769,11 +777,13 @@ class CloudCommunicationRepository {
         if (sinifRef.id.startsWith('cls_${teacherUid}_')) continue;
         var ad = '';
         var sinifOgretmeni = '';
+        var okul = '';
         try {
           final oda = await sinifRef.get().timeout(_queryTimeout);
           await _client.recordQueryReads(1);
           ad = oda.data()?['className'] as String? ?? '';
           sinifOgretmeni = oda.data()?['teacherName'] as String? ?? '';
+          okul = oda.data()?['schoolId'] as String? ?? '';
         } catch (e) {
           debugPrint('Kadro sınıfı okunamadı ($e)');
         }
@@ -782,6 +792,7 @@ class CloudCommunicationRepository {
           className: ad,
           homeroomTeacherName: sinifOgretmeni,
           branch: d.data()['branch'] as String? ?? '',
+          schoolId: okul,
         ));
       }
       return siniflar;

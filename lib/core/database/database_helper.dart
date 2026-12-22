@@ -284,6 +284,8 @@ class DatabaseHelper {
     // numarası yazılır, anahtarlar belleğe yüklenir. Bulut kimliği bundan
     // üretilir; bkz. BulutAnahtarlari.
     await BulutAnahtarlari.kurVeYukle(db, sahip: _dosyaninSahibi(db));
+    // Tayinde eski okulda kalan sınıf (A4, 22 Aralık 2026).
+    await _safeAddColumn(db, 'classes', 'eski_okul', 'TEXT');
     // e-Okul fotograf tablolari: surum 28 gocu kacirilmis olsa bile
     // (gelistirme surumunden gelen cihaz) tablolar ve temizlik
     // tetikleyicisi yerinde olsun. Hepsi IF NOT EXISTS.
@@ -322,7 +324,8 @@ class DatabaseHelper {
         academic_year $textType,
         description $textNullable,
         is_homeroom $intType DEFAULT 0,
-        bulut_anahtari $textNullable
+        bulut_anahtari $textNullable,
+        eski_okul $textNullable
       )
     ''');
 

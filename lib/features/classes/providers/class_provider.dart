@@ -162,7 +162,8 @@ class ClassListNotifier extends StateNotifier<AsyncValue<List<ClassModel>>> {
       if (currentClasses.isEmpty) return true;
 
       for (var c in currentClasses) {
-        if (mezunlar.contains(c.id)) continue;
+        // Mezunlar ve eski okul sınıfları (tayin) atlatılmaz.
+        if (mezunlar.contains(c.id) || c.eskiOkulda) continue;
         // İlk sayıyı bul ve 1 artır
         final updatedName = c.name.replaceFirstMapped(RegExp(r'\d+'), (match) {
           final int num = int.parse(match.group(0)!);

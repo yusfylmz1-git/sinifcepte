@@ -449,6 +449,34 @@ void main() {
     });
   });
 
+  testWidgets('A4: tayinde eski okulda kalan sınıf ayrı grupta; rehberlik kartı değil, veli bölümü nedenini söyler',
+      (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() => ClassRepository().eskiOkulaAl([rehberlik.id!], 'Eski Ortaokulu'));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [teacherProfileProvider.overrideWith((ref) => _SahteProfil('local_teacher'))],
+      child: const MaterialApp(home: ClassListScreen()),
+    ));
+    await bekleKadar(tester, () => find.text('Eski okul: Eski Ortaokulu').evaluate().isNotEmpty);
+    expect(find.text('Eski okul: Eski Ortaokulu'), findsOneWidget);
+    expect(find.byKey(const ValueKey('rehberlik_sinifi_karti')), findsNothing, reason: 'rehberlik unvanı düştü');
+    expect(
+      tester.getTopLeft(find.text('5-A')).dy,
+      greaterThan(tester.getTopLeft(find.text('6-B')).dy),
+      reason: 'eski okul grubu en altta',
+    );
+    await tester.tap(find.text('5-A'));
+    await bekleKadar(tester, () => find.byKey(const ValueKey('serit_veliler')).evaluate().isNotEmpty);
+    // Geçiş bitmeden uyarı iki sayfanın iskeletinde de görünür.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byKey(const ValueKey('serit_veliler')));
+    await tester.pump();
+    expect(find.textContaining('eski okulunuzda (Eski Ortaokulu) kaldı'), findsOneWidget);
+    await bekle(tester);
+  });
+
   testWidgets('KRITIK: Sınıflar listesinde rehberlik sınıfı en üstte tek kart, sınıf sayfasını açıyor',
       (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);

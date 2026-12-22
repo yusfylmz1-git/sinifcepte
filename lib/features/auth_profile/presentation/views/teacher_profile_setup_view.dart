@@ -11,6 +11,7 @@ import '../../providers/user_role_provider.dart';
 import '../../../../core/backup/backup_service.dart';
 import '../../../../core/utils/name_formatter.dart';
 import '../../../navigation/providers/navigation_provider.dart';
+import '../../../parent_portal/presentation/screens/tayin_ekrani.dart';
 
 /// SınıfCepte - Öğretmen Profil Düzenleme & Ayarlar Ekranı
 class TeacherProfileSetupView extends ConsumerStatefulWidget {
@@ -80,6 +81,9 @@ class _TeacherProfileSetupViewState extends ConsumerState<TeacherProfileSetupVie
       setState(() => _isLoading = true);
       try {
         final currentProfile = ref.read(teacherProfileProvider);
+        // Tayin (A4, 22 Aralık 2026): okul değiştiyse kayıttan sonra sorulur.
+        final eskiOkulId = currentProfile.schoolId ?? '';
+        final eskiOkulAdi = currentProfile.schoolName;
         final updated = currentProfile.copyWith(
           // Standart yazim: "yusuf yilmaz" -> "Yusuf YILMAZ".
           firstName: NameFormatter.formatFirstName(_firstNameController.text),
@@ -96,6 +100,19 @@ class _TeacherProfileSetupViewState extends ConsumerState<TeacherProfileSetupVie
         );
 
         final success = await ref.read(teacherProfileProvider.notifier).saveProfile(updated);
+        final okulDegisti = success &&
+            eskiOkulId.isNotEmpty &&
+            (_selectedSchoolId ?? '').isNotEmpty &&
+            _selectedSchoolId != eskiOkulId;
+
+        if (mounted && okulDegisti) {
+          await TayinEkrani.ac(
+            context,
+            eskiOkulId: eskiOkulId,
+            eskiOkulAdi: eskiOkulAdi,
+            yeniOkulAdi: updated.schoolName,
+          );
+        }
 
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(

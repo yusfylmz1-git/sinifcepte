@@ -408,9 +408,10 @@ class ClassListScreen extends ConsumerWidget {
   /// velilere "mezun oldu" söylenir; sınıf olduğu gibi kalır.
   void _showUpgradeConfirmation(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    // Eski okul sınıfları atlatılmaz.
     final siniflar = [
       for (final c in ref.read(classListProvider).valueOrNull ?? const <ClassModel>[])
-        if (c.id != null) c,
+        if (c.id != null && !c.eskiOkulda) c,
     ]..sort((a, b) => a.name.compareTo(b.name));
     final mezunlar = varsayilanMezunlar(siniflar, ref.read(teacherProfileProvider).schoolType);
     final yazi = isDark ? Colors.white : AppColors.textPrimaryLight;
@@ -501,7 +502,7 @@ class ClassListScreen extends ConsumerWidget {
     }
     final atlatilan = [
       for (final c in ref.read(classListProvider).valueOrNull ?? const <ClassModel>[])
-        if (c.id != null && !mezunlar.contains(c.id)) c.id!,
+        if (c.id != null && !mezunlar.contains(c.id) && !c.eskiOkulda) c.id!,
     ];
     final ok = await ref.read(classListProvider.notifier).upgradeAllClasses(mezunlar: mezunlar);
     // Kadro geçen yıldan kalır; Veliler sayfası gözden geçirmeyi hatırlatır (Ö8).
@@ -784,7 +785,8 @@ class ClassListScreen extends ConsumerWidget {
 
     // Rehberlik sınıfı gruplara girmez: en üstte kendi kartında durur
     // (aynı sınıf iki yerde görünmesin).
-    for (var item in allClasses.where((c) => !c.isHomeroom)) {
+    // Eski okul sınıfları (tayin, A4) en altta kendi grubunda.
+    for (var item in allClasses.where((c) => !c.isHomeroom && !c.eskiOkulda)) {
       // Sınıf adından seviye önekini al (Örn: "5-A" -> "5", "Hazırlık" -> "Hazırlık")
       final parts = item.name.split('-');
       final gradeLevel = parts.isNotEmpty ? parts.first.trim() : 'Diğer';
@@ -806,7 +808,7 @@ class ClassListScreen extends ConsumerWidget {
       return a.compareTo(b);
     });
 
-    final homeroomClass = allClasses.where((c) => c.isHomeroom).firstOrNull;
+    final homeroomClass = allClasses.where((c) => c.isHomeroom && !c.eskiOkulda).firstOrNull;
     List<Widget> widgets = [];
 
     // ⭐ Rehberlik sınıfı en üstte
@@ -865,6 +867,58 @@ class ClassListScreen extends ConsumerWidget {
               child: _buildClassCard(context, ref, classItem, cardColor, isDark),
             );
           }).toList(),
+        ),
+      );
+      widgets.add(const SizedBox(height: 16));
+    }
+
+    // Tayinde eski okulda kalan sınıflar (A4, 22 Aralık 2026): veriler
+    // açılır, veli bölümü kapalı.
+    final eskiOkullar = <String, List<ClassModel>>{};
+    for (final c in allClasses.where((c) => c.eskiOkulda)) {
+      (eskiOkullar[c.eskiOkul!] ??= []).add(c);
+    }
+    for (final okul in eskiOkullar.keys.toList()..sort()) {
+      final liste = eskiOkullar[okul]!..sort((a, b) => a.name.compareTo(b.name));
+      widgets.add(
+        Padding(
+          key: ValueKey('eski_okul_grubu_$okul'),
+          padding: const EdgeInsets.only(top: 14.0, bottom: 10.0, left: 4.0, right: 4.0),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Eski okul: $okul',
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: Color(0xFF94A3B8)),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Text(
+                '${liste.length} Sınıf',
+                style: TextStyle(
+                  color: isDark ? Colors.white38 : Colors.grey.shade400,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      widgets.add(
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            for (final c in liste)
+              SizedBox(
+                width: (MediaQuery.sizeOf(context).width - 40 - 12) / 2,
+                child: Opacity(
+                  opacity: 0.7,
+                  child: _buildClassCard(context, ref, c, const Color(0xFF94A3B8), isDark),
+                ),
+              ),
+          ],
         ),
       );
       widgets.add(const SizedBox(height: 16));
