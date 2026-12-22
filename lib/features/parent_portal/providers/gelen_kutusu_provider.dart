@@ -142,7 +142,8 @@ Future<({int kaldirilan, bool hataVar})> sahipsizBaglariKaldir(
         o.bag.parentUserId == b.bag.parentUserId &&
         o.bag.classCloudId == b.bag.classCloudId &&
         !baglar.sahipsiz.contains(o));
-    final hata = await bulut.bagiKaldir(b, erisimKalsin: kardesVar);
+    // Silinmiş sınıf/öğrenci kaydı: veliye "kaydı silindi" söylenir (V9).
+    final hata = await bulut.bagiKaldir(b, erisimKalsin: kardesVar, sebep: BagKapanisSebebi.silindi);
     if (hata == null) {
       kaldirilan++;
     } else {

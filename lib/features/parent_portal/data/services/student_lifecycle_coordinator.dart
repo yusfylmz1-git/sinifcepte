@@ -59,6 +59,13 @@ class StudentLifecycleCoordinator {
   final ParentTokenRepository _tokens;
   final CloudTokenRepository _cloud;
 
+  /// Ayrılış sebebinin veliye söylenecek karşılığı (V9, 22 Aralık 2026).
+  static BagKapanisSebebi _sebep(DepartureReason reason) => switch (reason) {
+        DepartureReason.graduated => BagKapanisSebebi.mezun,
+        DepartureReason.transferredToAnotherSchool => BagKapanisSebebi.nakil,
+        DepartureReason.deleted => BagKapanisSebebi.silindi,
+      };
+
   StudentLifecycleCoordinator({
     ParentTokenRepository? tokens,
     CloudTokenRepository? cloud,
@@ -129,7 +136,9 @@ class StudentLifecycleCoordinator {
             o.bag.parentUserId == b.bag.parentUserId &&
             o.bag.classCloudId == b.bag.classCloudId &&
             o.bag.studentCloudId != studentCloudId);
-        final hata = await _cloud.bagiKaldir(b, erisimKalsin: kardesVar);
+        // Veliye sebebi söylenir (V9): mezun oldu, okuldan ayrıldı ya da
+        // kaydı silindi.
+        final hata = await _cloud.bagiKaldir(b, erisimKalsin: kardesVar, sebep: _sebep(reason));
         if (hata != null) cloudOk = false;
       }
       bulutBagSayisi = kaldirilacak.length;
@@ -190,6 +199,36 @@ class StudentLifecycleCoordinator {
   Future<LifecycleOutcome> handleClassDeletion({
     required List<int> studentIds,
     required String teacherUid,
+  }) =>
+      _topluAyrilis(
+        studentIds: studentIds,
+        teacherUid: teacherUid,
+        reason: DepartureReason.deleted,
+        note: 'Sınıf silindi',
+      );
+
+  /// Yıl sonu mezuniyeti (Ö6, 22 Aralık 2026).
+  ///
+  /// "Sınıfları Atlat" 8-A'yı 9-A yapıyor, veli bağları sonsuza kadar
+  /// sürüyordu. Kullanıcı kararı: mezun sınıf atlatılmaz; bağlar ve kodlar
+  /// kapanır, veliye "mezun oldu" söylenir; sınıf ve öğrenciler telefonda
+  /// olduğu gibi kalır (öğretmen sonra siler).
+  Future<LifecycleOutcome> handleClassGraduation({
+    required List<int> studentIds,
+    required String teacherUid,
+  }) =>
+      _topluAyrilis(
+        studentIds: studentIds,
+        teacherUid: teacherUid,
+        reason: DepartureReason.graduated,
+        note: 'Mezun oldu',
+      );
+
+  Future<LifecycleOutcome> _topluAyrilis({
+    required List<int> studentIds,
+    required String teacherUid,
+    required DepartureReason reason,
+    required String note,
   }) async {
     var cloudOk = true;
     var bulut = const <BulutVeliBagi>[];
@@ -203,9 +242,9 @@ class StudentLifecycleCoordinator {
     for (final id in studentIds) {
       final sonuc = await handleDeparture(
         studentId: id,
-        reason: DepartureReason.deleted,
+        reason: reason,
         teacherUid: teacherUid,
-        note: 'Sınıf silindi',
+        note: note,
         bulutBaglari: bulut,
       );
       veli += sonuc.affectedParents;

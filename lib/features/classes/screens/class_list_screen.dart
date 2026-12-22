@@ -9,6 +9,7 @@ import '../../../shared/widgets/custom_app_bar.dart';
 import '../../../data/repositories/student_repository.dart';
 import '../../auth_profile/providers/teacher_profile_provider.dart';
 import '../../parent_portal/data/services/student_lifecycle_coordinator.dart';
+import '../data/mezuniyet.dart';
 import '../providers/class_provider.dart';
 import 'student_list_screen.dart';
 
@@ -397,36 +398,119 @@ class ClassListScreen extends ConsumerWidget {
     );
   }
 
+  /// Yıl sonu sınıf atlatma (22 Aralık 2026: mezun sınıflar).
+  ///
+  /// Eskiden bütün sınıfların numarası bir artıyordu; 8-A 9-A oluyor,
+  /// mezunların veli bağları sonsuza kadar sürüyordu. Kullanıcı kararı:
+  /// mezun sınıflar (okul türüne göre 4/8/12 işaretli gelir, öğretmen
+  /// değiştirebilir) atlatılmaz; velilerin bağları ve kodları kapanır,
+  /// velilere "mezun oldu" söylenir; sınıf olduğu gibi kalır.
   void _showUpgradeConfirmation(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final siniflar = [
+      for (final c in ref.read(classListProvider).valueOrNull ?? const <ClassModel>[])
+        if (c.id != null) c,
+    ]..sort((a, b) => a.name.compareTo(b.name));
+    final mezunlar = varsayilanMezunlar(siniflar, ref.read(teacherProfileProvider).schoolType);
+    final yazi = isDark ? Colors.white : AppColors.textPrimaryLight;
+    final soluk = isDark ? Colors.white70 : AppColors.textSecondaryLight;
+
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: isDark ? AppColors.darkCardBackground : AppColors.lightCardBackground,
-        title: Text('Sınıfları Atlat (Yıl Sonu)', style: TextStyle(color: isDark ? Colors.white : AppColors.textPrimaryLight, fontWeight: FontWeight.bold)),
-        content: Text(
-          'Tüm sınıfların adındaki ilk sayı bir (1) artırılacaktır (Örn: "5-A", "6-A" olacaktır). Mezun olan sınıflar otomatik silinmez, numarası büyür.\n\nBu işlem geri alınamaz. Onaylıyor musunuz?',
-          style: TextStyle(color: isDark ? Colors.white70 : AppColors.textSecondaryLight),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialog) => AlertDialog(
+          backgroundColor: isDark ? AppColors.darkCardBackground : AppColors.lightCardBackground,
+          title: Text('Sınıfları Atlat (Yıl Sonu)', style: TextStyle(color: yazi, fontWeight: FontWeight.bold)),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Sınıfların adındaki sayı bir artar (5-A → 6-A). Mezun olan sınıfları işaretleyin: '
+                  'onlar atlatılmaz, velilerinin bağlantısı ve kodları kapanır, velilere "mezun oldu" '
+                  'bilgisi gider. Mezun sınıf telefonda olduğu gibi kalır; sonra silebilirsiniz.',
+                  style: TextStyle(color: soluk, fontSize: 13, height: 1.4),
+                ),
+                const SizedBox(height: 10),
+                Text('MEZUN OLANLAR',
+                    style: TextStyle(color: soluk, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.6)),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final c in siniflar)
+                        CheckboxListTile(
+                          key: ValueKey('mezun_${c.id}'),
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          value: mezunlar.contains(c.id),
+                          onChanged: (v) => setDialog(() => v == true ? mezunlar.add(c.id!) : mezunlar.remove(c.id)),
+                          title: Text(c.name, style: TextStyle(color: yazi, fontSize: 14, fontWeight: FontWeight.w600)),
+                          subtitle: Text(
+                            mezunlar.contains(c.id) ? 'Mezun: atlatılmaz, veli bağları kapanır' : 'Atlatılır',
+                            style: TextStyle(color: soluk, fontSize: 11.5),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text('Bu işlem geri alınamaz.', style: TextStyle(color: soluk, fontSize: 12, fontWeight: FontWeight.w600)),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text('İptal', style: TextStyle(color: soluk)),
+            ),
+            ElevatedButton(
+              key: const ValueKey('atlat_onay'),
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                _siniflariAtlat(context, ref, Set.of(mezunlar));
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white),
+              child: const Text('Sınıfları Atlat'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text('İptal', style: TextStyle(color: isDark ? Colors.white70 : AppColors.textSecondaryLight)),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              ref.read(classListProvider.notifier).upgradeAllClasses();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Sınıflar başarıyla bir üst kademeye taşındı! 🚀'), backgroundColor: Colors.green),
-              );
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white),
-            child: const Text('Evet, Sınıfları Atlat'),
-          ),
-        ],
       ),
     );
+  }
+
+  /// Mezun sınıfların veli bağlarını kapatır, ötekileri atlatır.
+  Future<void> _siniflariAtlat(BuildContext context, WidgetRef ref, Set<int> mezunlar) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final teacher = ref.read(teacherProfileProvider);
+    final coordinator = ref.read(studentLifecycleCoordinatorProvider);
+    var veli = 0;
+    var bulutTamam = true;
+    for (final id in mezunlar) {
+      final ogrenciler = await StudentRepository().getStudentsByClassId(id);
+      final sonuc = await coordinator.handleClassGraduation(
+        studentIds: [for (final o in ogrenciler) if (o.id != null) o.id!],
+        teacherUid: teacher.id,
+      );
+      veli += sonuc.affectedParents;
+      if (!sonuc.cloudSynced) bulutTamam = false;
+    }
+    final ok = await ref.read(classListProvider.notifier).upgradeAllClasses(mezunlar: mezunlar);
+    messenger.showSnackBar(SnackBar(
+      content: Text(!ok
+          ? 'Sınıflar atlatılamadı. Lütfen tekrar deneyin.'
+          : !bulutTamam
+              ? 'Sınıflar atlatıldı; mezunların veli bağlantıları buluta ulaşılamadığı için '
+                  'kapatılamadı. İnternet varken mezun sınıfı silerseniz bağlantıları da kapanır.'
+              : mezunlar.isEmpty
+                  ? 'Sınıflar bir üst sınıfa taşındı.'
+                  : 'Sınıflar taşındı; ${mezunlar.length} mezun sınıfta $veli veli bağlantısı kapatıldı.'),
+      backgroundColor: ok && bulutTamam ? const Color(0xFF10B981) : Colors.orange,
+      duration: const Duration(seconds: 6),
+    ));
   }
 
   void _showMoreActionsSheet(BuildContext context, WidgetRef ref) {

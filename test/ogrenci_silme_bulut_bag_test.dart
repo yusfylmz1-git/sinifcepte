@@ -68,6 +68,7 @@ void main() {
     expect(bulut.kaldirilan, ['veliA_stu_${ogretmen}_363'],
         reason: 'bağ cihazda arandığı için bulutta kalıyordu');
     expect(bulut.erisimKaldi, [false]);
+    expect(bulut.sebepler, [BagKapanisSebebi.silindi], reason: 'veliye sebep söylenir (V9)');
     expect(sonuc.affectedParents, 1);
     expect(sonuc.cloudSynced, isTrue);
   });
@@ -128,6 +129,7 @@ class _SahteBulut extends CloudTokenRepository {
   final BulutHatasi? okumaHatasi;
   final kaldirilan = <String>[];
   final erisimKaldi = <bool>[];
+  final sebepler = <BagKapanisSebebi?>[];
   var sorguSayisi = 0;
 
   @override
@@ -142,7 +144,8 @@ class _SahteBulut extends CloudTokenRepository {
   }
 
   @override
-  Future<BulutHatasi?> bagiKaldir(BulutVeliBagi b, {required bool erisimKalsin}) async {
+  Future<BulutHatasi?> bagiKaldir(BulutVeliBagi b, {required bool erisimKalsin, BagKapanisSebebi? sebep}) async {
+    sebepler.add(sebep);
     kaldirilan.add(b.bag.id);
     erisimKaldi.add(erisimKalsin);
     return null;

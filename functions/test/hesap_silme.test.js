@@ -70,6 +70,8 @@ function okul() {
     [`parent_links/${VELI}_stu_${OGRETMEN}_4`]: { teacherUid: OGRETMEN, parentUid: VELI },
     [`parent_class_access/${VELI}_${sinifim}`]: { parentUid: VELI, classCloudId: sinifim },
     [`school_teachers/meb_1_${OGRETMEN}`]: { teacherUid: OGRETMEN },
+    // Kapanan bağın sebep notu (22 Aralık 2026): öğrenci adı taşır.
+    [`parent_link_endings/${VELI}_stu_${OGRETMEN}_5`]: { teacherUid: OGRETMEN, parentUid: VELI, studentName: 'Ece' },
     [`users/${OGRETMEN}`]: { rol: 'ogretmen' },
     // Öğretmen başka sınıfın kadrosunda.
     [`class_rooms/${baskaSinif}`]: { teacherUid: BASKA },
@@ -84,6 +86,7 @@ function okul() {
     [`parent_class_access/${BASKA_VELI}_${baskaSinif}`]: { parentUid: BASKA_VELI, classCloudId: baskaSinif },
     [`parent_links/${BASKA_VELI}_stu_${BASKA}_9`]: { teacherUid: BASKA, parentUid: BASKA_VELI },
     [`school_teachers/meb_1_${BASKA}`]: { teacherUid: BASKA },
+    [`parent_link_endings/${BASKA_VELI}_stu_${BASKA}_8`]: { teacherUid: BASKA, parentUid: BASKA_VELI, studentName: 'Can' },
     [`user_blocks/${OGRETMEN}_${BASKA_VELI}`]: { blockerUid: OGRETMEN, blockedUid: BASKA_VELI },
     [`user_blocks/${BASKA_VELI}_${OGRETMEN}`]: { blockerUid: BASKA_VELI, blockedUid: OGRETMEN },
     [`support_requests/d1`]: { userId: OGRETMEN },
@@ -130,6 +133,7 @@ test('KRITIK: veli silinince bağları, mesajları, randevu ve okuma işaretleri
   for (const y of [
     `parent_links/${BASKA_VELI}_stu_${BASKA}_9`,
     `parent_class_access/${BASKA_VELI}_cls_${BASKA}_7`,
+    `parent_link_endings/${BASKA_VELI}_stu_${BASKA}_8`,
     `${baskaSinif}/messages/m2`,
     `${baskaSinif}/messages/m3`,
     `${baskaSinif}/appointments/r1`,

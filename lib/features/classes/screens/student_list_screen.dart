@@ -492,6 +492,8 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
                                       _toggleAbsent(student, isAbsent);
                                     } else if (value == 'move') {
                                       _showMoveStudentSheet(context, ref, student);
+                                    } else if (value == 'transfer') {
+                                      _confirmTransferStudent(context, student.id!, student.fullName);
                                     } else if (value == 'delete') {
                                       _confirmDeleteStudent(context, ref, student.id!, student.fullName);
                                     }
@@ -553,6 +555,26 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
                                           const SizedBox(width: 10),
                                           Text(
                                             'Sınıfını Değiştir',
+                                            style: TextStyle(
+                                              color: isDark ? Colors.white : AppColors.textPrimaryLight,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    // Başka okula nakil (22 Aralık 2026): veliye
+                                    // "okuldan ayrıldı" söylenir; kayıt silinir.
+                                    PopupMenuItem(
+                                      key: const ValueKey('ogrenci_nakil'),
+                                      value: 'transfer',
+                                      child: Row(
+                                        children: [
+                                          const Icon(Icons.directions_walk_rounded, size: 18, color: Color(0xFFF59E0B)),
+                                          const SizedBox(width: 10),
+                                          Text(
+                                            'Başka Okula Nakil Gitti',
                                             style: TextStyle(
                                               color: isDark ? Colors.white : AppColors.textPrimaryLight,
                                               fontSize: 13,
@@ -839,6 +861,52 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
         ),
         backgroundColor: cloudOk ? const Color(0xFF10B981) : Colors.orange,
         duration: const Duration(seconds: 5),
+      ),
+    );
+  }
+
+  /// Başka okula nakil (Ö7, 22 Aralık 2026).
+  ///
+  /// Eskiden yalnız "sil" vardı; veli genel "bağlantı kaldırılmış"
+  /// uyarısını görüyordu. Kullanıcı kararı: kayıt silinir, veliye
+  /// "okuldan ayrıldı" söylenir (bağ ve kod kapanır).
+  void _confirmTransferStudent(BuildContext context, int studentId, String studentName) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: isDark ? AppColors.darkCardBackground : AppColors.lightCardBackground,
+        title: Text(
+          '$studentName başka okula nakil mi gitti?',
+          style: TextStyle(color: isDark ? Colors.white : AppColors.textPrimaryLight),
+        ),
+        content: Text(
+          'Velilerinin bağlantısı ve referans kodu kapanır; velilere "okuldan ayrıldı" '
+          'bilgisi gider. Öğrenci ve bu uygulamadaki kayıtları (not, devamsızlık, katılım) '
+          'telefondan silinir. Resmî kayıtlar e-Okul\'da kalır.',
+          style: TextStyle(color: isDark ? Colors.white70 : AppColors.textSecondaryLight),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text('Vazgeç', style: TextStyle(color: isDark ? Colors.white70 : AppColors.textSecondaryLight)),
+          ),
+          ElevatedButton(
+            key: const ValueKey('nakil_onay'),
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              // Silmeden ÖNCE: bağ kayıtları öğrencinin kimliğine dayanır.
+              await _closeParentAccess(
+                studentIds: [studentId],
+                reason: DepartureReason.transferredToAnotherSchool,
+              );
+              if (!mounted) return;
+              await ref.read(studentListProvider(widget.classModel.id!).notifier).deleteStudent(studentId);
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFF59E0B), foregroundColor: Colors.white),
+            child: const Text('Nakil gitti'),
+          ),
+        ],
       ),
     );
   }

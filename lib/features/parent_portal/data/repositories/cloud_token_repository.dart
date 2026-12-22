@@ -15,6 +15,27 @@ class BulutVeliBagi {
   final String codeHash;
 }
 
+/// Bir veli bağının neden kapandığı (V9, 22 Aralık 2026).
+///
+/// Öğretmen bağı kapatırken `parent_link_endings` belgesine yazılır;
+/// velinin ekranı genel "bağlantı kaldırılmış" yerine sebebi söyler.
+enum BagKapanisSebebi {
+  mezun('mezun'),
+  nakil('nakil'),
+  silindi('silindi'),
+  kaldirildi('kaldirildi');
+
+  const BagKapanisSebebi(this.kod);
+  final String kod;
+
+  static BagKapanisSebebi? coz(String? kod) {
+    for (final s in values) {
+      if (s.kod == kod) return s;
+    }
+    return null;
+  }
+}
+
 /// Velinin cihazındaki bir bağın buluttaki durumu (1 Aralık 2026).
 enum BagDurumu {
   /// Bağ bulutta duruyor; yapılacak bir şey yok.
@@ -113,6 +134,9 @@ class CloudTokenRepository {
   static const String _tokensCollection = 'parent_tokens';
   static const String _linksCollection = 'parent_links';
   static const String _classAccessCollection = 'parent_class_access';
+
+  /// Kapanan bağın sebep notu (V9): `{parentUid}_{studentCloudId}`.
+  static const String _endingsCollection = 'parent_link_endings';
   static const String _classRoomsCollection = 'class_rooms';
 
   String _tokenPath(String codeHash) => '$_tokensCollection/$codeHash';
@@ -493,6 +517,17 @@ class CloudTokenRepository {
     }
   }
 
+  /// Veli yönü: kapanan bağın sebep notu (V9). Not yoksa `sebep` boş.
+  Future<({BagKapanisSebebi? sebep, BulutHatasi? hata})> bagKapanisi(String linkId) async {
+    final okunan = await _client.belgeOku('$_endingsCollection/$linkId');
+    if (okunan.hata != null) return (sebep: null, hata: okunan.hata);
+    return (sebep: BagKapanisSebebi.coz(okunan.veri?['reason'] as String?), hata: null);
+  }
+
+  /// Veli yönü: sebep veliye söylendikten sonra not silinir (öğrenci adı
+  /// bulutta gereksiz kalmasın).
+  Future<bool> bagKapanisiniSil(String linkId) => _client.deleteDoc('$_endingsCollection/$linkId');
+
   /// Velinin buluttaki etkin bağları (A2, 1 Aralık 2026).
   ///
   /// Çocuk listesi yalnız telefondan okunuyordu: veli telefon değiştirince
@@ -548,7 +583,11 @@ class CloudTokenRepository {
     final okunan = await _client.belgeOku('$_linksCollection/${bag.id}');
     if (okunan.hata != null) return okunan.hata;
     final codeHash = okunan.veri?['codeHash'] as String? ?? '';
-    return bagiKaldir(BulutVeliBagi(bag: bag, codeHash: codeHash), erisimKalsin: erisimKalsin);
+    return bagiKaldir(
+      BulutVeliBagi(bag: bag, codeHash: codeHash),
+      erisimKalsin: erisimKalsin,
+      sebep: BagKapanisSebebi.kaldirildi,
+    );
   }
 
   /// Öğretmen yönü: bir veli bağını buluttan kaldırır, kodunu kapatır.
@@ -560,13 +599,33 @@ class CloudTokenRepository {
   /// boş olduğu için reddeder ve tek batch'te bağın silinmesini de
   /// düşürürdü. Bağın silinmesi esastır; öteki ikisi en iyi çabadır.
   /// Kod kapanmazsa velinin cihazı bağı aynı kodla yeniden kurardı.
+  ///
+  /// [sebep]: öğretmen kapatıyorsa veliye söylenecek sebep (V9). Not, bağ
+  /// silindikten sonra en iyi çabayla yazılır; yazılamazsa veli genel
+  /// uyarıyı görür. Veli kendi bağını kaldırırken sebep verilmez.
   Future<BulutHatasi?> bagiKaldir(
     BulutVeliBagi b, {
     required bool erisimKalsin,
+    BagKapanisSebebi? sebep,
   }) async {
     final bag = b.bag;
     final hata = await _client.topluYaz({'$_linksCollection/${bag.id}': null});
     if (hata != null) return hata;
+    final ogretmen = CloudIds.ownerUidOfStudent(bag.studentCloudId) ?? '';
+    if (sebep != null && CloudIds.isValidUid(bag.parentUserId) && CloudIds.isValidUid(ogretmen)) {
+      await _client.yaz(
+        '$_endingsCollection/${bag.id}',
+        {
+          'parentUid': bag.parentUserId,
+          'studentCloudId': bag.studentCloudId,
+          'teacherUid': ogretmen,
+          'studentName': bag.studentName,
+          'reason': sebep.kod,
+          'at': DateTime.now().toUtc().toIso8601String(),
+        },
+        merge: false,
+      );
+    }
     if (!erisimKalsin && bag.classCloudId.isNotEmpty) {
       await _client.deleteDoc(
         '$_classAccessCollection/${CloudIds.parentClassAccessId(parentUid: bag.parentUserId, classCloudId: bag.classCloudId)}',

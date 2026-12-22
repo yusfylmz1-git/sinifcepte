@@ -84,6 +84,7 @@ void main() {
     expect(bulut.kaldirilan, ['${veli}_stu_${ogretmen}_r1abc']);
     expect(bulut.erisimKaldi, [false]);
     expect(bulut.kodlar, [''], reason: 'veli kodu kapatamaz; kural izin vermez');
+    expect(bulut.sebepler, [null], reason: 'velinin kendi kaldırması; sebep notu yok');
   });
 
   test('kaldırılan çocuğun kardeşi aynı sınıftaysa duyuru erişimi kalır', () async {
@@ -118,6 +119,7 @@ class _SahteBulut extends CloudTokenRepository {
   final BulutHatasi? okumaHatasi;
   final kaldirilan = <String>[];
   final erisimKaldi = <bool>[];
+  final sebepler = <BagKapanisSebebi?>[];
   final kodlar = <String>[];
 
   @override
@@ -130,7 +132,8 @@ class _SahteBulut extends CloudTokenRepository {
   }
 
   @override
-  Future<BulutHatasi?> bagiKaldir(BulutVeliBagi b, {required bool erisimKalsin}) async {
+  Future<BulutHatasi?> bagiKaldir(BulutVeliBagi b, {required bool erisimKalsin, BagKapanisSebebi? sebep}) async {
+    sebepler.add(sebep);
     kaldirilan.add(b.bag.id);
     erisimKaldi.add(erisimKalsin);
     kodlar.add(b.codeHash);

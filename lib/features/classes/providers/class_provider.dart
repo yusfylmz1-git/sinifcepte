@@ -153,12 +153,16 @@ class ClassListNotifier extends StateNotifier<AsyncValue<List<ClassModel>>> {
   }
 
   /// Yıl Sonu Sınıfları Atlat (Örn: 5-A -> 6-A)
-  Future<bool> upgradeAllClasses() async {
+  ///
+  /// [mezunlar]: mezun olan sınıflar atlatılmaz, adları olduğu gibi kalır
+  /// (22 Aralık 2026 kararı; eskiden 8-A 9-A oluyordu).
+  Future<bool> upgradeAllClasses({Set<int> mezunlar = const {}}) async {
     try {
       final currentClasses = state.valueOrNull ?? [];
       if (currentClasses.isEmpty) return true;
 
       for (var c in currentClasses) {
+        if (mezunlar.contains(c.id)) continue;
         // İlk sayıyı bul ve 1 artır
         final updatedName = c.name.replaceFirstMapped(RegExp(r'\d+'), (match) {
           final int num = int.parse(match.group(0)!);

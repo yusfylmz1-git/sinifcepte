@@ -21,6 +21,7 @@ import '../../providers/cloud_communication_provider.dart';
 import 'parent_onboarding_screen.dart';
 import '../widgets/cikis_onayi.dart';
 import '../../data/services/parent_auth_service.dart';
+import '../../data/services/bag_kapanis_metni.dart';
 import '../../data/services/veli_bag_esitleme.dart';
 
 /// Velinin ana ekranı: alt bar + dört sekme.
@@ -121,7 +122,7 @@ class _ParentShellScreenState extends ConsumerState<ParentShellScreen> {
       //   (1 Aralık 2026). Eskiden veli bu çocuğu görmeye devam ediyor,
       //   yazdığı mesajlar silinmiş sınıfın kutusunda kayboluyordu.
       final children = await ref.read(myConnectedChildrenProvider.future);
-      final kaldirilanlar = <String>[];
+      final kaldirilanlar = <KapananBag>[];
       for (final child in children) {
         if (!child.hasCloudBinding) {
           debugPrint('TESHIS veli bag: bulut kimligi yok '
@@ -147,7 +148,11 @@ class _ParentShellScreenState extends ConsumerState<ParentShellScreen> {
                 actorRole: 'system',
                 reason: 'Bulutta bağ yok: öğretmen kaldırmış ya da kod kapanmış',
               );
-          kaldirilanlar.add(child.studentName);
+          // Öğretmen sebebi not ettiyse (mezun, nakil, kayıt silindi,
+          // kaldırıldı) veliye o söylenir; not okununca silinir (V9).
+          final kapanis = await cloud.bagKapanisi(child.id);
+          if (kapanis.sebep != null) await cloud.bagKapanisiniSil(child.id);
+          kaldirilanlar.add((ad: child.studentName, sebep: kapanis.sebep));
         }
       }
 
@@ -169,20 +174,15 @@ class _ParentShellScreenState extends ConsumerState<ParentShellScreen> {
     }
   }
 
-  /// Öğretmenin kaldırdığı bağları veliye bir kez söyler.
-  Future<void> _kaldirilanlariBildir(List<String> adlar) async {
+  /// Kapanan bağları veliye bir kez, sebebiyle söyler.
+  Future<void> _kaldirilanlariBildir(List<KapananBag> baglar) async {
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Bağlantı kaldırılmış'),
-        content: Text(
-          '${adlar.join(', ')} için bağlantınız artık geçerli değil. '
-          'Öğretmen bağlantıyı kaldırmış ya da öğrenci kaydı değişmiş '
-          'olabilir. Mesajlaşmaya devam etmek için öğretmeninizden yeni '
-          'referans kodu isteyin.',
-        ),
+        title: const Text('Bağlantı kapandı'),
+        content: Text(bagKapanisMetni(baglar)),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),

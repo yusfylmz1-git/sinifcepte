@@ -28,12 +28,15 @@ export const SILME_PLANI = Object.freeze([
   { kapsam: 'koleksiyon', ad: 'parent_tokens', alan: 'teacherUid' },
   { kapsam: 'koleksiyon', ad: 'parent_links', alan: 'teacherUid' },
   { kapsam: 'koleksiyon', ad: 'school_teachers', alan: 'teacherUid' },
+  // Kapanan bağın sebep notu (22 Aralık 2026): öğrenci adı taşır.
+  { kapsam: 'koleksiyon', ad: 'parent_link_endings', alan: 'teacherUid' },
   { kapsam: 'grup', ad: 'staff', alan: 'teacherUid' },
   { kapsam: 'grup', ad: 'messages', alan: 'teacherUid' },
   { kapsam: 'grup', ad: 'appointments', alan: 'teacherUid' },
   // Veli
   { kapsam: 'koleksiyon', ad: 'parent_links', alan: 'parentUid' },
   { kapsam: 'koleksiyon', ad: 'parent_class_access', alan: 'parentUid' },
+  { kapsam: 'koleksiyon', ad: 'parent_link_endings', alan: 'parentUid' },
   { kapsam: 'grup', ad: 'messages', alan: 'parentUserId' },
   { kapsam: 'grup', ad: 'appointments', alan: 'parentUserId' },
   { kapsam: 'grup', ad: 'status_reports', alan: 'parentUserId' },

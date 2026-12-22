@@ -98,6 +98,7 @@ void main() {
     expect(bulut.kaldirilan, [yusuf.id]);
     expect(bulut.erisimKaldi, [true], reason: 'Abdullatif aynı sınıfta');
     expect(bulut.kodlar, [''], reason: 'veli kodu kapatamaz');
+    expect(bulut.sebepler, [null], reason: 'veli kendisi kaldırıyor; sebep notu yazılmaz');
     final kalan = await tester.runAsync(() => ParentTokenRepository().getMyConnectedChildren(parentUid: veli));
     expect([for (final c in kalan!) c.studentName], ['Abdullatif']);
   });
@@ -123,10 +124,12 @@ class _SahteBulut extends CloudTokenRepository {
   final BulutHatasi? hata;
   final kaldirilan = <String>[];
   final erisimKaldi = <bool>[];
+  final sebepler = <BagKapanisSebebi?>[];
   final kodlar = <String>[];
 
   @override
-  Future<BulutHatasi?> bagiKaldir(BulutVeliBagi b, {required bool erisimKalsin}) async {
+  Future<BulutHatasi?> bagiKaldir(BulutVeliBagi b, {required bool erisimKalsin, BagKapanisSebebi? sebep}) async {
+    sebepler.add(sebep);
     if (hata != null) return hata;
     kaldirilan.add(b.bag.id);
     erisimKaldi.add(erisimKalsin);

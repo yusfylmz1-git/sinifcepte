@@ -23,6 +23,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -383,5 +384,51 @@ describe('Veli kendi bağlarını buluttan okur ve kaldırır (A2, 1 Aralık 202
   it('öğretmen tek veliyi kaldırmadan önce bağ belgesinden kodun özetini okur', async () => {
     const d = await assertSucceeds(getDoc(doc(db(OGRETMEN), bagYolu())));
     assert.equal(d.data().codeHash, KOD);
+  });
+});
+
+describe('Kapanan bağın sebep notu (V9, 22 Aralık 2026)', () => {
+  // Öğretmen bağı kapatırken sebebi yazar (mezun, nakil, kayıt silindi,
+  // kaldırıldı); veli okur, sebebi söyler ve siler. Uygulama:
+  // CloudTokenRepository.bagiKaldir(sebep:) ve bagKapanisi/bagKapanisiniSil.
+  const id = () => `${ILK.veli}_${OGRENCI}`;
+  const not = (ek = {}) => ({
+    parentUid: ILK.veli,
+    studentCloudId: OGRENCI,
+    teacherUid: OGRETMEN,
+    studentName: 'Ali YILMAZ',
+    reason: 'mezun',
+    at: '2027-06-20T10:00:00.000Z',
+    ...ek,
+  });
+
+  beforeEach(async () => {
+    await testEnv.clearFirestore();
+  });
+
+  it('KRİTİK: öğretmen kendi öğrencisi için sebep yazar; veli okur ve siler', async () => {
+    await assertSucceeds(setDoc(doc(db(OGRETMEN), `parent_link_endings/${id()}`), not()));
+    const d = await assertSucceeds(getDoc(doc(db(ILK.veli), `parent_link_endings/${id()}`)));
+    assert.equal(d.data().reason, 'mezun');
+    await assertSucceeds(deleteDoc(doc(db(ILK.veli), `parent_link_endings/${id()}`)));
+  });
+
+  it('KRİTİK: başka öğretmen bu öğrenci için not yazamaz', async () => {
+    await assertFails(
+      setDoc(doc(db('teacherMehmet'), `parent_link_endings/${id()}`), not({ teacherUid: 'teacherMehmet' })),
+    );
+  });
+
+  it('KRİTİK: başka veli notu okuyamaz, kimse listeleyemez', async () => {
+    await assertSucceeds(setDoc(doc(db(OGRETMEN), `parent_link_endings/${id()}`), not()));
+    await assertFails(getDoc(doc(db(IKINCI.veli), `parent_link_endings/${id()}`)));
+    await assertFails(getDocs(query(collection(db(ILK.veli), 'parent_link_endings'), limit(10))));
+  });
+
+  it('bilinmeyen sebep, fazla alan ve kimlik uyuşmazlığı reddedilir', async () => {
+    const t = db(OGRETMEN);
+    await assertFails(setDoc(doc(t, `parent_link_endings/${id()}`), not({ reason: 'baska' })));
+    await assertFails(setDoc(doc(t, `parent_link_endings/${id()}`), not({ telefon: '0555' })));
+    await assertFails(setDoc(doc(t, `parent_link_endings/${IKINCI.veli}_${OGRENCI}`), not()));
   });
 });

@@ -418,6 +418,32 @@ service cloud.firestore {
       allow update: if ownsStudent(resource.data.studentCloudId);
     }
 
+    // Kapanan bağın sebep notu (V9, 22 Aralık 2026).
+    //
+    // Öğretmen bağı kapatırken yazar: mezun oldu, okuldan ayrıldı (nakil),
+    // kaydı silindi ya da öğretmen kaldırdı. Veli "bağ yok" gördüğünde
+    // okur, sebebi söyler ve siler. Eskiden veli hep aynı genel uyarıyı
+    // görüyordu. Kimlik bağınkiyle aynı: `{parentUid}_{studentCloudId}`;
+    // listeleme kapalı, veli yalnız kendi önekindeki notu alır.
+    match /parent_link_endings/{id} {
+      allow get: if isOwnParentLink(id);
+      allow list: if false;
+
+      // Yalnız öğrencinin sahibi öğretmen, yalnız bu alanlarla ve dört
+      // sebepten biriyle; kimlik gövdedeki veli + öğrenciyle birebir.
+      allow create, update: if ownsStudent(request.resource.data.studentCloudId)
+        && request.resource.data.teacherUid == request.auth.uid
+        && id == request.resource.data.parentUid + '_'
+             + request.resource.data.studentCloudId
+        && request.resource.data.keys().hasOnly(
+             ['parentUid', 'studentCloudId', 'teacherUid', 'studentName', 'reason', 'at'])
+        && request.resource.data.reason in ['mezun', 'nakil', 'silindi', 'kaldirildi'];
+
+      // Veli okuduktan sonra siler; öğretmen de silebilir.
+      allow delete: if isOwnParentLink(id)
+        || ownsStudent(resource.data.studentCloudId);
+    }
+
     // `school_admin_requests` ve `content_reports` kuralları 18 Ekim
     // 2026'da kalktı (uygulamadan da silindiler). Kural yoksa erişim
     // kapalıdır.
