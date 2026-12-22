@@ -426,6 +426,10 @@ describe('Kapanan bağın sebep notu (V9, 22 Aralık 2026)', () => {
     await assertFails(getDocs(query(collection(db(ILK.veli), 'parent_link_endings'), limit(10))));
   });
 
+  it('başka öğretmenin şubesine geçiş ("sube", Ö5) sebebi yazılabilir', async () => {
+    await assertSucceeds(setDoc(doc(db(OGRETMEN), `parent_link_endings/${id()}`), not({ reason: 'sube' })));
+  });
+
   it('bilinmeyen sebep, fazla alan ve kimlik uyuşmazlığı reddedilir', async () => {
     const t = db(OGRETMEN);
     await assertFails(setDoc(doc(t, `parent_link_endings/${id()}`), not({ reason: 'baska' })));

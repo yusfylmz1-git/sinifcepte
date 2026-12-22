@@ -9,6 +9,7 @@ import '../../../shared/widgets/custom_app_bar.dart';
 import '../../../data/repositories/student_repository.dart';
 import '../../auth_profile/providers/teacher_profile_provider.dart';
 import '../../parent_portal/data/services/student_lifecycle_coordinator.dart';
+import '../data/kadro_gozden_gecir.dart';
 import '../data/mezuniyet.dart';
 import '../providers/class_provider.dart';
 import 'student_list_screen.dart';
@@ -498,7 +499,13 @@ class ClassListScreen extends ConsumerWidget {
       veli += sonuc.affectedParents;
       if (!sonuc.cloudSynced) bulutTamam = false;
     }
+    final atlatilan = [
+      for (final c in ref.read(classListProvider).valueOrNull ?? const <ClassModel>[])
+        if (c.id != null && !mezunlar.contains(c.id)) c.id!,
+    ];
     final ok = await ref.read(classListProvider.notifier).upgradeAllClasses(mezunlar: mezunlar);
+    // Kadro geçen yıldan kalır; Veliler sayfası gözden geçirmeyi hatırlatır (Ö8).
+    if (ok) await KadroGozdenGecir.isaretle(atlatilan);
     messenger.showSnackBar(SnackBar(
       content: Text(!ok
           ? 'Sınıflar atlatılamadı. Lütfen tekrar deneyin.'

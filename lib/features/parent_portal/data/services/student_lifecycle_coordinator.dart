@@ -63,6 +63,7 @@ class StudentLifecycleCoordinator {
   static BagKapanisSebebi _sebep(DepartureReason reason) => switch (reason) {
         DepartureReason.graduated => BagKapanisSebebi.mezun,
         DepartureReason.transferredToAnotherSchool => BagKapanisSebebi.nakil,
+        DepartureReason.movedToAnotherTeachersClass => BagKapanisSebebi.subeDegisti,
         DepartureReason.deleted => BagKapanisSebebi.silindi,
       };
 

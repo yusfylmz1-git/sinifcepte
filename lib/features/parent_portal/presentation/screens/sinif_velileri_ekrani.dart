@@ -11,6 +11,7 @@ import '../../../../shared/widgets/gruplu_liste.dart';
 import '../../../../shared/widgets/liste_arama_kutusu.dart';
 import '../../../auth_profile/data/services/teacher_identity.dart';
 import '../../../auth_profile/providers/teacher_profile_provider.dart';
+import '../../../classes/data/kadro_gozden_gecir.dart';
 import '../../../classes/providers/student_provider.dart';
 import '../../../classes/screens/parent_contacts_screen.dart';
 import '../../data/gelen_kutusu.dart';
@@ -147,6 +148,7 @@ class SinifVelileriEkrani extends ConsumerWidget {
                 const SizedBox(height: 18),
                 const GrupBasligi('DERSE GİREN ÖĞRETMENLER'),
                 const SizedBox(height: 7),
+                _KadroUyarisi(classModel: classModel),
                 SinifKadrosuBolumu(classModel: classModel),
                 const EskiKayitlarSatiri(),
               ] else ...[
@@ -349,6 +351,52 @@ class _BaglantiSatiri extends ConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Atlatmadan sonra "kadro geçen yıldan" uyarısı (Ö8, 22 Aralık 2026).
+class _KadroUyarisi extends ConsumerWidget {
+  final ClassModel classModel;
+
+  const _KadroUyarisi({required this.classModel});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final id = classModel.id ?? 0;
+    if (ref.watch(kadroGozdenGecirProvider(id)).valueOrNull != true) return const SizedBox.shrink();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      key: const ValueKey('kadro_uyarisi'),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 6),
+      decoration: BoxDecoration(
+        color: Colors.amber.withValues(alpha: isDark ? 0.14 : 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.amber.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Sınıf bir üst sınıfa geçti; kadro geçen yıldan kaldı. Bu yıl derse girmeyen '
+            'öğretmenleri çıkarın, yenilerini ekleyin. Veliler kadrodaki öğretmenlere yazabilir.',
+            style: AppFonts.outfit(fontSize: 12.5, height: 1.4, color: _yazi(isDark)),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              key: const ValueKey('kadro_gozden_gecirdim'),
+              onPressed: () async {
+                await KadroGozdenGecir.tamam(id);
+                ref.invalidate(kadroGozdenGecirProvider(id));
+              },
+              style: TextButton.styleFrom(textStyle: _dugmeYazisi(context)),
+              child: const Text('Gözden geçirdim'),
+            ),
+          ),
+        ],
       ),
     );
   }

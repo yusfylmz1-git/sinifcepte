@@ -17,6 +17,7 @@ import 'package:sinifcepte/data/repositories/class_repository.dart';
 import 'package:sinifcepte/data/repositories/student_repository.dart';
 import 'package:sinifcepte/features/auth_profile/data/models/teacher_profile_model.dart';
 import 'package:sinifcepte/features/auth_profile/providers/teacher_profile_provider.dart';
+import 'package:sinifcepte/features/classes/data/kadro_gozden_gecir.dart';
 import 'package:sinifcepte/features/classes/providers/absence_followup_provider.dart';
 import 'package:sinifcepte/features/classes/screens/class_list_screen.dart';
 import 'package:sinifcepte/features/classes/screens/sinif_evraklari_ekrani.dart';
@@ -246,6 +247,18 @@ void main() {
       expect(find.text('Can KARA'), findsOneWidget);
       expect(find.text('Anne: Hatice KARA · 7-C'), findsOneWidget);
       expect(find.byKey(const ValueKey('sahipsiz_kaldir')), findsOneWidget);
+    });
+
+    testWidgets('Ö8: atlatılan sınıfta kadro uyarısı çıkar, "Gözden geçirdim" ile kalkar', (tester) async {
+      await tester.runAsync(() => KadroGozdenGecir.isaretle([rehberlik.id!]));
+      await ac(tester);
+      await bekleKadar(tester, () => find.byKey(const ValueKey('kadro_uyarisi')).evaluate().isNotEmpty);
+      expect(find.textContaining('kadro geçen yıldan'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const ValueKey('kadro_gozden_gecirdim')));
+      await tester.tap(find.byKey(const ValueKey('kadro_gozden_gecirdim')));
+      await bekleKadar(tester, () => find.byKey(const ValueKey('kadro_uyarisi')).evaluate().isEmpty);
+      expect(find.byKey(const ValueKey('kadro_uyarisi')), findsNothing);
+      expect(await tester.runAsync(() => KadroGozdenGecir.gerekli(rehberlik.id!)), isFalse);
     });
 
     testWidgets('KRITIK: bekleyen randevu onaylanır, bildirim "görüldü" yapılır', (tester) async {

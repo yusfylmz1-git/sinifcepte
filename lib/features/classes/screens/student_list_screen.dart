@@ -911,6 +911,51 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
     );
   }
 
+  /// Okulda başka öğretmenin şubesine geçti (Ö5, 22 Aralık 2026).
+  ///
+  /// Öğrenci yeni şubenin öğretmeninin telefonunda yaşar; bu telefondan
+  /// silinir (nakil kararıyla aynı). Veliye "yeni sınıf öğretmeninden kod
+  /// isteyin" söylenir.
+  void _confirmBaskaSubeyeGecti(BuildContext context, int studentId, String studentName) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: isDark ? AppColors.darkCardBackground : AppColors.lightCardBackground,
+        title: Text(
+          '$studentName başka öğretmenin şubesine mi geçti?',
+          style: TextStyle(color: isDark ? Colors.white : AppColors.textPrimaryLight),
+        ),
+        content: Text(
+          'Velilerinin bağlantısı ve referans kodu kapanır; velilere "başka bir şubeye geçti, '
+          'yeni sınıf öğretmeninden kod isteyin" bilgisi gider. Öğrenci ve bu uygulamadaki '
+          'kayıtları telefonunuzdan silinir; yeni sınıf öğretmeni öğrenciyi kendi listesine ekler.',
+          style: TextStyle(color: isDark ? Colors.white70 : AppColors.textSecondaryLight),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text('Vazgeç', style: TextStyle(color: isDark ? Colors.white70 : AppColors.textSecondaryLight)),
+          ),
+          ElevatedButton(
+            key: const ValueKey('sube_onay'),
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              await _closeParentAccess(
+                studentIds: [studentId],
+                reason: DepartureReason.movedToAnotherTeachersClass,
+              );
+              if (!mounted) return;
+              await ref.read(studentListProvider(widget.classModel.id!).notifier).deleteStudent(studentId);
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white),
+            child: const Text('Şubeye geçti'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _confirmDeleteStudent(BuildContext context, WidgetRef ref, int studentId, String studentName) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -1004,19 +1049,11 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
       return true;
     }).toList();
 
+    // Bu telefonda aktarılacak başka şube yoksa öğrenci başka öğretmenin
+    // şubesine geçiyordur (Ö5, 22 Aralık 2026): eskiden "şube bulunamadı"
+    // deyip kapanıyordu, veli bağı açık kalıyordu.
     if (otherClasses.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            currentGrade != null
-                ? '$currentGrade. sınıf kademesinde aktarılabilecek başka bir şube ($currentGrade-B, $currentGrade-C vb.) bulunamadı.'
-                : 'Öğrenciyi aktarabileceğiniz başka bir sınıf bulunamadı.',
-          ),
-          backgroundColor: Colors.orange,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-      );
+      _confirmBaskaSubeyeGecti(context, student.id!, student.fullName);
       return;
     }
 
@@ -1155,7 +1192,18 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
                 );
               }),
 
-              const SizedBox(height: 16),
+              // Ö5: şube başka öğretmenin (bu telefonda yok).
+              TextButton.icon(
+                key: const ValueKey('baska_ogretmen_subesi'),
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  _confirmBaskaSubeyeGecti(context, student.id!, student.fullName);
+                },
+                icon: const Icon(Icons.person_search_rounded, size: 18),
+                label: const Text('Başka öğretmenin şubesine geçti'),
+              ),
+
+              const SizedBox(height: 8),
 
               // Aktar ve Onayla Butonu
               ElevatedButton.icon(

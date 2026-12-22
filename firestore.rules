@@ -421,6 +421,7 @@ service cloud.firestore {
     // Kapanan bağın sebep notu (V9, 22 Aralık 2026).
     //
     // Öğretmen bağı kapatırken yazar: mezun oldu, okuldan ayrıldı (nakil),
+    // okulda başka öğretmenin şubesine geçti (sube, 22 Aralık),
     // kaydı silindi ya da öğretmen kaldırdı. Veli "bağ yok" gördüğünde
     // okur, sebebi söyler ve siler. Eskiden veli hep aynı genel uyarıyı
     // görüyordu. Kimlik bağınkiyle aynı: `{parentUid}_{studentCloudId}`;
@@ -437,7 +438,7 @@ service cloud.firestore {
              + request.resource.data.studentCloudId
         && request.resource.data.keys().hasOnly(
              ['parentUid', 'studentCloudId', 'teacherUid', 'studentName', 'reason', 'at'])
-        && request.resource.data.reason in ['mezun', 'nakil', 'silindi', 'kaldirildi'];
+        && request.resource.data.reason in ['mezun', 'nakil', 'sube', 'silindi', 'kaldirildi'];
 
       // Veli okuduktan sonra siler; öğretmen de silebilir.
       allow delete: if isOwnParentLink(id)

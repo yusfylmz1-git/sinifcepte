@@ -16,6 +16,7 @@ import 'package:sinifcepte/data/repositories/class_repository.dart';
 import 'package:sinifcepte/data/repositories/student_repository.dart';
 import 'package:sinifcepte/features/auth_profile/data/models/teacher_profile_model.dart';
 import 'package:sinifcepte/features/auth_profile/providers/teacher_profile_provider.dart';
+import 'package:sinifcepte/features/classes/data/kadro_gozden_gecir.dart';
 import 'package:sinifcepte/features/classes/screens/class_list_screen.dart';
 import 'package:sinifcepte/features/classes/screens/student_list_screen.dart';
 import 'package:sinifcepte/features/parent_portal/data/models/parent_link_model.dart';
@@ -128,6 +129,54 @@ void main() {
     expect(adlar, containsAll(['8-A', '8-B']), reason: '8-A atlatılmadı (9-A olmadı), 7-B 8-B oldu');
     expect(adlar, isNot(contains('9-A')));
     expect(find.textContaining('1 veli bağlantısı kapatıldı'), findsOneWidget);
+    // Ö8: atlatılan sınıfın kadrosu gözden geçirilmeli; mezun sınıf değil.
+    expect(await tester.runAsync(() => KadroGozdenGecir.gerekli(yediB)), isTrue);
+    expect(await tester.runAsync(() => KadroGozdenGecir.gerekli(sekizA)), isFalse);
+  });
+
+  testWidgets('KRITIK (Ö5): başka kendi şubesi yoksa "başka öğretmenin şubesine geçti" sorulur; bağ "sube" ile kapanır',
+      (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+
+    late ClassModel sinif;
+    late int ali;
+    await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({});
+      PrefsService.resetCache();
+      await DatabaseHelper.instance.resetForTests();
+      final id = await ClassRepository().insertClass(
+          const ClassModel(name: '6-A', subject: 'Türkçe', academicYear: '2026-2027', isHomeroom: true));
+      sinif = ClassModel(id: id, name: '6-A', subject: 'Türkçe', academicYear: '2026-2027', isHomeroom: true);
+      ali = await StudentRepository()
+          .insertStudent(StudentModel(classId: id, schoolNumber: 1, firstName: 'Ali', lastName: 'KAYA'));
+    });
+    final aliBulut = CloudIds.studentId(teacherUid: uid, localStudentId: ali);
+    final bulut = _SahteBulut([bag('veliA', aliBulut, CloudIds.classId(teacherUid: uid, localClassId: sinif.id!))]);
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        teacherProfileProvider.overrideWith((ref) => _SahteProfil('Ortaokul')),
+        studentLifecycleCoordinatorProvider.overrideWithValue(StudentLifecycleCoordinator(cloud: bulut)),
+      ],
+      child: MaterialApp(home: StudentListScreen(classModel: sinif)),
+    ));
+    await bekleKadar(tester, () => find.byTooltip('Öğrenci İşlemleri').evaluate().isNotEmpty);
+    await tester.tap(find.byTooltip('Öğrenci İşlemleri'));
+    await bekleKadar(tester, () => find.text('Sınıfını Değiştir').evaluate().isNotEmpty);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Sınıfını Değiştir'));
+    await bekleKadar(tester, () => find.byKey(const ValueKey('sube_onay')).evaluate().isNotEmpty);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining('yeni sınıf öğretmeninden kod isteyin'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('sube_onay')));
+    await bekleKadar(tester, () => bulut.kaldirilan.isNotEmpty);
+    await bekleKadar(tester, () => find.text('Ali KAYA').evaluate().isEmpty);
+
+    expect(bulut.sebepler, [BagKapanisSebebi.subeDegisti]);
+    final kalan = await tester.runAsync(() => StudentRepository().getStudentsByClassId(sinif.id!));
+    expect(kalan, isEmpty);
   });
 
   testWidgets('KRITIK: "Başka Okula Nakil Gitti" bağı "nakil" sebebiyle kapatır, öğrenci silinir', (tester) async {

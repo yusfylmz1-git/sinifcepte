@@ -25,6 +25,9 @@ enum BagKapanisSebebi {
   silindi('silindi'),
   kaldirildi('kaldirildi'),
 
+  /// Okulda başka öğretmenin şubesine geçti (Ö5).
+  subeDegisti('sube'),
+
   /// Sınıf devri (Ö10): bağ yeni öğretmene taşındı. Notu fonksiyon yazar.
   devredildi('devir'),
 
