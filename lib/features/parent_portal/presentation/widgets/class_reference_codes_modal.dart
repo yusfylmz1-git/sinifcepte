@@ -12,6 +12,7 @@ import '../../../auth_profile/providers/teacher_profile_provider.dart';
 import '../../../classes/providers/student_provider.dart';
 import '../../data/models/parent_token_model.dart';
 import '../../data/services/token_share_service.dart';
+import '../../providers/gelen_kutusu_provider.dart';
 import '../../providers/parent_token_provider.dart';
 import '../../../../core/cloud/cloud_ids.dart';
 import '../../data/models/parent_link_model.dart';
@@ -79,8 +80,25 @@ class _ClassReferenceCodesModalState extends ConsumerState<ClassReferenceCodesMo
   /// bağlandıysa).
   Future<void> _showLinkedParents(StudentModel student) async {
     if (student.id == null) return;
-    final repo = ref.read(parentTokenRepositoryProvider);
-    final links = await repo.getLinkedParentsForStudent(student.id!);
+    // Buluttan (V6, 1 Aralık 2026): bağ velinin telefonunda kurulur;
+    // öğretmenin telefonundaki yerel liste bulutla bağlanan velilerde hep
+    // boştu, öğretmen tek bir veliyi kaldıramıyordu. Sağlayıcı bulut
+    // okunamazsa yerel listeye düşer.
+    final uid = TeacherIdentity.resolve(ref.read(teacherProfileProvider));
+    final List<ParentLinkModel> links;
+    final List<ParentLinkModel> sinifBaglari;
+    if (CloudIds.isValidUid(uid)) {
+      ref.invalidate(classLinkedParentsProvider(widget.classModel));
+      sinifBaglari = await ref.read(classLinkedParentsProvider(widget.classModel).future);
+      final stu = CloudIds.studentId(teacherUid: uid, localStudentId: student.id!);
+      links = [
+        for (final l in sinifBaglari)
+          if (l.studentCloudId == stu || (l.studentCloudId.isEmpty && l.studentId == student.id)) l,
+      ];
+    } else {
+      sinifBaglari = const [];
+      links = await ref.read(parentTokenRepositoryProvider).getLinkedParentsForStudent(student.id!);
+    }
     if (!mounted) return;
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -123,7 +141,7 @@ class _ClassReferenceCodesModalState extends ConsumerState<ClassReferenceCodesMo
                           tooltip: 'Bağı kaldır',
                           onPressed: () async {
                             Navigator.of(ctx).pop();
-                            await _removeLink(student, link);
+                            await _removeLink(student, link, sinifBaglari);
                           },
                         ),
                       ),
@@ -140,47 +158,55 @@ class _ClassReferenceCodesModalState extends ConsumerState<ClassReferenceCodesMo
     );
   }
 
-  /// Tek bir velinin bağını kaldırır (yerel + bulut).
-  Future<void> _removeLink(StudentModel student, ParentLinkModel link) async {
-    final teacher = ref.read(teacherProfileProvider);
+  /// Tek bir velinin bağını kaldırır: önce bulutta, sonra telefonda.
+  ///
+  /// [sinifBaglari]: sınıfın bütün bağları; velinin bu sınıfta başka
+  /// çocuğu varsa duyuru erişimi silinmez (eskiden siliniyordu, öbür
+  /// çocuğun duyuruları da kapanıyordu). Kod da kapanır: yanlış kişiye
+  /// geçtiyse aynı kodla yeniden bağlanılmasın.
+  Future<void> _removeLink(
+    StudentModel student,
+    ParentLinkModel link,
+    List<ParentLinkModel> sinifBaglari,
+  ) async {
+    final uid = TeacherIdentity.resolve(ref.read(teacherProfileProvider));
     final repo = ref.read(parentTokenRepositoryProvider);
 
+    if (CloudIds.isValidUid(uid) && link.hasCloudBinding) {
+      final kardes = sinifBaglari.any((o) =>
+          o.id != link.id &&
+          o.parentUserId == link.parentUserId &&
+          o.classCloudId == link.classCloudId);
+      final hata = await ref
+          .read(cloudTokenRepositoryProvider)
+          .ogretmenBagiKaldir(link, erisimKalsin: kardes);
+      if (hata != null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(hata.metin('${link.parentName} bağlantısı kaldırılamadı')),
+          backgroundColor: Colors.orange,
+        ));
+        return;
+      }
+    }
+
+    // Aynı telefonda kurulmuş eski yerel bağ varsa o da kapanır.
     await repo.removeParentLink(
       link.id,
-      actorId: teacher.id,
+      actorId: uid,
       actorRole: 'teacher',
       reason: 'Öğretmen bağı kaldırdı',
     );
-
-    // Bulut tarafı: bağ ve sınıf erişimi silinmezse veli duyuruları
-    // görmeye devam ederdi.
-    var cloudOk = true;
-    if (CloudIds.isValidUid(teacher.id)) {
-      cloudOk = await CloudTokenRepository().unlinkParent(
-        parentUid: link.parentUserId,
-        studentCloudId: link.studentCloudId.isNotEmpty
-            ? link.studentCloudId
-            : CloudIds.studentId(
-                teacherUid: teacher.id,
-                localStudentId: student.id ?? 0,
-              ),
-        classCloudId: link.classCloudId.isNotEmpty
-            ? link.classCloudId
-            : CloudIds.classId(
-                teacherUid: teacher.id,
-                localClassId: widget.classModel.id ?? 0,
-              ),
-      );
-    }
+    ref.invalidate(classLinkedParentsProvider(widget.classModel));
+    ref.invalidate(sahipsizVeliBaglariProvider);
+    ref.invalidate(gelenKutusuProvider);
 
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(cloudOk
-            ? '${link.parentName} bağlantısı kaldırıldı.'
-            : '${link.parentName} cihazda kaldırıldı, buluta ulaşılamadı. '
-                'İnternet gelince tekrar deneyin.'),
-        backgroundColor: cloudOk ? const Color(0xFF10B981) : Colors.orange,
+        content: Text('${link.parentName} bağlantısı kaldırıldı, kod da kapatıldı. '
+            'Gerekirse öğrenci için yeni kod verin.'),
+        backgroundColor: const Color(0xFF10B981),
       ),
     );
   }

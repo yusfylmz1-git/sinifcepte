@@ -20,6 +20,8 @@ import '../../data/models/parent_token_model.dart';
 import '../../providers/cloud_communication_provider.dart';
 import 'parent_onboarding_screen.dart';
 import '../widgets/cikis_onayi.dart';
+import '../../data/services/parent_auth_service.dart';
+import '../../data/services/veli_bag_esitleme.dart';
 
 /// Velinin ana ekranı: alt bar + dört sekme.
 ///
@@ -96,6 +98,17 @@ class _ParentShellScreenState extends ConsumerState<ParentShellScreen> {
       );
 
       if (repaired > 0 && mounted) {
+        ref.invalidate(myConnectedChildrenProvider);
+      }
+
+      // Bulutta olup telefonda olmayan çocuklar (A2, 1 Aralık 2026): veli
+      // telefon değiştirince ya da uygulamayı silip kurunca listesi boş
+      // kalıyordu. Bulut okunamazsa liste olduğu gibi kalır.
+      final veliUid = ref.read(parentAuthServiceProvider).currentIdentity?.uid ??
+          await ParentAuthService.sonVeliUid() ??
+          '';
+      final esitleme = await VeliBagEsitleme(yerel: repo, bulut: cloud).esitle(veliUid);
+      if ((esitleme.eklenen > 0 || esitleme.kapatilan > 0) && mounted) {
         ref.invalidate(myConnectedChildrenProvider);
       }
 

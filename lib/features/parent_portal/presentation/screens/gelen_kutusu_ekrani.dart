@@ -223,8 +223,8 @@ class _GelenKutusuEkraniState extends ConsumerState<GelenKutusuEkrani> {
           const SizedBox(width: 6),
           Expanded(
             child: Text(
-              'Burada velilerin size yazabildiği sınıflar var: rehberlik sınıfınız ve '
-              'sizi kadrosuna ekleyen sınıflar. Derse girdiğiniz başka bir sınıf, '
+              'Burada velilerin size yazabildiği sınıflar var: rehberlik sınıfınız, velisi '
+              'size bağlı öteki sınıflarınız ve sizi kadrosuna ekleyen sınıflar. Derse girdiğiniz başka bir sınıf, '
               'rehber öğretmeni sizi kadroya ekleyince burada görünür.',
               style: AppFonts.outfit(fontSize: 11.5, height: 1.4, color: renk),
             ),

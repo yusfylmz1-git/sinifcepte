@@ -321,10 +321,20 @@ service cloud.firestore {
       // desenine bakiyor ve liste sorgusunda degerlendirilemiyordu:
       // her sorgu PERMISSION_DENIED aliyordu. Ana sayfa akisi eklenince
       // bu hata gorunur hale geldi.
+      //
+      // Veli kendi bağlarını `where(parentUid == uid)` ile LİSTELER (A2,
+      // 1 Aralık 2026): çocuk listesi yalnız telefondan okunuyordu, veli
+      // telefon değiştirince çocukları görünmüyordu. Belge kimliğine
+      // bakan `isOwnParentLink` liste sorgusunda değerlendirilemez
+      // (emülatörde ölçüldü: reddediliyordu). `parentUid` oluşturmada
+      // kendi uid'ine eşitlenir, güncellemede değişemez; yani yalnız
+      // kendi bağları döner.
       allow read: if isOwnParentLink(id)
         || ownsStudent(resource.data.studentCloudId)
         || (request.auth != null
-            && resource.data.teacherUid == request.auth.uid);
+            && resource.data.teacherUid == request.auth.uid)
+        || (request.auth != null
+            && resource.data.parentUid == request.auth.uid);
 
       // Veli bağı kendi adına kurar. Üç koşul birlikte sağlanmalıdır:
       //  1. Doküman kimliği kendi uid'siyle başlamalı,

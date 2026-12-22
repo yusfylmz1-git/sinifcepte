@@ -5,6 +5,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_fonts.dart';
 import '../../../auth/screens/welcome_screen.dart';
 import '../../data/models/parent_link_model.dart';
+import '../../data/repositories/cloud_token_repository.dart';
 import '../../providers/parent_token_provider.dart';
 import '../screens/parent_student_connect_screen.dart';
 import '../widgets/parent_app_bar.dart';
@@ -231,6 +232,28 @@ class ParentProfileView extends ConsumerWidget {
     );
 
     if (confirmed != true || !context.mounted) return;
+
+    // Önce bulutta (V1, 1 Aralık 2026): eskiden yalnız bu telefonda
+    // kaldırılıyordu; bulutta bağ ve duyuru erişimi duruyor, öğretmen
+    // veliyi hâlâ bağlı görüyordu ("unutulma hakkı" yerine gelmiyordu).
+    // Bulut kaldıramazsa telefonda da kaldırılmaz: sahte başarı yok.
+    if (selected.hasCloudBinding) {
+      final kardes = children.any((c) =>
+          c.id != selected.id && c.classCloudId == selected.classCloudId);
+      final hata = await ref.read(cloudTokenRepositoryProvider).bagiKaldir(
+            // Veli kodu kapatamaz; kod öğretmende kapanır.
+            BulutVeliBagi(bag: selected, codeHash: ''),
+            erisimKalsin: kardes,
+          );
+      if (hata != null) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(hata.metin('Bağlantı kaldırılamadı')),
+          backgroundColor: Colors.orange,
+        ));
+        return;
+      }
+    }
 
     final repo = ref.read(parentTokenRepositoryProvider);
     await repo.removeParentLink(

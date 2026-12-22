@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/cloud/cloud_ids.dart';
 import '../../auth_profile/data/services/teacher_identity.dart';
 import '../../auth_profile/providers/teacher_profile_provider.dart';
+import '../../../data/repositories/class_repository.dart';
 import '../../../data/repositories/student_repository.dart';
 import '../../classes/providers/class_provider.dart';
 import '../data/gelen_kutusu.dart';
@@ -210,7 +211,30 @@ final gelenKutusuProvider = FutureProvider<GelenKutusuDurumu>((ref) async {
   // ekranında durur; randevu ve bildirim okunmaz.
   final eskiSiniflar = <String>{};
   try {
-    final sahipsiz = (await ref.watch(sahipsizVeliBaglariProvider.future)).sahipsiz;
+    final baglar = await ref.watch(sahipsizVeliBaglariProvider.future);
+    final sahipsiz = baglar.sahipsiz;
+    // Velisi bağlı öteki sınıflarım (Ö9, 1 Aralık 2026): rehberlik başka
+    // sınıfa çevrilince eski sınıfın velilerinin yazdıkları hiçbir yere
+    // düşmüyordu. Bağı olan her oda okunur; ad telefondaki sınıftan
+    // (sınıf atlatınca bağdaki ad eskide kalır).
+    for (final b in baglar.hepsi) {
+      if (sahipsiz.contains(b)) continue;
+      final cls = b.bag.classCloudId;
+      if (cls.isEmpty || siniflar.any((s) => s.classCloudId == cls)) continue;
+      final yerel = CloudIds.localIdOf(cls);
+      String? ad;
+      try {
+        ad = yerel == null ? null : (await ClassRepository().getClassById(yerel))?.name;
+      } catch (e) {
+        debugPrint('Gelen kutusu: sınıf adı okunamadı ($e)');
+      }
+      siniflar.add(GelenKutusuSinifi(
+        classCloudId: cls,
+        ad: ad ?? (b.bag.className.isEmpty ? 'Sınıf' : b.bag.className),
+        kendi: true,
+        aciklama: 'Velisi bağlı sınıfım',
+      ));
+    }
     for (final b in sahipsiz) {
       final cls = b.bag.classCloudId;
       if (cls.isEmpty || siniflar.any((s) => s.classCloudId == cls)) continue;

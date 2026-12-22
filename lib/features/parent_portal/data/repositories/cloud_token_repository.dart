@@ -493,6 +493,64 @@ class CloudTokenRepository {
     }
   }
 
+  /// Velinin buluttaki etkin bağları (A2, 1 Aralık 2026).
+  ///
+  /// Çocuk listesi yalnız telefondan okunuyordu: veli telefon değiştirince
+  /// ya da uygulamayı silip kurunca bağlar bulutta durduğu hâlde çocukları
+  /// görünmüyordu (VELI_BAG_TASARIMI V2). Kural velinin yalnız
+  /// `parentUid == kendisi` sorgusunu açar; kural yayında değilken sorgu
+  /// reddedilir ve hata döner, telefondaki liste aynen kullanılır.
+  Future<({List<BulutVeliBagi> baglar, BulutHatasi? hata})> velininBaglari(
+    String parentUid,
+  ) async {
+    if (!CloudIds.isValidUid(parentUid)) {
+      return (baglar: const <BulutVeliBagi>[], hata: null);
+    }
+    await _client.ensureConfigured();
+    final db = _client.db;
+    if (db == null) {
+      return (baglar: const <BulutVeliBagi>[], hata: BulutHatasi.hazirDegil);
+    }
+    try {
+      final snap = await db
+          .collection(_linksCollection)
+          .where('parentUid', isEqualTo: parentUid)
+          .limit(50)
+          .get()
+          .timeout(const Duration(seconds: 8));
+      await _client.recordQueryReads(snap.docs.length);
+      return (
+        baglar: [
+          for (final d in snap.docs)
+            if ((d.data()['status'] as String? ?? 'active') == 'active')
+              BulutVeliBagi(
+                bag: _bagModeli(d.id, d.data()),
+                codeHash: d.data()['codeHash'] as String? ?? '',
+              ),
+        ],
+        hata: null,
+      );
+    } catch (e, stackTrace) {
+      debugPrint('velininBaglari hatası: $e\n$stackTrace');
+      return (baglar: const <BulutVeliBagi>[], hata: BulutHatasi.siniflandir(e));
+    }
+  }
+
+  /// Öğretmen tek bir veliyi kaldırır (V6, 1 Aralık 2026).
+  ///
+  /// Kodun özeti bağ belgesinden okunur (1 okuma) ve kod da kapatılır:
+  /// kod yanlış kişiye geçtiyse aynı kodla yeniden bağlanılmasın. Aynı
+  /// kodla bağlı öteki velinin (anne/baba) bağı sürer.
+  Future<BulutHatasi?> ogretmenBagiKaldir(
+    ParentLinkModel bag, {
+    required bool erisimKalsin,
+  }) async {
+    final okunan = await _client.belgeOku('$_linksCollection/${bag.id}');
+    if (okunan.hata != null) return okunan.hata;
+    final codeHash = okunan.veri?['codeHash'] as String? ?? '';
+    return bagiKaldir(BulutVeliBagi(bag: bag, codeHash: codeHash), erisimKalsin: erisimKalsin);
+  }
+
   /// Öğretmen yönü: bir veli bağını buluttan kaldırır, kodunu kapatır.
   ///
   /// [erisimKalsin]: velinin aynı sınıfta başka çocuğu varsa sınıf

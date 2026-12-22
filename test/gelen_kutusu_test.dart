@@ -402,6 +402,47 @@ void main() {
       expect(d.rozet, 5);
     });
 
+    test('KRITIK (Ö9): velisi bağlı öteki sınıfım da okunur (rehberlik başka sınıfa çevrilince)', () async {
+      // 1 Aralık 2026: gelen kutusu yalnız rehberlik ve kadro sınıflarını
+      // okuyordu. Rehberlik başka sınıfa çevrilince eski sınıfın velilerinin
+      // yazdıkları hiçbir yere düşmüyordu.
+      const oncekiCls = 'cls_ogr1_5';
+      final b = BulutVeliBagi(
+        bag: ParentLinkModel(
+          id: 'veli5_stu_ogr1_50',
+          parentUserId: 'veli5',
+          parentName: 'Selin ÖZ',
+          studentId: 50,
+          studentName: 'Deniz ÖZ',
+          studentNumber: 5,
+          schoolId: 'okul1',
+          schoolName: 'Okul',
+          classId: 5,
+          className: '6-B',
+          linkedAt: DateTime(2026, 9, 1),
+          linkedViaTokenCode: 'kod5',
+          classCloudId: oncekiCls,
+          studentCloudId: 'stu_ogr1_50',
+        ),
+        codeHash: 'h5',
+      );
+      final bulut = _SahteBulut()
+        ..sunucu[_cls] = [_mesaj('m1', zaman: _t(10))]
+        ..sunucu[oncekiCls] = [
+          _mesaj('o1', zaman: _t(11), stu: 'stu_ogr1_50', veli: 'veli5', ogrenciAdi: 'Deniz ÖZ', yazar: 'Selin ÖZ'),
+        ];
+      // Öğrenci telefonda var: sahipsiz değil.
+      final d = await kapsayici(bulut, sahipsiz: SahipsizBaglar(hepsi: [b], sahipsiz: const []))
+          .read(gelenKutusuProvider.future);
+
+      final onceki = d.siniflar.where((s) => s.classCloudId == oncekiCls).single;
+      expect(onceki.ad, '6-B', reason: 'telefondaki ad okunamazsa bağdaki ad');
+      expect(onceki.kendi, isTrue, reason: 'oda öğretmenin; randevu ve bildirim de okunur');
+      expect([for (final o in d.sohbetler) o.classCloudId], contains(oncekiCls));
+      expect(d.eskiSohbetler, isEmpty, reason: 'eski kayıt değil');
+      expect(d.okunmamisMesaj, 2);
+    });
+
     test('KRITIK: silinmiş sınıfın kutusu okunur; yazışması gelen kutusunda değil eski kayıtlarda', () async {
       // 1 Aralık 2026: eskiden "5-A (eski kayıt)" çipiyle bugünkü sınıfların
       // arasına karışıyordu; kullanıcı ayrı bir yer istedi. Mesaj yine

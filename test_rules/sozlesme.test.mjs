@@ -26,6 +26,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   query,
   setDoc,
   where,
@@ -322,5 +323,65 @@ describe('Kalıcı rastgele bulut kimliği (A1, 1 Aralık 2026)', () => {
         teacherUid: 'teacherMehmet',
       }),
     );
+  });
+});
+
+describe('Veli kendi bağlarını buluttan okur ve kaldırır (A2, 1 Aralık 2026)', () => {
+  // V2: çocuk listesi yalnız telefondan okunuyordu; veli telefon
+  // değiştirince çocukları görünmüyordu. V1: velinin "kaldır"ı yalnız
+  // telefonda kalıyordu, öğretmen veliyi hâlâ bağlı görüyordu.
+  // Uygulamanın sorgusu: velininBaglari (cloud_token_repository.dart).
+  const bagYolu = () => ILK.yazimlar.find((y) => y.yol.startsWith('parent_links/')).yol;
+  const erisimYolu = () => ILK.yazimlar.find((y) => y.yol.startsWith('parent_class_access/')).yol;
+
+  beforeEach(async () => {
+    await testEnv.clearFirestore();
+    await ogretmenKodYayimlar();
+    await assertSucceeds(topluYaz(db(ILK.veli), ILK.yazimlar));
+  });
+
+  it('KRİTİK: veli kendi bağlarını parentUid sorgusuyla listeler', async () => {
+    const snap = await assertSucceeds(
+      getDocs(
+        query(collection(db(ILK.veli), 'parent_links'), where('parentUid', '==', ILK.veli), limit(50)),
+      ),
+    );
+    assert.deepEqual(snap.docs.map((d) => d.id), [`${ILK.veli}_${OGRENCI}`]);
+  });
+
+  it('KRİTİK: başkası velinin bağlarını listeleyemez', async () => {
+    await assertFails(
+      getDocs(query(collection(db('kotuNiyetli'), 'parent_links'), where('parentUid', '==', ILK.veli))),
+    );
+  });
+
+  it('KRİTİK: süzgeçsiz sorgu reddedilir (bütün bağlar taranamaz)', async () => {
+    await assertFails(getDocs(query(collection(db(ILK.veli), 'parent_links'), limit(50))));
+  });
+
+  it('veli bağını ve erişimini bulutta kaldırır; öğretmen görmez, veli yazamaz', async () => {
+    const v = db(ILK.veli);
+    await assertSucceeds(topluYaz(v, [{ yol: bagYolu(), veri: null }]));
+    await assertSucceeds(topluYaz(v, [{ yol: erisimYolu(), veri: null }]));
+    const snap = await assertSucceeds(
+      getDocs(
+        query(
+          collection(db(OGRETMEN), 'parent_links'),
+          where('classCloudId', '==', SINIF),
+          where('teacherUid', '==', OGRETMEN),
+        ),
+      ),
+    );
+    assert.equal(snap.size, 0);
+    await assertFails(setDoc(doc(v, `class_rooms/${SINIF}/messages/m_k`), mesaj(ILK.veli)));
+  });
+
+  it('veli kodu kapatamaz (kod yalnız öğretmende kapanır)', async () => {
+    await assertFails(topluYaz(db(ILK.veli), [{ yol: `parent_tokens/${KOD}`, veri: null }]));
+  });
+
+  it('öğretmen tek veliyi kaldırmadan önce bağ belgesinden kodun özetini okur', async () => {
+    const d = await assertSucceeds(getDoc(doc(db(OGRETMEN), bagYolu())));
+    assert.equal(d.data().codeHash, KOD);
   });
 });

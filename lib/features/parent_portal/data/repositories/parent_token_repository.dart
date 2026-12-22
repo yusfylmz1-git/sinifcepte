@@ -892,6 +892,16 @@ class ParentTokenRepository {
     return links.where((l) => l.parentUserId == parentUserId && l.status == 'active').toList();
   }
 
+  /// Velinin telefondaki bütün bağları, kaldırdıkları (arşiv) dahil.
+  ///
+  /// Bulutla eşitlemede gerekir: veli eski bir sürümde bağı yalnız
+  /// telefonda kaldırmışsa bulutta hâlâ durur; eşitleme onu geri
+  /// getirmemeli, buluttan da kaldırmalı.
+  Future<List<ParentLinkModel>> velininButunBaglari(String parentUserId) async {
+    final links = await _loadLinks();
+    return links.where((l) => l.parentUserId == parentUserId).toList();
+  }
+
   /// Cihazdaki Yerel Veli Kullanıcı Kimliğini Getir veya Oluştur
   Future<String> getOrCreateLocalParentUserId() async {
     try {
