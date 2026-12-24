@@ -6,6 +6,7 @@ import '../../../core/widgets/responsive_bottom_sheet.dart';
 import '../../../data/models/class_model.dart';
 import '../presentation/views/student_import_preview_view.dart';
 import '../../../shared/widgets/custom_app_bar.dart';
+import '../widgets/bagli_veli_uyarisi.dart';
 import '../../../data/repositories/silinen_sinif_deposu.dart';
 import '../../../data/repositories/student_repository.dart';
 import '../../auth_profile/providers/teacher_profile_provider.dart';
@@ -1481,6 +1482,13 @@ class ClassListScreen extends ConsumerWidget {
 
   void _confirmDelete(BuildContext context, WidgetRef ref, int classId, String className) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final veliSayisi = () async {
+      final ogrenciler = await StudentRepository().getStudentsByClassId(classId);
+      return ref.read(studentLifecycleCoordinatorProvider).bagliVeliSayisi(
+            studentIds: [for (final o in ogrenciler) if (o.id != null) o.id!],
+            teacherUid: ref.read(teacherProfileProvider).id,
+          );
+    }();
 
     showDialog(
       context: context,
@@ -1490,10 +1498,17 @@ class ClassListScreen extends ConsumerWidget {
           '$className Sınıfını Sil',
           style: TextStyle(color: isDark ? Colors.white : AppColors.textPrimaryLight),
         ),
-        content: Text(
-          'Sınıf ve öğrencilerinin bütün kayıtları silinir; velilerin bağlantısı kapanır. '
-          '30 gün içinde Sınıflar ⋮ → Silinen sınıflar\'dan geri alabilirsiniz.',
-          style: TextStyle(color: isDark ? Colors.white70 : AppColors.textSecondaryLight),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Sınıf ve öğrencilerinin bütün kayıtları silinir; velilerin bağlantısı kapanır. '
+              '30 gün içinde Sınıflar ⋮ → Silinen sınıflar\'dan geri alabilirsiniz.',
+              style: TextStyle(color: isDark ? Colors.white70 : AppColors.textSecondaryLight),
+            ),
+            BagliVeliUyarisi(sayi: veliSayisi, metin: sinifSilmeVeliMetni),
+          ],
         ),
         actions: [
           TextButton(

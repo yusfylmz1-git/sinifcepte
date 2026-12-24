@@ -10,6 +10,7 @@ import '../providers/student_provider.dart';
 import '../providers/class_provider.dart';
 import '../../../data/models/student_model.dart';
 import '../widgets/add_student_dialog.dart';
+import '../widgets/bagli_veli_uyarisi.dart';
 import '../presentation/views/student_import_preview_view.dart';
 import '../../../core/utils/input_sanitizer.dart';
 import '../../../core/widgets/responsive_bottom_sheet.dart';
@@ -959,6 +960,10 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
 
   void _confirmDeleteStudent(BuildContext context, WidgetRef ref, int studentId, String studentName) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final veliSayisi = ref.read(studentLifecycleCoordinatorProvider).bagliVeliSayisi(
+          studentIds: [studentId],
+          teacherUid: ref.read(teacherProfileProvider).id,
+        );
 
     showDialog(
       context: context,
@@ -968,9 +973,19 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
           '$studentName Silinsin mi?',
           style: TextStyle(color: isDark ? Colors.white : AppColors.textPrimaryLight),
         ),
-        content: Text(
-          'Bu öğrenciyi sınıftan silmek istediğinize emin misiniz?',
-          style: TextStyle(color: isDark ? Colors.white70 : AppColors.textSecondaryLight),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Bu öğrenciyi sınıftan silmek istediğinize emin misiniz?',
+              style: TextStyle(color: isDark ? Colors.white70 : AppColors.textSecondaryLight),
+            ),
+            BagliVeliUyarisi(
+              sayi: veliSayisi,
+              metin: (n) => ogrenciSilmeVeliMetni(n, tekOgrenci: true),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -1002,12 +1017,26 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
 
   void _confirmDeleteSelected(BuildContext context, List<int> selectedIds) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final veliSayisi = ref.read(studentLifecycleCoordinatorProvider).bagliVeliSayisi(
+          studentIds: selectedIds,
+          teacherUid: ref.read(teacherProfileProvider).id,
+        );
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: isDark ? AppColors.darkCardBackground : AppColors.lightCardBackground,
         title: Text('${selectedIds.length} Öğrenci Silinsin mi?', style: TextStyle(color: isDark ? Colors.white : AppColors.textPrimaryLight)),
-        content: Text('Seçili öğrencileri sınıftan kalıcı olarak silmek istediğinize emin misiniz?', style: TextStyle(color: isDark ? Colors.white70 : AppColors.textSecondaryLight)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Seçili öğrencileri sınıftan kalıcı olarak silmek istediğinize emin misiniz?', style: TextStyle(color: isDark ? Colors.white70 : AppColors.textSecondaryLight)),
+            BagliVeliUyarisi(
+              sayi: veliSayisi,
+              metin: (n) => ogrenciSilmeVeliMetni(n, tekOgrenci: selectedIds.length == 1),
+            ),
+          ],
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),

@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/cloud/cloud_ids.dart';
-import '../models/parent_link_model.dart';
 import '../../providers/parent_token_provider.dart';
 import '../repositories/cloud_communication_repository.dart';
 import '../repositories/cloud_token_repository.dart';
@@ -432,9 +431,24 @@ class StudentLifecycleCoordinator {
     );
   }
 
-  /// Öğrencinin bağlı velilerini getirir (silme onayında gösterilir).
-  Future<List<ParentLinkModel>> linkedParents(int studentId) =>
-      _tokens.getLinkedParentsForStudent(studentId);
+  /// Bu öğrencilere bağlı veli sayısı; silme onayında gösterilir (Ö12).
+  ///
+  /// Bağlar buluttan sayılır: öğretmenin telefonunda bağ tutulmaz (eski
+  /// `linkedParents` orada arıyordu, hep boş dönüyordu). İki çocuğu olan
+  /// veli bir kez sayılır. Okunamazsa `null`: pencere sayı söylemez.
+  Future<int?> bagliVeliSayisi({required List<int> studentIds, required String teacherUid}) async {
+    if (studentIds.isEmpty || !CloudIds.isValidUid(teacherUid)) return 0;
+    // Sunucudan: önbellek internetsizken boş döner, "veli yok" sanılırdı.
+    final sonuc = await _cloud.ogretmeninBaglari(teacherUid, sunucudan: true);
+    if (sonuc.hata != null) return null;
+    final ogrenciler = {
+      for (final id in studentIds) CloudIds.studentId(teacherUid: teacherUid, localStudentId: id),
+    };
+    return {
+      for (final b in sonuc.baglar)
+        if (ogrenciler.contains(b.bag.studentCloudId)) b.bag.parentUserId,
+    }.length;
+  }
 }
 
 final studentLifecycleCoordinatorProvider =
