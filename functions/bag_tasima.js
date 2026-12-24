@@ -9,6 +9,9 @@
  *    ("Eski kayıtlar"). Eşleşen öğrenciye taşınır, veli kod girmez.
  * 2. Şube taşıma (Ö4): öğrenci aynı öğretmenin başka şubesine geçti.
  *    Öğrenci aynı (`eski == yeni`), bağın sınıfı ve erişim değişir.
+ *    Ad/numara düzeltme (Ö11, 24 Aralık 2026) da bu yoldan gelir: öğrenci
+ *    ve sınıf aynı, bağdaki ad ve numara ile koddaki ad güncellenir
+ *    (yoksa veli çocuğunu eski, yanlış adıyla görmeye devam ediyordu).
  *    Eskiden telefon bağları kendi YEREL listesinde arıyordu (öğretmende
  *    boş; bağ velinin telefonunda) ve kural da öğretmene velinin bağını
  *    değiştirtmiyordu: taşıma hiç olmuyor, veli eski şubede kalıyordu.
@@ -109,11 +112,16 @@ export async function baglariTasi(db, uid, girdi, simdi = new Date()) {
     const sinifAdi = t.sinifAdi || String(v.className ?? '');
 
     if (t.yeni === v.studentCloudId) {
-      // Şube taşıma: bağ yerinde, sınıfı değişir.
-      if (v.classCloudId === t.sinif && v.className === sinifAdi) continue;
-      const guncel = { ...v, classCloudId: t.sinif, className: sinifAdi };
-      sonra.set(id, guncel);
-      yazilacak.push([db.collection('parent_links').doc(id), { classCloudId: t.sinif, className: sinifAdi }, true]);
+      // Şube taşıma ya da ad/numara düzeltme: bağ yerinde, değişen alanlar
+      // yazılır.
+      const degisen = {};
+      if (v.classCloudId !== t.sinif) degisen.classCloudId = t.sinif;
+      if (v.className !== sinifAdi) degisen.className = sinifAdi;
+      if (t.ogrenciAdi && v.studentName !== t.ogrenciAdi) degisen.studentName = t.ogrenciAdi;
+      if (t.okulNo && Number(v.studentNumber ?? 0) !== t.okulNo) degisen.studentNumber = t.okulNo;
+      if (Object.keys(degisen).length === 0) continue;
+      sonra.set(id, { ...v, ...degisen });
+      yazilacak.push([db.collection('parent_links').doc(id), degisen, true]);
     } else {
       // Yeniden eşleştirme: yeni öğrenciye yeni bağ, eskisi silinir.
       const yeniId = `${veli}_${t.yeni}`;
@@ -187,8 +195,15 @@ export async function baglariTasi(db, uid, girdi, simdi = new Date()) {
     const t = harita.get(d.data().studentCloudId);
     if (!t) continue;
     if (t.yeni === d.data().studentCloudId) {
-      if (d.data().classCloudId === t.sinif) continue;
-      yazilacak.push([d.ref, { classCloudId: t.sinif, className: t.sinifAdi || d.data().className || '' }, true]);
+      const degisen = {};
+      if (d.data().classCloudId !== t.sinif) {
+        degisen.classCloudId = t.sinif;
+        degisen.className = t.sinifAdi || d.data().className || '';
+      }
+      // Kodu sonra giren veli doğru adı görsün (numara koda yazılmaz).
+      if (t.ogrenciAdi && d.data().studentName !== t.ogrenciAdi) degisen.studentName = t.ogrenciAdi;
+      if (Object.keys(degisen).length === 0) continue;
+      yazilacak.push([d.ref, degisen, true]);
     } else {
       silinecek.push(d.ref);
     }

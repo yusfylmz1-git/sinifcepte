@@ -64,13 +64,19 @@ class VeliBagEsitleme {
         if (hata == null) kapatilan++;
         continue;
       }
+      // Şube değişti (Ö4) ya da öğretmen adı/numarayı düzeltti (Ö11).
+      final adDegisti = b.bag.studentName.isNotEmpty &&
+          (l.studentName != b.bag.studentName ||
+              (b.bag.studentNumber > 0 && l.studentNumber != b.bag.studentNumber));
       if (b.bag.classCloudId.isNotEmpty &&
-          (l.classCloudId != b.bag.classCloudId || l.className != b.bag.className)) {
+          (l.classCloudId != b.bag.classCloudId || l.className != b.bag.className || adDegisti)) {
         // Telefondaki öteki alanlar (kayıtlı kod) korunur.
         await yerel.cacheParentLinkLocally(l.copyWith(
           classCloudId: b.bag.classCloudId,
           className: b.bag.className,
           classId: b.bag.classId,
+          studentName: adDegisti ? b.bag.studentName : null,
+          studentNumber: adDegisti && b.bag.studentNumber > 0 ? b.bag.studentNumber : null,
         ));
         guncellenen++;
       }

@@ -118,6 +118,32 @@ void main() {
     expect((await VeliBagEsitleme(yerel: yerel, bulut: bulut).esitle(veli)).guncellenen, 0);
   });
 
+  test('KRITIK (Ö11): öğretmen adı/numarayı düzeltince velinin telefonunda da düzelir', () async {
+    final yerel = ParentTokenRepository();
+    await yerel.cacheParentLinkLocally(bag('r1abc').copyWith(linkedViaTokenCode: 'KOD-1234'));
+    final duzeltilen = bag('r1abc').copyWith(studentName: 'Ali Can KAYA', studentNumber: 462);
+    final bulut = _SahteBulut([duzeltilen]);
+
+    final sonuc = await VeliBagEsitleme(yerel: yerel, bulut: bulut).esitle(veli);
+
+    expect(sonuc.guncellenen, 1);
+    final cocuk = (await yerel.getMyConnectedChildren(parentUid: veli)).single;
+    expect(cocuk.studentName, 'Ali Can KAYA');
+    expect(cocuk.studentNumber, 462);
+    expect(cocuk.className, '5-A');
+    expect(cocuk.linkedViaTokenCode, 'KOD-1234');
+    expect((await VeliBagEsitleme(yerel: yerel, bulut: bulut).esitle(veli)).guncellenen, 0);
+  });
+
+  test('buluttaki bağda ad boşsa (eski kayıt) telefondaki ad silinmez', () async {
+    final yerel = ParentTokenRepository();
+    await yerel.cacheParentLinkLocally(bag('r1abc'));
+    final bulut = _SahteBulut([bag('r1abc').copyWith(studentName: '', studentNumber: 0)]);
+
+    expect((await VeliBagEsitleme(yerel: yerel, bulut: bulut).esitle(veli)).guncellenen, 0);
+    expect((await yerel.getMyConnectedChildren(parentUid: veli)).single.studentName, 'Öğrenci r1abc');
+  });
+
   test('KRITIK: bulut okunamazsa (internet yok, kural yayında değil) liste olduğu gibi kalır', () async {
     final yerel = ParentTokenRepository();
     await yerel.cacheParentLinkLocally(bag('r1abc'));

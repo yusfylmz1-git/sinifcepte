@@ -258,6 +258,81 @@ void main() {
       }
     });
 
+    test('KRITIK (Ö11): ad/numara düzeltmede şube aynı kalır; ad ve numara fonksiyona gider', () async {
+      final bulut = _SahteBulut([bag('veliA', 1)]);
+      final tasima = _SahteTasima();
+      final yerel = _SahteYerel(const {});
+      final k = StudentLifecycleCoordinator(
+        cloud: bulut,
+        tokens: yerel,
+        iletisim: _SahteIletisim(),
+        tasima: tasima,
+        bekleyen: kuyruk(bulut),
+      );
+
+      final sonuc = await k.handleClassChange(
+        studentIds: [1],
+        oldClassId: 28,
+        newClassId: 28,
+        newClassName: '5-A',
+        teacherUid: ogretmen,
+        kimlikler: {1: (ad: 'Ali Can KAYA', no: 462)},
+      );
+
+      expect(sonuc.cloudSynced, isTrue);
+      final t = tasima.cagrilar.single.single;
+      expect('${t.eski}>${t.yeni}@${t.sinif}', 'stu_${ogretmen}_1>stu_${ogretmen}_1@$sinif5A');
+      expect(t.ogrenciAdi, 'Ali Can KAYA');
+      expect(t.okulNo, 462);
+      expect(yerel.tasinan, isEmpty, reason: 'şube değişmedi');
+
+      // Düzeltme yoksa aynı şubeye "taşıma" bir şey yapmaz.
+      await k.handleClassChange(studentIds: [1], oldClassId: 28, newClassId: 28, newClassName: '5-A', teacherUid: ogretmen);
+      expect(tasima.cagrilar, hasLength(1));
+    });
+
+    test('Ö11 internetsiz: ad ve numara bekleyen işle saklanır, internet gelince gider', () async {
+      final bulut = _SahteBulut([bag('veliA', 1)], okumaHatasi: BulutHatasi.ulasilamadi);
+      final tasima = _SahteTasima();
+      final iletisim = _SahteIletisim();
+      final bekleyen = kuyruk(bulut, iletisim: iletisim, tasima: tasima);
+      final k = StudentLifecycleCoordinator(
+        cloud: bulut,
+        tokens: _SahteYerel(const {}),
+        iletisim: iletisim,
+        tasima: tasima,
+        bekleyen: bekleyen,
+      );
+      final sonuc = await k.handleClassChange(
+        studentIds: [1],
+        oldClassId: 28,
+        newClassId: 28,
+        newClassName: '5-A',
+        teacherUid: ogretmen,
+        kimlikler: {1: (ad: 'Ali Can KAYA', no: 462)},
+      );
+      expect(sonuc.bekliyor, isTrue);
+
+      bulut.okumaHatasi = null;
+      expect(await bekleyen.calistir(ogretmen), 0);
+      expect(tasima.cagrilar.single.single.ogrenciAdi, 'Ali Can KAYA');
+      expect(tasima.cagrilar.single.single.okulNo, 462);
+    });
+
+    test('şube taşımada telefondaki kayıtlar yeni şubeye geçer', () async {
+      final bulut = _SahteBulut(const []);
+      final yerel = _SahteYerel(const {});
+      final k = StudentLifecycleCoordinator(
+        cloud: bulut,
+        tokens: yerel,
+        iletisim: _SahteIletisim(),
+        tasima: _SahteTasima(),
+        bekleyen: kuyruk(bulut),
+      );
+      await k.handleClassChange(studentIds: [1], oldClassId: 28, newClassId: 29, newClassName: '5-B', teacherUid: ogretmen);
+      expect(yerel.tasinan, [1]);
+    });
+
     test('velisi ve kodu olmayan öğrenci için fonksiyon çağrılmaz; kodu varsa çağrılır', () async {
       final bulut = _SahteBulut([bag('veliA', 5)]);
       final tasima = _SahteTasima();
@@ -410,6 +485,17 @@ class _SahteBulut extends CloudTokenRepository {
 class _SahteYerel extends ParentTokenRepository {
   _SahteYerel(this.kodlar);
   final Map<int, List<String>> kodlar;
+  final tasinan = <int>[];
+
+  @override
+  Future<void> moveStudentTokensAndLinks({
+    required int studentId,
+    required int newClassId,
+    required String newClassName,
+  }) {
+    tasinan.add(studentId);
+    return super.moveStudentTokensAndLinks(studentId: studentId, newClassId: newClassId, newClassName: newClassName);
+  }
 
   @override
   Future<List<ParentTokenModel>> getTokensForStudent(int studentId) async => [

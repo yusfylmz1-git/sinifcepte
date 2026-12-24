@@ -8,6 +8,8 @@ import '../providers/student_provider.dart';
 import '../providers/class_provider.dart';
 import '../../../core/utils/input_sanitizer.dart';
 import '../../../core/utils/name_formatter.dart';
+import '../../auth_profile/providers/teacher_profile_provider.dart';
+import '../../parent_portal/data/services/student_lifecycle_coordinator.dart';
 
 /// Öğrenci Ekleme ve Düzenleme Diyaloğu (AddStudentDialog)
 class AddStudentDialog extends ConsumerStatefulWidget {
@@ -65,6 +67,7 @@ class _AddStudentDialogState extends ConsumerState<AddStudentDialog> {
 
     bool success = false;
     String? errorMessage;
+    Future<String?>? veliIsi;
 
     if (_isEditing) {
       final result = await ref
@@ -82,6 +85,13 @@ class _AddStudentDialogState extends ConsumerState<AddStudentDialog> {
       if (success && _selectedClassId != null && _selectedClassId != widget.classId) {
         ref.invalidate(studentListProvider(_selectedClassId!));
       }
+      if (success) {
+        veliIsi = _veliKayitlariniGuncelle(
+          schoolNumber: int.parse(numText),
+          firstName: firstName,
+          lastName: lastName,
+        );
+      }
     } else {
       success = await ref
           .read(studentListProvider(widget.classId).notifier)
@@ -96,8 +106,13 @@ class _AddStudentDialogState extends ConsumerState<AddStudentDialog> {
     if (mounted) {
       setState(() => _isLoading = false);
       if (success) {
+        final messenger = ScaffoldMessenger.of(context);
         Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
+        // Veli kayıtlarının sonucu pencere kapandıktan sonra söylenir.
+        veliIsi?.then((m) {
+          if (m != null) messenger.showSnackBar(SnackBar(content: Text(m)));
+        });
+        messenger.showSnackBar(
           SnackBar(
             content: Text(
               _isEditing
@@ -118,6 +133,57 @@ class _AddStudentDialogState extends ConsumerState<AddStudentDialog> {
         );
       }
     }
+  }
+
+  /// Ad, numara ya da şube değiştiyse buluttaki veli kayıtları da
+  /// güncellenir (Ö11; şube için Ö4, 24 Aralık 2026).
+  ///
+  /// Eskiden bu pencerede şube değiştirmek velileri eski şubede bırakıyor
+  /// (taşıma yalnız ⋮ → Sınıfını Değiştir'deydi), ad düzeltmesi veliye hiç
+  /// ulaşmıyordu. Dönüş: öğretmene söylenecek cümle, yoksa null. Gereken
+  /// her şey pencere kapanmadan okunur; iş pencereden bağımsız sürer.
+  Future<String?>? _veliKayitlariniGuncelle({
+    required int schoolNumber,
+    required String firstName,
+    required String lastName,
+  }) {
+    final eski = widget.student!;
+    final yeniSinifId = _selectedClassId ?? widget.classId;
+    final subeDegisti = yeniSinifId != widget.classId;
+    final adDegisti =
+        eski.firstName != firstName || eski.lastName != lastName || eski.schoolNumber != schoolNumber;
+    if (eski.id == null || (!subeDegisti && !adDegisti)) return null;
+    final siniflar = ref.read(classListProvider).valueOrNull ?? const [];
+    final sinifAdi = siniflar.where((c) => c.id == yeniSinifId).firstOrNull?.name ?? '';
+    final teacher = ref.read(teacherProfileProvider);
+    final coordinator = ref.read(studentLifecycleCoordinatorProvider);
+    return () async {
+      final sonuc = await coordinator.handleClassChange(
+        studentIds: [eski.id!],
+        oldClassId: widget.classId,
+        newClassId: yeniSinifId,
+        newClassName: sinifAdi,
+        teacherUid: teacher.id,
+        teacherName: teacher.fullName,
+        schoolId: teacher.schoolId ?? '',
+        schoolName: teacher.schoolName,
+        kimlikler: {
+          eski.id!: (ad: NameFormatter.format(firstName: firstName, lastName: lastName), no: schoolNumber),
+        },
+      );
+      if (sonuc.cloudSynced) {
+        return subeDegisti && sonuc.affectedParents > 0
+            ? '${sonuc.affectedParents} velinin erişimi $sinifAdi sınıfına taşındı. '
+                'Yeniden kod göndermenize gerek yok.'
+            : null;
+      }
+      if (subeDegisti) {
+        return sonuc.bekliyor
+            ? 'İnternet yok; veliler internet gelince $sinifAdi sınıfına geçecek.'
+            : 'Veliler $sinifAdi sınıfına taşınamadı. Biraz sonra yeniden deneyin.';
+      }
+      return sonuc.bekliyor ? 'İnternet yok; velilerin ekranındaki ad internet gelince düzelecek.' : null;
+    }();
   }
 
   @override

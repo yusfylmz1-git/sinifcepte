@@ -331,6 +331,11 @@ class StudentLifecycleCoordinator {
   /// Şimdi bağlar buluttan okunur, taşımayı `baglariTasi` fonksiyonu yapar
   /// (bütün öğrenciler tek çağrıda). İnternet yoksa iş bekleyen işlere
   /// yazılır.
+  ///
+  /// ## Ad/numara düzeltme (Ö11, 24 Aralık 2026)
+  /// [kimlikler] verilirse (öğrenci düzenleme penceresi) bağdaki ad ve
+  /// numara, koddaki ad da güncellenir; şube aynı kalsa bile. Eskiden veli
+  /// çocuğunu düzeltmeden önceki adıyla görmeye devam ediyordu.
   Future<LifecycleOutcome> handleClassChange({
     required List<int> studentIds,
     required int oldClassId,
@@ -340,12 +345,14 @@ class StudentLifecycleCoordinator {
     String teacherName = '',
     String schoolId = '',
     String schoolName = '',
+    Map<int, ({String ad, int no})> kimlikler = const {},
   }) async {
     final decision = StudentLifecyclePolicy.forClassChange(
       oldClassId: oldClassId,
       newClassId: newClassId,
     );
-    if (decision.isNoOp || studentIds.isEmpty) return const LifecycleOutcome();
+    final subeDegisti = !decision.isNoOp;
+    if ((!subeDegisti && kimlikler.isEmpty) || studentIds.isEmpty) return const LifecycleOutcome();
 
     var cloudOk = true;
     var bekliyor = false;
@@ -353,11 +360,20 @@ class StudentLifecycleCoordinator {
 
     if (CloudIds.isValidUid(teacherUid)) {
       final yeniSinif = CloudIds.classId(teacherUid: teacherUid, localClassId: newClassId);
-      final ogrenciler = {
-        for (final id in studentIds) CloudIds.studentId(teacherUid: teacherUid, localStudentId: id),
+      final bulutKimligi = {
+        for (final id in studentIds) id: CloudIds.studentId(teacherUid: teacherUid, localStudentId: id),
       };
+      final ogrenciler = bulutKimligi.values.toSet();
       final tasimalar = [
-        for (final s in ogrenciler) BagTasima(eski: s, yeni: s, sinif: yeniSinif, sinifAdi: newClassName),
+        for (final e in bulutKimligi.entries)
+          BagTasima(
+            eski: e.value,
+            yeni: e.value,
+            sinif: yeniSinif,
+            sinifAdi: newClassName,
+            ogrenciAdi: kimlikler[e.key]?.ad ?? '',
+            okulNo: kimlikler[e.key]?.no ?? 0,
+          ),
       ];
       final oda = {
         'classCloudId': yeniSinif,
@@ -402,6 +418,10 @@ class StudentLifecycleCoordinator {
         await _bekleyen.tasiEkle(uid: teacherUid, tasimalar: tasimalar, odalar: [oda]);
         bekliyor = true;
       }
+    }
+
+    if (!subeDegisti) {
+      return LifecycleOutcome(affectedParents: veli, cloudSynced: cloudOk, bekliyor: bekliyor);
     }
 
     // Cihazdaki bağ ve kod kayıtlarını yeni şubeye taşı.

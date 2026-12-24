@@ -82,6 +82,7 @@ const bag = (veli, ogrenci, { sinif = ESKI_SINIF, ad = 'Ali KAYA', no = 452, ogr
 
 function durum() {
   return {
+    [`class_rooms/${ESKI_SINIF}`]: { teacherUid: OGR },
     [`class_rooms/${YENI_SINIF}`]: { teacherUid: OGR },
     [`class_rooms/${B_SUBESI}`]: { teacherUid: OGR },
     // Ali: anne + baba. Anne'nin aynı sınıfta bir çocuğu daha var (Ece).
@@ -163,8 +164,51 @@ test('KRITIK: şube taşıma (Ö4) — bağ yerinde, sınıf ve erişim yeni şu
   assert.equal(b.get('parent_tokens/h_1').studentCloudId, `stu_${OGR}_1`);
 });
 
+const aliAdDuzeltme = {
+  eski: `stu_${OGR}_1`,
+  yeni: `stu_${OGR}_1`,
+  sinif: ESKI_SINIF,
+  sinifAdi: '5-A',
+  ogrenciAdi: 'Ali Can KAYA',
+  okulNo: 462,
+};
+
+test('KRITIK: ad/numara düzeltme (Ö11) — bağdaki ad ve numara, koddaki ad güncellenir; sınıf, erişim aynı', async () => {
+  const db = sahteDb(durum());
+  const once = new Map(db.belgeler);
+  const sonuc = await baglariTasi(db, OGR, { tasimalar: [aliAdDuzeltme] }, SIMDI);
+  assert.deepEqual(sonuc, { tasinan: 2, ogrenci: 1, kod: 1 });
+  const b = db.belgeler;
+  for (const veli of ['veliA', 'veliB']) {
+    const l = b.get(`parent_links/${veli}_stu_${OGR}_1`);
+    assert.equal(l.studentName, 'Ali Can KAYA');
+    assert.equal(l.studentNumber, 462);
+    assert.equal(l.classCloudId, ESKI_SINIF);
+    assert.equal(l.codeHash, 'h_1', 'bağın öteki alanları korunur');
+    assert.ok(!b.has(`parent_link_endings/${veli}_stu_${OGR}_1`), 'veli pencere görmez');
+    assert.deepEqual(b.get(`parent_class_access/${veli}_${ESKI_SINIF}`), once.get(`parent_class_access/${veli}_${ESKI_SINIF}`));
+  }
+  assert.deepEqual(b.get(`parent_links/veliA_stu_${OGR}_2`), once.get(`parent_links/veliA_stu_${OGR}_2`), 'Ece değişmez');
+  assert.equal(b.get('parent_tokens/h_1').studentName, 'Ali Can KAYA');
+  assert.equal(b.get('parent_tokens/h_1').classCloudId, ESKI_SINIF);
+  assert.equal(b.get('parent_tokens/h_1').studentNumber, undefined, 'numara koda yazılmaz (ikinci faktör)');
+  assert.deepEqual(b.get('parent_tokens/h_2'), once.get('parent_tokens/h_2'));
+  assert.deepEqual(b.get(`parent_links/veliZ_stu_${BASKA}_1`), once.get(`parent_links/veliZ_stu_${BASKA}_1`));
+});
+
+test('ad düzeltmede numara verilmezse eski numara kalır; şube taşımada ad verilmezse eski ad kalır', async () => {
+  const db = sahteDb(durum());
+  await baglariTasi(db, OGR, { tasimalar: [{ ...aliAdDuzeltme, okulNo: 0 }] }, SIMDI);
+  assert.equal(db.belgeler.get(`parent_links/veliA_stu_${OGR}_1`).studentNumber, 452);
+  assert.equal(db.belgeler.get(`parent_links/veliA_stu_${OGR}_1`).studentName, 'Ali Can KAYA');
+  const db2 = sahteDb(durum());
+  await baglariTasi(db2, OGR, { tasimalar: [{ eski: `stu_${OGR}_1`, yeni: `stu_${OGR}_1`, sinif: B_SUBESI, sinifAdi: '5-B' }] }, SIMDI);
+  assert.equal(db2.belgeler.get(`parent_links/veliA_stu_${OGR}_1`).studentName, 'Ali KAYA');
+  assert.equal(db2.belgeler.get(`parent_links/veliA_stu_${OGR}_1`).studentNumber, 452);
+});
+
 test('KRITIK: tekrar çağırmak zararsız (internetsiz bekleyen iş yeniden denenir)', async () => {
-  for (const t of [aliYeni, { eski: `stu_${OGR}_1`, yeni: `stu_${OGR}_1`, sinif: B_SUBESI, sinifAdi: '5-B' }]) {
+  for (const t of [aliYeni, aliAdDuzeltme, { eski: `stu_${OGR}_1`, yeni: `stu_${OGR}_1`, sinif: B_SUBESI, sinifAdi: '5-B' }]) {
     const db = sahteDb(durum());
     await baglariTasi(db, OGR, { tasimalar: [t] }, SIMDI);
     const ilk = new Map(db.belgeler);
