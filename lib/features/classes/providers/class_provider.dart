@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/models/class_model.dart';
 import '../../../data/repositories/class_repository.dart';
+import '../../../data/repositories/silinen_sinif_deposu.dart';
 
 /// ClassRepository Provider
 final classRepositoryProvider = Provider<ClassRepository>((ref) {
@@ -12,7 +13,7 @@ final classRepositoryProvider = Provider<ClassRepository>((ref) {
 final classListProvider =
     StateNotifierProvider<ClassListNotifier, AsyncValue<List<ClassModel>>>((ref) {
   final repository = ref.watch(classRepositoryProvider);
-  return ClassListNotifier(repository);
+  return ClassListNotifier(repository, silinenler: ref.watch(silinenSinifDeposuProvider));
 });
 
 /// Öğretmenin Aktif Rehberlik Sınıfı Provider'ı (Yoksa null döner)
@@ -23,8 +24,11 @@ final homeroomClassProvider = Provider<ClassModel?>((ref) {
 
 class ClassListNotifier extends StateNotifier<AsyncValue<List<ClassModel>>> {
   final ClassRepository _repository;
+  final SilinenSinifDeposu _silinenler;
 
-  ClassListNotifier(this._repository) : super(const AsyncValue.loading()) {
+  ClassListNotifier(this._repository, {SilinenSinifDeposu? silinenler})
+      : _silinenler = silinenler ?? SilinenSinifDeposu(),
+        super(const AsyncValue.loading()) {
     loadClasses();
   }
 
@@ -137,10 +141,11 @@ class ClassListNotifier extends StateNotifier<AsyncValue<List<ClassModel>>> {
     }
   }
 
-  /// Sınıf sil
+  /// Sınıf sil. Kopyası 30 gün saklanır, "Silinen sınıflar"dan geri
+  /// alınabilir (Ö2, kullanıcı kararı 1 Aralık 2026).
   Future<bool> deleteClass(int id) async {
     try {
-      await _repository.deleteClass(id);
+      await _silinenler.sinifiSil(id);
       await loadClasses();
       return true;
     } catch (e, st) {

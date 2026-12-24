@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/share/incoming_share_service.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../data/repositories/silinen_sinif_deposu.dart';
 import '../../../shared/widgets/custom_app_bar.dart';
 import '../../../shared/widgets/custom_bottom_nav_bar.dart';
 import '../../classes/presentation/views/student_import_preview_view.dart';
@@ -51,6 +52,8 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> wit
       if (!mounted) return;
       shares.consumePendingIfUnhandled();
       _bekleyenVeliIsleriniDene();
+      // 30 günü dolan silinmiş sınıflar (Ö2): fotoğraf dosyaları da temizliğe.
+      unawaited(ref.read(silinenSinifDeposuProvider).suresiDolanlariSil());
     });
   }
 

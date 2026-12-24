@@ -6,12 +6,14 @@ import '../../../core/widgets/responsive_bottom_sheet.dart';
 import '../../../data/models/class_model.dart';
 import '../presentation/views/student_import_preview_view.dart';
 import '../../../shared/widgets/custom_app_bar.dart';
+import '../../../data/repositories/silinen_sinif_deposu.dart';
 import '../../../data/repositories/student_repository.dart';
 import '../../auth_profile/providers/teacher_profile_provider.dart';
 import '../../parent_portal/data/services/student_lifecycle_coordinator.dart';
 import '../data/kadro_gozden_gecir.dart';
 import '../data/mezuniyet.dart';
 import '../providers/class_provider.dart';
+import 'silinen_siniflar_ekrani.dart';
 import 'student_list_screen.dart';
 
 /// SınıfCepte - Sınıf Listesi ve Otomatik Kategori/Sıralama Yönetimi Ekranı
@@ -582,6 +584,29 @@ class ClassListScreen extends ConsumerWidget {
                   _showUpgradeConfirmation(context, ref);
                 },
               ),
+              // Ö2: yalnız saklanan silinmiş sınıf varken.
+              if ((ref.read(silinenSiniflarProvider).valueOrNull ?? const []).isNotEmpty) ...[
+                const SizedBox(height: 8),
+                ListTile(
+                  key: const ValueKey('silinen_siniflar_satiri'),
+                  leading: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.withValues(alpha: 0.15),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.restore_from_trash_rounded, color: isDark ? Colors.white70 : Colors.black54),
+                  ),
+                  title: const Text('Silinen sınıflar', style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: Text(
+                    '${ref.read(silinenSiniflarProvider).valueOrNull!.length} sınıf · 30 gün içinde geri alınabilir',
+                  ),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    SilinenSiniflarEkrani.ac(context);
+                  },
+                ),
+              ],
               const SizedBox(height: 10),
             ],
           ),
@@ -593,6 +618,8 @@ class ClassListScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final classListAsync = ref.watch(classListProvider);
+    // ⋮ menüsündeki "Silinen sınıflar" satırı açılınca hazır olsun.
+    ref.watch(silinenSiniflarProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final siniflar = classListAsync.valueOrNull ?? const <ClassModel>[];
@@ -1409,7 +1436,7 @@ class ClassListScreen extends ConsumerWidget {
   /// 1 Aralık 2026: silme yalnız telefondaki satırı siliyordu. Kodlar açık,
   /// buluttaki veli bağları ayakta kalıyordu; veli silinmiş sınıfın
   /// kutusuna yazıyor, mesajlar öğretmene hiç ulaşmıyordu.
-  Future<void> _sinifiSil(BuildContext context, WidgetRef ref, int classId) async {
+  Future<void> _sinifiSil(BuildContext context, WidgetRef ref, int classId, String className) async {
     final messenger = ScaffoldMessenger.of(context);
     final teacher = ref.read(teacherProfileProvider);
     final coordinator = ref.read(studentLifecycleCoordinatorProvider);
@@ -1419,17 +1446,35 @@ class ClassListScreen extends ConsumerWidget {
       teacherUid: teacher.id,
     );
     await ref.read(classListProvider.notifier).deleteClass(classId);
-    if (sonuc.affectedParents == 0 && sonuc.cloudSynced) return;
+    ref.invalidate(silinenSiniflarProvider);
+    // Ö2: 30 gün geri alınabilir; bildirimdeki düğme hemen geri alır.
+    final depo = ref.read(silinenSinifDeposuProvider);
+    final kayit = (await depo.liste()).where((s) => s.sinifId == classId).firstOrNull;
+    final veli = !sonuc.cloudSynced
+        ? ' İnternet yok; velilerin bağlantısı internet gelince kendiliğinden kapanacak.'
+        : sonuc.affectedParents > 0
+            ? ' ${sonuc.affectedParents} veli bağlantısı kapatıldı.'
+            : '';
     messenger.showSnackBar(
       SnackBar(
-        content: Text(
-          sonuc.cloudSynced
-              ? 'Sınıf silindi; ${sonuc.affectedParents} veli bağlantısı kapatıldı.'
-              : 'Sınıf silindi. İnternet yok; velilerin bağlantısı internet gelince '
-                  'kendiliğinden kapanacak.',
-        ),
+        content: Text('$className silindi.$veli 30 gün içinde geri alabilirsiniz.'),
         backgroundColor: sonuc.cloudSynced ? const Color(0xFF10B981) : Colors.orange,
-        duration: const Duration(seconds: 6),
+        duration: const Duration(seconds: 7),
+        action: kayit == null
+            ? null
+            : SnackBarAction(
+                label: 'GERİ AL',
+                textColor: Colors.white,
+                onPressed: () async {
+                  final hata = await depo.geriAl(kayit.kimlik);
+                  ref.invalidate(silinenSiniflarProvider);
+                  if (hata == null) await ref.read(classListProvider.notifier).loadClasses();
+                  messenger.showSnackBar(SnackBar(
+                    content: Text(hata ?? '$className geri alındı. Velileri yeniden bağlamak için yeni kod verin.'),
+                    duration: const Duration(seconds: 5),
+                  ));
+                },
+              ),
       ),
     );
   }
@@ -1446,7 +1491,8 @@ class ClassListScreen extends ConsumerWidget {
           style: TextStyle(color: isDark ? Colors.white : AppColors.textPrimaryLight),
         ),
         content: Text(
-          'Bu sınıfı ve sınıfa ait tüm öğrenci kayıtlarını silmek istediğinize emin misiniz? (Tüm veriler temizlenecektir)',
+          'Sınıf ve öğrencilerinin bütün kayıtları silinir; velilerin bağlantısı kapanır. '
+          '30 gün içinde Sınıflar ⋮ → Silinen sınıflar\'dan geri alabilirsiniz.',
           style: TextStyle(color: isDark ? Colors.white70 : AppColors.textSecondaryLight),
         ),
         actions: [
@@ -1458,7 +1504,7 @@ class ClassListScreen extends ConsumerWidget {
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
             onPressed: () {
               Navigator.of(ctx).pop();
-              _sinifiSil(context, ref, classId);
+              _sinifiSil(context, ref, classId, className);
             },
             child: const Text('SİL', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
           ),
