@@ -25,6 +25,7 @@ import '../../student_photos/presentation/widgets/ogrenci_foto_kucuk.dart';
 import '../presentation/widgets/sinif_seridi.dart';
 import '../utils/classroom_documents_pdf_generator.dart';
 import '../../../core/utils/name_formatter.dart';
+import '../../../core/support/hata_metni.dart';
 
 /// Sınıf sayfası: öğrenci listesi ve üstte sınıfın işleri.
 ///
@@ -289,7 +290,7 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
                   ),
                   error: (err, stack) => Center(
                     child: Text(
-                      'Hata: $err',
+                      hataMetni('Öğrenciler yüklenemedi', err),
                       style: TextStyle(color: isDark ? Colors.white70 : Colors.black87),
                     ),
                   ),

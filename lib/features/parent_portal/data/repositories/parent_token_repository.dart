@@ -11,6 +11,7 @@ import '../../../auth_profile/data/models/teacher_profile_model.dart';
 import '../models/parent_link_model.dart';
 import '../models/parent_token_model.dart';
 import '../../../../core/cloud/cloud_ids.dart';
+import '../../../../core/support/hata_metni.dart';
 
 /// Doğrulama Sonucu Modeli
 class TokenVerificationResult {
@@ -863,7 +864,7 @@ class ParentTokenRepository {
       debugPrint('ParentTokenRepository verifyAndLinkParent hatası: $e\n$stackTrace');
       return {
         'success': false,
-        'message': 'Beklenmeyen bir hata oluştu: $e',
+        'message': hataMetni('Bağlantı kurulamadı', e),
       };
     }
   }

@@ -12,6 +12,7 @@ import '../domain/kirpma_hesabi.dart';
 import '../domain/yuz_kadraj.dart';
 import '../domain/ogrenci_foto.dart';
 import '../providers/ogrenci_foto_providers.dart';
+import '../../../core/support/hata_metni.dart';
 
 /// Elle hizalama + kimlik onayı + kayıt.
 ///
@@ -117,7 +118,7 @@ class _FotoHizalamaEkraniState extends ConsumerState<FotoHizalamaEkrani> {
         }
       });
     } catch (e) {
-      _hata('Döndürülemedi: $e');
+      _hata(hataMetni('Döndürülemedi', e));
     } finally {
       if (mounted) setState(() => _isleniyor = false);
     }
@@ -166,7 +167,7 @@ class _FotoHizalamaEkraniState extends ConsumerState<FotoHizalamaEkrani> {
         _bulaniklikOnay = false;
       });
     } catch (e) {
-      _hata(e is FotoIslemeHatasi ? e.mesaj : 'Fotoğraf hazırlanamadı: $e');
+      _hata(e is FotoIslemeHatasi ? e.mesaj : hataMetni('Fotoğraf hazırlanamadı', e));
     } finally {
       if (mounted) setState(() => _isleniyor = false);
     }
@@ -191,7 +192,7 @@ class _FotoHizalamaEkraniState extends ConsumerState<FotoHizalamaEkrani> {
       fotolarDegisti(ref);
       Navigator.of(context).pop(true);
     } catch (e) {
-      _hata('Kaydedilemedi: $e');
+      _hata(hataMetni('Kaydedilemedi', e));
       if (mounted) setState(() => _isleniyor = false);
     }
   }
@@ -635,7 +636,7 @@ Future<bool> fotoyuHizalaVeKaydet(
     mesgul?.call(false);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(e is FotoIslemeHatasi ? e.mesaj : 'Fotoğraf açılamadı: $e'),
+        content: Text(e is FotoIslemeHatasi ? e.mesaj : hataMetni('Fotoğraf açılamadı', e)),
         backgroundColor: AppColors.danger,
       ));
     }

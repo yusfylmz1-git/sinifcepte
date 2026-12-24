@@ -10,6 +10,7 @@ import '../../utils/exam_analysis_pdf_generator.dart';
 import 'exam_analysis_detail_view.dart';
 import 'exam_analysis_editor_view.dart';
 import '../../../../core/utils/turkish_text.dart';
+import '../../../../core/support/hata_metni.dart';
 
 /// SınıfCepte - Kayıtlı Sınav Analizleri Listesi (UI-UX-MAX)
 class ExamAnalysisListView extends ConsumerStatefulWidget {
@@ -132,7 +133,7 @@ class _ExamAnalysisListViewState extends ConsumerState<ExamAnalysisListView> {
           },
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (err, stack) => Center(
-            child: Text('Sınavlar yüklenirken bir hata oluştu: $err'),
+            child: Text(hataMetni('Sınavlar yüklenemedi', err)),
           ),
         ),
       ),

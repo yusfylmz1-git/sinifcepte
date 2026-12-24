@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../../../../data/models/student_model.dart';
 import 'excel_student_parser.dart';
 import 'pdf_student_parser.dart';
+import '../../../../core/support/hata_metni.dart';
 
 /// SınıfCepte - Öğrenci listesi içe aktarma çerçevesi (PDF + Excel).
 ///
@@ -96,7 +97,7 @@ class StudentFileImporter {
       debugPrint('Öğrenci dosyası içe aktarma hatası: $e\n$stackTrace');
       return StudentImportResult(
         success: false,
-        errorMessage: 'Dosya okunurken bir hata oluştu: $e',
+        errorMessage: hataMetni('Dosya okunamadı', e),
       );
     }
   }
@@ -131,7 +132,7 @@ class StudentFileImporter {
       debugPrint('Paylaşılan öğrenci dosyası okunamadı: $e\n$stackTrace');
       return StudentImportResult(
         success: false,
-        errorMessage: 'Paylaşılan dosya okunamadı: $e',
+        errorMessage: hataMetni('Paylaşılan dosya okunamadı', e),
       );
     }
   }

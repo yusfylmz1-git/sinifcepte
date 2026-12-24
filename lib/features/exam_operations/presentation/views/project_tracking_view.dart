@@ -8,6 +8,7 @@ import '../../../classes/providers/class_provider.dart';
 import '../../../classes/providers/student_provider.dart';
 import '../../data/models/project_tracking_model.dart';
 import '../../providers/project_tracking_provider.dart';
+import '../../../../core/support/hata_metni.dart';
 
 /// SınıfCepte - 2/3: Proje & Performans Takibi (Şirin & Kompakt Tasarım)
 class ProjectTrackingView extends ConsumerStatefulWidget {
@@ -89,7 +90,7 @@ class _ProjectTrackingViewState extends ConsumerState<ProjectTrackingView> {
       body: SafeArea(
         child: classesAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (err, _) => Center(child: Text('Hata: $err')),
+          error: (err, _) => Center(child: Text(hataMetni('Sınıflar yüklenemedi', err))),
           data: (classes) {
             if (classes.isEmpty) {
               return _buildEmptyClassState(context, isDark);

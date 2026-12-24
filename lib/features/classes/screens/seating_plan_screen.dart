@@ -9,6 +9,7 @@ import '../providers/seating_plan_provider.dart';
 import '../utils/seating_plan_pdf_generator.dart';
 import '../../../core/utils/turkish_text.dart';
 import '../../../core/utils/name_formatter.dart';
+import '../../../core/support/hata_metni.dart';
 
 /// SınıfCepte - Mobil Uyumlu Gerçekçi Sınıf Oturma Planı Ekranı (Sıfır Overflow Garantili)
 class SeatingPlanScreen extends ConsumerStatefulWidget {
@@ -212,11 +213,11 @@ class _SeatingPlanScreenState extends ConsumerState<SeatingPlanScreen> {
               );
             },
             loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-            error: (err, st) => Center(child: Text('Hata: $err')),
+            error: (err, st) => Center(child: Text(hataMetni('Oturma planı yüklenemedi', err))),
           );
         },
         loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-        error: (err, st) => Center(child: Text('Hata: $err')),
+        error: (err, st) => Center(child: Text(hataMetni('Öğrenciler yüklenemedi', err))),
       ),
     );
   }

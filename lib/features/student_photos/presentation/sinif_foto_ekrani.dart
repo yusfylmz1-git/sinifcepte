@@ -15,6 +15,7 @@ import 'disa_aktarim_ekrani.dart';
 import 'foto_hizalama_ekrani.dart';
 import 'seri_cekim_ekrani.dart';
 import 'widgets/ogrenci_foto_kucuk.dart';
+import '../../../core/support/hata_metni.dart';
 
 enum _Suzgec { tumu, eksik, inceleme, hazir, dosyaYok }
 
@@ -82,7 +83,7 @@ class _SinifFotoEkraniState extends ConsumerState<SinifFotoEkrani> {
       ),
       body: ogrencilerA.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Öğrenciler yüklenemedi: $e')),
+        error: (e, _) => Center(child: Text(hataMetni('Öğrenciler yüklenemedi', e))),
         data: (ogrenciler) {
           final fotolar = fotolarA.valueOrNull ?? const <int, OgrenciFoto>{};
           final sirali = [...ogrenciler]..sort((a, b) => a.schoolNumber.compareTo(b.schoolNumber));
@@ -451,7 +452,7 @@ class _SinifFotoEkraniState extends ConsumerState<SinifFotoEkrani> {
       fotolarDegisti(ref);
       _mesaj('Fotoğraf ${hedef.schoolNumber} — ${hedef.firstName} ${hedef.lastName} öğrencisine aktarıldı.');
     } catch (e) {
-      _mesaj('Aktarılamadı: $e', hata: true);
+      _mesaj(hataMetni('Aktarılamadı', e), hata: true);
     }
   }
 
@@ -482,7 +483,7 @@ class _SinifFotoEkraniState extends ConsumerState<SinifFotoEkrani> {
       fotolarDegisti(ref);
       _mesaj('Fotoğraf silindi.');
     } catch (e) {
-      _mesaj('Silinemedi: $e', hata: true);
+      _mesaj(hataMetni('Silinemedi', e), hata: true);
     }
   }
 
@@ -592,7 +593,7 @@ class _SinifFotoEkraniState extends ConsumerState<SinifFotoEkrani> {
       fotolarDegisti(ref);
       _mesaj('$n fotoğraf silindi.');
     } catch (e) {
-      _mesaj('Silinemedi: $e', hata: true);
+      _mesaj(hataMetni('Silinemedi', e), hata: true);
     }
   }
 

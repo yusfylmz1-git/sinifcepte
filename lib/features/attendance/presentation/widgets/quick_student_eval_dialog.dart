@@ -8,6 +8,7 @@ import '../../../auth_profile/providers/teacher_profile_provider.dart';
 import '../../data/models/classroom_participation_model.dart';
 import '../../providers/classroom_participation_provider.dart';
 import '../../utils/participation_whatsapp_helper.dart';
+import '../../../../core/support/hata_metni.dart';
 
 /// SınıfCepte - Öğrenciye Özel Hızlı Değerlendirme, Ödev, Materyal & Katılım Yıldızı Dialogu (High-Contrast UI-UX-MAX)
 class QuickStudentEvalDialog extends ConsumerStatefulWidget {
@@ -812,7 +813,7 @@ class _QuickStudentEvalDialogState extends ConsumerState<QuickStudentEvalDialog>
                       ),
                       error: (e, _) => Padding(
                         padding: const EdgeInsets.all(16),
-                        child: Text('Geçmiş yüklenemedi: $e'),
+                        child: Text(hataMetni('Geçmiş yüklenemedi', e)),
                       ),
                       data: (tumu) {
                         if (tumu.isEmpty) {

@@ -7,6 +7,7 @@ import '../../../auth_profile/providers/teacher_profile_provider.dart';
 import '../../data/models/club_model.dart';
 import '../../providers/club_provider.dart';
 import '../../utils/club_pdf_generator.dart';
+import '../../../../core/support/hata_metni.dart';
 
 /// Yıllık çalışma planı sekmesi.
 ///
@@ -39,7 +40,7 @@ class ClubPlanEditor extends ConsumerWidget {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            'Plan yüklenemedi.\n$e',
+            hataMetni('Plan yüklenemedi', e),
             textAlign: TextAlign.center,
             style: AppFonts.outfit(
               fontSize: 13,

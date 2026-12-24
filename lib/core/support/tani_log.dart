@@ -96,7 +96,7 @@ class TaniLog {
       final f = await (_hazirlik ??= _dosyayiAc());
       return f.readAsString();
     } catch (e) {
-      return 'okunamadı: $e';
+      return 'okunamadı: $e'; // denetim: ham-hata — tanı günlüğü, ekrana değil geliştiriciye gider
     }
   }
 

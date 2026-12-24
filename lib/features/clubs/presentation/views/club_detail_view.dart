@@ -13,6 +13,7 @@ import '../../utils/club_pdf_generator.dart';
 import '../widgets/club_activity_editor.dart';
 import '../widgets/club_member_picker_sheet.dart';
 import '../widgets/club_plan_editor.dart';
+import '../../../../core/support/hata_metni.dart';
 
 /// Bir kulübün üç işi: plan, üyeler, faaliyet raporu.
 ///
@@ -195,7 +196,7 @@ class _ClubDetailViewState extends ConsumerState<ClubDetailView>
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Text(
-                'Üyeler yüklenemedi.\n$e',
+                hataMetni('Üyeler yüklenemedi', e),
                 textAlign: TextAlign.center,
                 style: AppFonts.outfit(
                   fontSize: 13,
@@ -815,7 +816,7 @@ class _ClubDetailViewState extends ConsumerState<ClubDetailView>
       );
     } catch (e) {
       mesajci.showSnackBar(
-        SnackBar(content: Text('Belgeler paylaşılamadı: $e')),
+        SnackBar(content: Text(hataMetni('Belgeler paylaşılamadı', e))),
       );
     }
   }

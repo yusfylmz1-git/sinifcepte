@@ -11,6 +11,7 @@ import '../domain/ogrenci_foto.dart';
 import '../providers/ogrenci_foto_providers.dart';
 import 'foto_hizalama_ekrani.dart';
 import 'widgets/ogrenci_foto_kucuk.dart';
+import '../../../core/support/hata_metni.dart';
 
 /// Seri çekim (plan §4.4).
 ///
@@ -78,7 +79,7 @@ class _SeriCekimEkraniState extends ConsumerState<SeriCekimEkrani> {
       });
       await _kayipFotografiSor();
     } catch (e) {
-      if (mounted) setState(() => _hata = 'Oturum açılamadı: $e');
+      if (mounted) setState(() => _hata = hataMetni('Oturum açılamadı', e));
     }
   }
 
@@ -224,7 +225,7 @@ class _SeriCekimEkraniState extends ConsumerState<SeriCekimEkrani> {
       await _yaz(_sira!.geriAlindi(k.ogrenci.id!));
       if (mounted) setState(() => _sonKayit = null);
     } catch (e) {
-      _mesaj('Geri alınamadı: $e', hata: true);
+      _mesaj(hataMetni('Geri alınamadı', e), hata: true);
     }
   }
 

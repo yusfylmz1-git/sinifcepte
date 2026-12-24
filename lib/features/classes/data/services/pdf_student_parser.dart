@@ -3,6 +3,7 @@ import 'package:syncfusion_flutter_pdf/pdf.dart';
 import '../../../../core/utils/input_sanitizer.dart';
 import '../../../../core/utils/name_formatter.dart';
 import '../../../../data/models/student_model.dart';
+import '../../../../core/support/hata_metni.dart';
 
 /// SınıfCepte - Layout-Aware (Koordinat Bazlı) Gelişmiş PDF Ayıklayıcı
 /// `pdf-inspector` mantığıyla tablo hücrelerini görsel Y koordinatına göre gruplar.
@@ -139,7 +140,7 @@ class PdfStudentParser {
       debugPrint('PDF Parse Error: $e\n$st');
       return PdfParseResult(
         success: false,
-        errorMessage: 'PDF ayrıştırılırken bir hata oluştu: ${e.toString()}',
+        errorMessage: hataMetni('PDF okunamadı', e),
       );
     }
   }

@@ -16,6 +16,7 @@ import '../../../../data/models/class_model.dart';
 import '../../../auth_profile/providers/teacher_profile_provider.dart';
 import '../widgets/student_document_browser_sheet.dart';
 import '../widgets/student_import_source_sheet.dart';
+import '../../../../core/support/hata_metni.dart';
 
 /// SınıfCepte - Akıllı Öğrenci İçe Aktarma ve Önizleme Ekranı (PDF + Excel)
 /// Profesyonel (UI-UX MAX) Tasarım
@@ -466,7 +467,7 @@ class _StudentImportPreviewViewState extends ConsumerState<StudentImportPreviewV
       } catch (e, st) {
         debugPrint('Multi-Class Save Error: $e\n$st');
         if (mounted) {
-          _showModernSnackBar('Kayıt esnasında bir hata oluştu: $e', isError: true);
+          _showModernSnackBar(hataMetni('Öğrenciler kaydedilemedi', e), isError: true);
         }
       } finally {
         if (mounted) setState(() => _isImporting = false);
@@ -578,7 +579,7 @@ class _StudentImportPreviewViewState extends ConsumerState<StudentImportPreviewV
     } catch (e, st) {
       debugPrint('Save Batch Error: $e\n$st');
       if (mounted) {
-        _showModernSnackBar('Kayıt esnasında bir hata oluştu: $e', isError: true);
+        _showModernSnackBar(hataMetni('Öğrenciler kaydedilemedi', e), isError: true);
       }
     } finally {
       if (mounted) setState(() => _isImporting = false);

@@ -4,6 +4,7 @@ import '../../../../data/models/class_model.dart';
 import '../../../../data/models/student_model.dart';
 import '../data/models/project_tracking_model.dart';
 import 'quiz_tracking_provider.dart';
+import '../../../core/support/hata_metni.dart';
 
 /// Proje Takibi İçin Seçili Sınıf
 final selectedProjectClassProvider = StateProvider<ClassModel?>((ref) => null);
@@ -92,7 +93,7 @@ class ProjectTrackingNotifier extends StateNotifier<ProjectTrackingState> {
       if (mounted) {
         state = state.copyWith(
           isLoading: false,
-          errorMessage: 'Projeler yüklenirken hata: $e',
+          errorMessage: hataMetni('Projeler yüklenemedi', e),
         );
       }
     }

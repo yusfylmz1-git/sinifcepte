@@ -9,6 +9,7 @@ import '../domain/foto_isleme.dart';
 import '../providers/ogrenci_foto_providers.dart';
 import 'disa_aktarim_ekrani.dart';
 import 'sinif_foto_ekrani.dart';
+import '../../../core/support/hata_metni.dart';
 
 /// e-Okul foto — giriş ekranı (menü > İdari işlemler > e-Okul foto).
 ///
@@ -50,7 +51,7 @@ class _EokulFotoMerkeziEkraniState extends ConsumerState<EokulFotoMerkeziEkrani>
       appBar: AppBar(title: const Text('e-Okul foto')),
       body: siniflarA.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Sınıflar yüklenemedi: $e')),
+        error: (e, _) => Center(child: Text(hataMetni('Sınıflar yüklenemedi', e))),
         data: (siniflar) {
           final sirali = [...siniflar]..sort((a, b) {
               if (a.isHomeroom != b.isHomeroom) return a.isHomeroom ? -1 : 1;

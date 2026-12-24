@@ -8,6 +8,7 @@ import '../database/account_switch.dart';
 import '../theme/app_colors.dart';
 import 'backup_service.dart';
 import 'tam_yedek.dart';
+import '../support/hata_metni.dart';
 
 /// Yedekten geri yükleme ekranı (plan §16).
 ///
@@ -84,7 +85,7 @@ class GeriYuklemeEkraniState extends ConsumerState<GeriYuklemeEkrani> {
     } on YedekHatasi catch (e) {
       if (mounted) setState(() => _hata = e.mesaj);
     } catch (e) {
-      if (mounted) setState(() => _hata = 'Yedek okunamadı: $e');
+      if (mounted) setState(() => _hata = hataMetni('Yedek okunamadı', e));
     } finally {
       if (mounted) setState(() => _durum = null);
     }
@@ -111,7 +112,7 @@ class GeriYuklemeEkraniState extends ConsumerState<GeriYuklemeEkrani> {
         _durum = null;
         _hata = e is YedekHatasi
             ? e.mesaj
-            : 'Geri yükleme tamamlanamadı; önceki verileriniz yerinde bırakıldı. ($e)';
+            : hataMetni('Geri yükleme tamamlanamadı; önceki verileriniz yerinde bırakıldı', e);
       });
     }
   }

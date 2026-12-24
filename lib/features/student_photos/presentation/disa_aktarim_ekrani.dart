@@ -17,6 +17,7 @@ import '../data/foto_disa_aktarici.dart';
 import '../domain/disa_aktarim_plani.dart';
 import '../providers/ogrenci_foto_providers.dart';
 import 'widgets/ogrenci_foto_kucuk.dart';
+import '../../../core/support/hata_metni.dart';
 
 /// Son kullanılan albüm ayarları (oturum boyunca).
 final albumAyarlariProvider = StateProvider<AlbumAyarlari>((ref) => const AlbumAyarlari());
@@ -84,7 +85,7 @@ class _DisaAktarimEkraniState extends ConsumerState<DisaAktarimEkrani> {
       if (!mounted) return;
       setState(() => _plan = plan);
     } catch (e) {
-      if (mounted) setState(() => _hata = 'Liste hazırlanamadı: $e');
+      if (mounted) setState(() => _hata = hataMetni('Liste hazırlanamadı', e));
     } finally {
       if (mounted) setState(() => _yukleniyor = false);
     }
@@ -279,7 +280,7 @@ class _DisaAktarimEkraniState extends ConsumerState<DisaAktarimEkrani> {
       fotolarDegisti(ref);
       await _planiKur();
     } catch (e) {
-      _mesaj('Onaylanamadı: $e', hata: true);
+      _mesaj(hataMetni('Onaylanamadı', e), hata: true);
     }
   }
 
@@ -370,7 +371,7 @@ class _DisaAktarimEkraniState extends ConsumerState<DisaAktarimEkrani> {
     } on DisaAktarimIptal {
       hata = null;
     } catch (e) {
-      hata = e is DisaAktarimHatasi ? e.mesaj : 'Paket hazırlanamadı: $e';
+      hata = e is DisaAktarimHatasi ? e.mesaj : hataMetni('Paket hazırlanamadı', e);
     }
     if (!mounted) return;
     Navigator.of(context, rootNavigator: true).pop();
@@ -432,7 +433,7 @@ class _DisaAktarimEkraniState extends ConsumerState<DisaAktarimEkrani> {
           ? 'Paylaşım başlatıldı.'
           : 'Paylaşım tamamlanmadı; paket yeniden paylaşılabilir.');
     } catch (e) {
-      _mesaj('Paylaşılamadı: $e', hata: true);
+      _mesaj(hataMetni('Paylaşılamadı', e), hata: true);
     }
   }
 

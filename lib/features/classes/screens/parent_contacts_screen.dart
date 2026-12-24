@@ -11,6 +11,7 @@ import '../../parent_portal/data/services/phone_formatter.dart';
 import '../../../core/utils/search_debouncer.dart';
 import '../../../core/utils/turkish_text.dart';
 import '../../../core/utils/name_formatter.dart';
+import '../../../core/support/hata_metni.dart';
 
 /// Türkiye Telefon Numarası Otomatik Maskeleme Formatlayıcısı
 /// Örn: 5321234567 -> 0 (532) 123 45 67 veya 05321234567 -> 0 (532) 123 45 67
@@ -223,7 +224,7 @@ class _ParentContactsScreenState extends ConsumerState<ParentContactsScreen> {
           );
         },
         loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-        error: (err, st) => Center(child: Text('Hata: $err')),
+        error: (err, st) => Center(child: Text(hataMetni('Öğrenciler yüklenemedi', err))),
       ),
     );
   }

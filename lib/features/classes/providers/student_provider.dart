@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/models/student_model.dart';
 import '../../../data/repositories/student_repository.dart';
+import '../../../core/support/hata_metni.dart';
 
 /// StudentRepository Provider
 final studentRepositoryProvider = Provider<StudentRepository>((ref) {
@@ -118,7 +119,7 @@ class StudentListNotifier extends StateNotifier<AsyncValue<List<StudentModel>>> 
       debugPrint('Hata Mesajı : $e');
       debugPrint('Kod Satırı   : $st');
       debugPrint('-----------------------------------------------------------------------');
-      return (success: false, error: 'Öğrenci güncellenirken hata oluştu: $e');
+      return (success: false, error: hataMetni('Öğrenci güncellenemedi', e));
     }
   }
 
@@ -231,7 +232,7 @@ class StudentListNotifier extends StateNotifier<AsyncValue<List<StudentModel>>> 
       debugPrint('Hata Mesajı : $e');
       debugPrint('Kod Satırı   : $st');
       debugPrint('------------------------------------------------------------------------');
-      return (success: false, error: 'Öğrenci aktarılırken bir hata oluştu: $e');
+      return (success: false, error: hataMetni('Öğrenci aktarılamadı', e));
     }
   }
 }

@@ -6,6 +6,7 @@ import '../data/repositories/exam_operations_repository.dart';
 import '../../sync/services/sync_service.dart';
 import '../data/services/exam_sync_service.dart';
 import 'quiz_tracking_provider.dart';
+import '../../../core/support/hata_metni.dart';
 
 /// 0: Tümü (MEB/ÖSYM), 1: Favorilerim, 2: Okulum (Kişisel)
 final examFilterTabProvider = StateProvider<int>((ref) => 0);
@@ -128,7 +129,7 @@ class ExamTrackingNotifier extends StateNotifier<ExamTrackingState> {
       if (mounted) {
         state = state.copyWith(
           isLoading: false,
-          errorMessage: 'Sınavlar yüklenirken hata: $e',
+          errorMessage: hataMetni('Sınavlar yüklenemedi', e),
         );
       }
     }

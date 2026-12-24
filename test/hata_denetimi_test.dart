@@ -206,6 +206,43 @@ final s = kod.toUpperCase();
 '''), isNot(contains('turkce-buyuk')));
     });
 
+    test('ekrana ham hata yakalanır; hataMetni, günlük ve alan erişimi geçer', () {
+      expect(kurallariBul('''
+void f() async {
+  try { await g(); } catch (e) { goster('Kaydedilemedi: \$e'); }
+}
+'''), contains('ham-hata'));
+      expect(kurallariBul('''
+Widget f(AsyncValue a) => a.when(data: (_) => x, loading: () => y,
+    error: (err, _) => Text('Hata: \$err'));
+'''), contains('ham-hata'));
+      expect(kurallariBul('''
+void f() async {
+  try { await g(); } catch (e) { goster(hataMetni('Kaydedilemedi', e)); }
+}
+'''), isNot(contains('ham-hata')));
+      expect(kurallariBul('''
+void f() async {
+  try { await g(); } catch (e) { debugPrint('g: \$e'); }
+}
+'''), isNot(contains('ham-hata')));
+      // Metin günlük çağrısından ayrı satırda olsa da günlüktür.
+      expect(kurallariBul('''
+void f() async {
+  try { await g(); } catch (e) {
+    log(
+      'g: \$e',
+    );
+  }
+}
+'''), isNot(contains('ham-hata')));
+      expect(kurallariBul('''
+void f() async {
+  try { await g(); } on YedekHatasi catch (e) { goster('\${e.mesaj}'); }
+}
+'''), isNot(contains('ham-hata')));
+    });
+
     test('susturma yalnız adı geçen kuralı susturur', () {
       expect(kurallariBul('''
 // denetim: orelse-yok — başka kural

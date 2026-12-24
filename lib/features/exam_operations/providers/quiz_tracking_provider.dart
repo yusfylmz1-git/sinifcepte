@@ -4,6 +4,7 @@ import '../../../../data/models/class_model.dart';
 import '../../../../data/models/student_model.dart';
 import '../data/models/quiz_tracking_model.dart';
 import '../data/repositories/exam_operations_repository.dart';
+import '../../../core/support/hata_metni.dart';
 
 final examOperationsRepositoryProvider = Provider<ExamOperationsRepository>((ref) {
   return ExamOperationsRepository();
@@ -133,7 +134,7 @@ class QuizTableNotifier extends StateNotifier<QuizTableState> {
       if (mounted) {
         state = state.copyWith(
           isLoading: false,
-          errorMessage: 'Veriler yüklenirken hata oluştu: $e',
+          errorMessage: hataMetni('Veriler yüklenemedi', e),
         );
       }
     }

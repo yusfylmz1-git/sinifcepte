@@ -11,6 +11,7 @@ import '../../../classes/providers/student_provider.dart';
 import '../../data/models/quiz_tracking_model.dart';
 import '../../data/services/score_input.dart';
 import '../../providers/quiz_tracking_provider.dart';
+import '../../../../core/support/hata_metni.dart';
 
 /// SınıfCepte - 1/3: Quiz & Sözlü Takip Dinamik Çizelgesi (Şirin & Kompakt Tasarım)
 class QuizListView extends ConsumerStatefulWidget {
@@ -92,7 +93,7 @@ class _QuizListViewState extends ConsumerState<QuizListView> {
       body: SafeArea(
         child: classesAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (err, _) => Center(child: Text('Hata: $err')),
+          error: (err, _) => Center(child: Text(hataMetni('Sınıflar yüklenemedi', err))),
           data: (classes) {
             if (classes.isEmpty) {
               return _buildEmptyClassState(context, isDark);

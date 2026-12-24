@@ -9,6 +9,7 @@ import '../widgets/holiday_card.dart';
 import '../widgets/outcome_carousel_card.dart';
 import '../../../../core/utils/turkish_text.dart';
 import '../../../../core/utils/name_formatter.dart';
+import '../../../../core/support/hata_metni.dart';
 
 /// SınıfCepte - Resmî MEB Maarif Modeli 39+1 Haftalık Kazanımlar Modülü
 class WeeklyOutcomesView extends ConsumerStatefulWidget {
@@ -601,7 +602,7 @@ class _WeeklyOutcomesViewState extends ConsumerState<WeeklyOutcomesView> {
       loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
       error: (err, stack) => Center(
         child: Text(
-          'Dersler yüklenemedi: $err',
+          hataMetni('Dersler yüklenemedi', err),
           style: const TextStyle(color: Colors.red),
         ),
       ),
@@ -1384,7 +1385,7 @@ class _WeeklyOutcomesViewState extends ConsumerState<WeeklyOutcomesView> {
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (err, stack) => Center(
               child: Text(
-                'Kazanımlar yüklenemedi: $err',
+                hataMetni('Kazanımlar yüklenemedi', err),
                 style: const TextStyle(color: Colors.red),
               ),
             ),

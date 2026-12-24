@@ -8,6 +8,7 @@ import '../../../classes/providers/absence_followup_provider.dart';
 import '../../data/models/arti_eksi_model.dart';
 import '../../data/models/classroom_participation_model.dart';
 import '../../providers/arti_eksi_provider.dart';
+import '../../../../core/support/hata_metni.dart';
 
 const _artiRengi = Color(0xFF059669);
 const _eksiRengi = Color(0xFFDC2626);
@@ -89,7 +90,7 @@ class _ArtiEksiListesiViewState extends ConsumerState<ArtiEksiListesiView> {
           ),
         ));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Eklenemedi: $e')));
+      messenger.showSnackBar(SnackBar(content: Text(hataMetni('Eklenemedi', e))));
     }
   }
 

@@ -9,6 +9,7 @@ import '../../auth_profile/data/models/teacher_profile_model.dart';
 import '../data/models/exam_analysis_model.dart';
 import '../../../core/pdf/pdf_tr_fonts.dart';
 import '../../../core/utils/name_formatter.dart';
+import '../../../core/support/hata_metni.dart';
 
 /// SınıfCepte - MEB Uyumlu Resmî Sınav Analiz Raporu PDF Motoru
 class ExamAnalysisPdfGenerator {
@@ -82,7 +83,7 @@ class ExamAnalysisPdfGenerator {
       debugPrint('-------------------------------------------------------------------------------');
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Sınav Analiz PDF oluşturulamadı: $e')),
+          SnackBar(content: Text(hataMetni('Sınav analizi belgesi oluşturulamadı', e))),
         );
       }
     }

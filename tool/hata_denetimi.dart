@@ -134,10 +134,12 @@ const List<Kural> kurallar = [
   ),
   Kural(
     'ham-hata',
-    Derece.inceleme,
+    Derece.kapi,
     'kullanıcıya ham hata metni',
     'Ekrana "Exception: PlatformException(...)" gibi İngilizce teknik metin '
-        'basılır. Öğretmenin anlayacağı cümle + günlüğe ham hata.',
+        'basılır. `hataMetni(\'Kaydedilemedi\', e)` kullanılır: öğretmenin '
+        'anlayacağı cümle + kısa kod, ham hata günlüğe (25 Aralık 2026\'da '
+        '52 yer temizlendi, kural kapıya alındı).',
   ),
   Kural(
     'zorla-harita',

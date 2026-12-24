@@ -8,6 +8,7 @@ import '../../data/models/club_model.dart';
 import '../../providers/club_provider.dart';
 import '../../utils/club_activity_suggester.dart';
 import '../../utils/club_pdf_generator.dart';
+import '../../../../core/support/hata_metni.dart';
 
 /// Faaliyet (yıl sonu raporu) sekmesi.
 ///
@@ -35,7 +36,7 @@ class ClubActivityEditor extends ConsumerWidget {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            'Faaliyet kaydı yüklenemedi.\n$e',
+            hataMetni('Faaliyet kaydı yüklenemedi', e),
             textAlign: TextAlign.center,
             style: AppFonts.outfit(
               fontSize: 13,

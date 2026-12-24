@@ -23,6 +23,7 @@ import '../../data/services/parent_auth_service.dart';
 import '../../data/services/bag_kapanis_metni.dart';
 import '../../data/services/kapanan_bag_denetimi.dart';
 import '../../data/services/veli_bag_esitleme.dart';
+import '../../../../core/support/hata_metni.dart';
 
 /// Velinin ana ekranı: alt bar + dört sekme.
 ///
@@ -203,7 +204,7 @@ class _ParentShellScreenState extends ConsumerState<ParentShellScreen> {
           bottom: false,
           child: childrenAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) => _ErrorState(message: '$e'),
+            error: (e, _) => _ErrorState(message: hataMetni('Bilgiler yüklenemedi', e)),
             data: (list) => list.isEmpty
                 ? _EmptyChildrenState(isDark: isDark)
                 : _buildTab(list, isDark),
@@ -482,7 +483,7 @@ class _ErrorState extends StatelessWidget {
             const Icon(Icons.cloud_off_rounded, size: 44, color: Colors.orange),
             const SizedBox(height: 14),
             Text(
-              'Bilgiler yüklenemedi. İnternet bağlantınızı kontrol edin.',
+              message,
               textAlign: TextAlign.center,
               style: AppFonts.outfit(fontSize: 13.5),
             ),

@@ -20,6 +20,7 @@ import '../../data/repositories/cloud_token_repository.dart';
 import '../../../auth_profile/data/services/teacher_identity.dart';
 import '../../../../core/utils/search_debouncer.dart';
 import '../../../../core/utils/turkish_text.dart';
+import '../../../../core/support/hata_metni.dart';
 
 /// SınıfCepte - Sınıf Düzeyinde Veli Referans Kodları Tek Liste Modalı & Ekranı
 class ClassReferenceCodesModal extends ConsumerStatefulWidget {
@@ -858,7 +859,7 @@ class _ClassReferenceCodesModalState extends ConsumerState<ClassReferenceCodesMo
             Expanded(
               child: studentsAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
-                error: (err, st) => Center(child: Text('Öğrenciler yüklenemedi: $err')),
+                error: (err, st) => Center(child: Text(hataMetni('Öğrenciler yüklenemedi', err))),
                 data: (students) {
                   if (students.isEmpty) {
                     return Center(

@@ -11,6 +11,7 @@ import '../../../classes/providers/class_provider.dart';
 import '../../data/models/exam_analysis_model.dart';
 import '../../providers/exam_analysis_provider.dart';
 import 'exam_analysis_detail_view.dart';
+import '../../../../core/support/hata_metni.dart';
 
 /// SınıfCepte - Sınav Analizi Oluşturma ve Düzenleme Ekranı (UI-UX-MAX)
 class ExamAnalysisEditorView extends ConsumerStatefulWidget {
@@ -383,7 +384,7 @@ class _ExamAnalysisEditorViewState extends ConsumerState<ExamAnalysisEditorView>
                         );
                       },
                       loading: () => const Center(child: CircularProgressIndicator()),
-                      error: (err, _) => Text('Sınıflar yüklenemedi: $err'),
+                      error: (err, _) => Text(hataMetni('Sınıflar yüklenemedi', err)),
                     ),
                     const SizedBox(height: 12),
 

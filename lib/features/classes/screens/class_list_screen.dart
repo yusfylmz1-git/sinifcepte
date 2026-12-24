@@ -16,6 +16,7 @@ import '../data/mezuniyet.dart';
 import '../providers/class_provider.dart';
 import 'silinen_siniflar_ekrani.dart';
 import 'student_list_screen.dart';
+import '../../../core/support/hata_metni.dart';
 
 /// SınıfCepte - Sınıf Listesi ve Otomatik Kategori/Sıralama Yönetimi Ekranı
 ///
@@ -775,7 +776,7 @@ class ClassListScreen extends ConsumerWidget {
                     ),
                     error: (err, stack) => Center(
                       child: Text(
-                        'Hata: $err',
+                        hataMetni('Sınıflar yüklenemedi', err),
                         style: TextStyle(color: isDark ? Colors.white70 : Colors.black87),
                       ),
                     ),

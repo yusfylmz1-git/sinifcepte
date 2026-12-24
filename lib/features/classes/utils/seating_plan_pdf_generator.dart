@@ -11,6 +11,7 @@ import 'classroom_documents_pdf_generator.dart';
 import '../models/seating_plan_model.dart';
 import '../../../core/pdf/pdf_tr_fonts.dart';
 import '../../../core/utils/name_formatter.dart';
+import '../../../core/support/hata_metni.dart';
 
 /// Gerçekçi Sınıf Oturma Planı A4 PDF Motoru
 class SeatingPlanPdfGenerator {
@@ -38,7 +39,7 @@ class SeatingPlanPdfGenerator {
       debugPrint('Oturma planı PDF hatası: $e\n$stackTrace');
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('PDF oluşturulurken hata oluştu: $e')),
+          SnackBar(content: Text(hataMetni('PDF oluşturulamadı', e))),
         );
       }
     }

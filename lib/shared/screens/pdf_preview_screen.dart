@@ -176,7 +176,7 @@ class _PdfPreviewScreenState extends State<PdfPreviewScreen> {
       return b;
     } catch (e, st) {
       saat.stop();
-      TaniLog.yaz('PDF ✖ HATA (${saat.elapsedMilliseconds} ms): $e');
+      TaniLog.yaz('PDF ✖ HATA (${saat.elapsedMilliseconds} ms): $e'); // denetim: ham-hata — tanı günlüğü, ekrana çıkmaz
       TaniLog.yaz('$st');
       // Sonraki denemede yeniden üretilebilsin.
       _uretim = null;
