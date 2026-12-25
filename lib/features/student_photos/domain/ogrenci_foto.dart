@@ -1,3 +1,6 @@
+// denetim-dosya: zorla-harita — `m['…']!` yalnız ogrenci_foto_semasi'nda
+// NOT NULL olan sütunlarda; tablo baştan kuruldu, ALTER ile sütun eklenmedi.
+
 /// Kaydın durumu. Veritabanında metin olarak durur.
 abstract final class FotoDurumu {
   static const hazir = 'hazir';

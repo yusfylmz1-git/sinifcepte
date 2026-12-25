@@ -333,6 +333,58 @@ void f(String t) {
           isNot(contains('substring')));
     });
 
+    test('denetimsiz ]! yakalanır; aynı haritanın denetimi geçer', () {
+      expect(kurallariBul('final a = harita[k]!;'), contains('zorla-harita'));
+      // Başka haritanın denetimi korumaz.
+      expect(kurallariBul('''
+void f() {
+  if (diger.containsKey(k)) g(harita[k]!);
+}
+'''), contains('zorla-harita'));
+      // Yorumdaki denetim sayılmaz.
+      expect(kurallariBul('''
+// harita.containsKey(k) doğru
+final a = harita[k]!;
+'''), contains('zorla-harita'));
+      // Pencere dışındaki denetim sayılmaz.
+      expect(kurallariBul('''
+void f() {
+  if (!harita.containsKey(k)) return;
+  a();
+  b();
+  c();
+  d();
+  e();
+  h();
+  g(harita[k]!);
+}
+'''), contains('zorla-harita'));
+
+      expect(kurallariBul('''
+void f() {
+  if (harita.containsKey(k)) g(harita[k]!);
+}
+'''), isNot(contains('zorla-harita')));
+      expect(kurallariBul('''
+void f() {
+  for (final k in harita.keys) g(harita[k]!);
+}
+'''), isNot(contains('zorla-harita')));
+      expect(kurallariBul("final b = fotolar[id] != null ? fotolar[id]! : bos;"),
+          isNot(contains('zorla-harita')));
+      expect(kurallariBul('''
+void f() {
+  if (!grup.containsKey(id)) sira.add(id);
+  grup.putIfAbsent(id, () => []).add(k);
+  g(grup[id]!.first);
+}
+'''), isNot(contains('zorla-harita')));
+      expect(kurallariBul("final rows = excel.tables[k]!.rows; final y = excel.tables.keys;"),
+          isNot(contains('zorla-harita')));
+      // `]!=` karşılaştırmadır, zorlama değil.
+      expect(kurallariBul('final esit = a[0]!= b;'), isNot(contains('zorla-harita')));
+    });
+
     test('susturma yalnız adı geçen kuralı susturur', () {
       expect(kurallariBul('''
 // denetim: orelse-yok — başka kural

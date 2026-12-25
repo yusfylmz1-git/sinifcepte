@@ -343,7 +343,10 @@ class RehberlikDosyasiPdf {
                     _hucre(m.kazanim),
                     _hucre(m.etkinlikAdi ?? ''),
                     _hucre(
-                      kayitlar[m.siraNo]?.uygulanmaTarihi == null ? '' : _tarih(kayitlar[m.siraNo]!.uygulanmaTarihi!),
+                      switch (kayitlar[m.siraNo]?.uygulanmaTarihi) {
+                        final DateTime t => _tarih(t),
+                        null => '',
+                      },
                       orta: true,
                     ),
                   ]),

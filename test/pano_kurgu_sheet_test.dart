@@ -18,6 +18,12 @@ import 'package:sinifcepte/features/documents/utils/pano_layouts.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('KRITIK: her PanoKurgu\'nun tanımı var (sayfa `tanimlar[k]!` okur)', () {
+    for (final k in PanoKurgu.values) {
+      expect(PanoKurgular.tanimlar.containsKey(k), isTrue, reason: '$k tanımsız');
+    }
+  });
+
   setUpAll(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMessageHandler('flutter/assets', (message) async {

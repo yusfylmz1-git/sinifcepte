@@ -89,7 +89,7 @@ class _SinifFotoEkraniState extends ConsumerState<SinifFotoEkrani> {
           final sirali = [...ogrenciler]..sort((a, b) => a.schoolNumber.compareTo(b.schoolNumber));
           final sayim = {for (final s in _Suzgec.values) s: 0};
           for (final o in sirali) {
-            sayim[_durumu(fotolar[o.id])] = sayim[_durumu(fotolar[o.id])]! + 1;
+            sayim.update(_durumu(fotolar[o.id]), (n) => n + 1);
           }
           sayim[_Suzgec.tumu] = sirali.length;
           final gorunen = sirali.where((o) {
@@ -111,7 +111,7 @@ class _SinifFotoEkraniState extends ConsumerState<SinifFotoEkrani> {
               Column(
                 children: [
                   _OzetSeridi(
-                    hazir: sayim[_Suzgec.hazir]! + sayim[_Suzgec.inceleme]!,
+                    hazir: (sayim[_Suzgec.hazir] ?? 0) + (sayim[_Suzgec.inceleme] ?? 0),
                     toplam: sirali.length,
                     onGonder: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => DisaAktarimEkrani(baslangicSinifId: _sinifId)),
@@ -140,7 +140,7 @@ class _SinifFotoEkraniState extends ConsumerState<SinifFotoEkrani> {
                           if (s == _Suzgec.tumu ||
                               s == _Suzgec.eksik ||
                               s == _Suzgec.hazir ||
-                              sayim[s]! > 0)
+                              (sayim[s] ?? 0) > 0)
                             Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 4),
                               child: ChoiceChip(

@@ -229,6 +229,7 @@ class ClubActivityEditor extends ConsumerWidget {
         id: f.id,
         clubId: clubId,
         ay: f.ay,
+        // denetim: zorla-harita — hedefler planAy[f.ay] != null ile süzüldü.
         yapilanCalisma: ClubActivitySuggester.oner(planAy[f.ay]!),
         katilanSayisi: f.katilanSayisi,
       ));

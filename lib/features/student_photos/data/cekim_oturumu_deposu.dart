@@ -25,6 +25,7 @@ class CekimOturumuDeposu {
       limit: 1,
     );
     if (r.isEmpty) return null;
+    // denetim: zorla-harita — birincil anahtar, NULL olamaz.
     return (r.first['id']! as int, CekimSirasi.satirdan(r.first));
   }
 

@@ -58,6 +58,7 @@ class PanoKurguSheet extends StatelessWidget {
   }
 
   Future<void> _ac(BuildContext context, PanoKurgu kurgu) {
+    // denetim: zorla-harita — her PanoKurgu'nun tanımı var (testle kilitli).
     final t = PanoKurgular.tanimlar[kurgu]!;
     return PdfPreviewScreen.open(
       context,
@@ -124,6 +125,7 @@ class PanoKurguSheet extends StatelessWidget {
   }
 
   Widget _kurguKart(BuildContext context, bool isDark, PanoKurgu kurgu) {
+    // denetim: zorla-harita — her PanoKurgu'nun tanımı var (testle kilitli).
     final t = PanoKurgular.tanimlar[kurgu]!;
 
     return Padding(

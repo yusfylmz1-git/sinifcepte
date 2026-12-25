@@ -170,6 +170,7 @@ DisaAktarimPlani disaAktarimPlanla({
         sinif: sinif,
         ogrenci: o,
         foto: f,
+        // denetim: zorla-harita — klasorler aynı siniflar listesiyle dolduruldu.
         klasor: klasorler[sinif.id ?? 0]!,
         dosyaAdi: eokulDosyaAdi(okulNo: o.schoolNumber, ad: o.firstName, soyad: o.lastName),
         durum: durum,

@@ -276,6 +276,7 @@ class TamYedek {
         await File(p.join(hedef.path, veritabaniAdi)).writeAsBytes(dbBayt, flush: true);
       }
       for (final ad in arsivdeki) {
+        // denetim: zorla-harita — arsivdeki, dosyalar.keys'ten süzüldü.
         final bayt = dosyalar[ad]!.content as List<int>;
         if (_ozet(bayt) != beklenen[ad]) throw YedekHatasi('Yedekte bozuk fotoğraf var.');
         if (hedef != null) {

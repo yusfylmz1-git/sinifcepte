@@ -529,6 +529,7 @@ class _SpecialDaysViewState extends ConsumerState<SpecialDaysView>
   }
 
   List<Widget> _ayBolumu(bool isDark, int ay) {
+    // denetim: zorla-harita — tek çağıran `_aylara[ay] != null` ile çağırır.
     final maddeler = _aylara[ay]!;
     return [
       Padding(

@@ -1026,7 +1026,9 @@ class _QuizListViewState extends ConsumerState<QuizListView> {
                         return InkWell(
                           onTap: () {
                             setModalState(() {
+                              // denetim: zorla-harita — presets sabit yazılı.
                               titleController.text = p['title']!;
+                              // denetim: zorla-harita — presets sabit yazılı.
                               selectedType = p['type']!;
                             });
                           },
@@ -1041,6 +1043,7 @@ class _QuizListViewState extends ConsumerState<QuizListView> {
                               ),
                             ),
                             child: Text(
+                              // denetim: zorla-harita — presets sabit yazılı.
                               p['title']!,
                               style: AppFonts.outfit(
                                 fontSize: 11,

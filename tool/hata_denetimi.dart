@@ -148,9 +148,12 @@ const List<Kural> kurallar = [
   ),
   Kural(
     'zorla-harita',
-    Derece.inceleme,
-    'harita/liste erişimi `]!` ile zorlanıyor',
-    'Anahtar yoksa "Null check operator used on a null value".',
+    Derece.kapi,
+    'harita/liste erişimi `]!` ile zorlanıyor (denetimsiz)',
+    'Anahtar yoksa "Null check operator used on a null value". Aynı '
+        'haritanın containsKey/putIfAbsent/keys/entries, `[…] != null` ya da '
+        '`[…] ??=` denetimi aynı satırda ya da üstteki 6 satırdaysa bulgu '
+        'sayılmaz. 25 Aralık 2026: 66 yer incelendi, çöken yoktu.',
   ),
   Kural(
     'substring',
@@ -1138,11 +1141,36 @@ class _Tarayici {
 
   // -- zorla-harita ---------------------------------------------------------
 
+  /// `X[k]!` aynı satırda ya da üstteki birkaç satırda aynı haritanın
+  /// denetimiyle korunuyorsa bulgu sayılmaz: `X.containsKey`,
+  /// `X.putIfAbsent`, `X.keys`, `X.entries`, `X[…] != null`, `X[…] ??=`.
+  /// Denetim yorumda geçiyorsa sayılmaz (k.kod yorumsuz).
+  static const _haritaPencere = 6;
+
   void _zorlaHarita() {
+    final kodSatirlari = k.kod.split('\n');
     for (var i = 0; i < j.length - 1; i++) {
-      if (j[i].m == ']' && _m(i + 1) == '!' && _m(i + 2) != '=') {
-        _ekle('zorla-harita', i);
+      if (j[i].m != ']' || _m(i + 1) != '!' || _m(i + 2) == '=') continue;
+      // Eş `[` ve önündeki ad (`excel.tables[k]!` → `tables`).
+      var derinlik = 0;
+      var a = i;
+      for (; a >= 0; a--) {
+        if (j[a].m == ']') derinlik++;
+        if (j[a].m == '[' && --derinlik == 0) break;
       }
+      final alici = _m(a - 1);
+      if (a > 0 && _kimlikDeseni.hasMatch(alici)) {
+        final satir = k.satirNo(j[i].konum);
+        final ilk = (satir - _haritaPencere).clamp(1, satir);
+        final pencere = kodSatirlari.sublist(ilk - 1, satir).join('\n');
+        final ad = RegExp.escape(alici);
+        final denetim = RegExp(
+          '(?<![A-Za-z0-9_\$])$ad[!?]?\\.(containsKey|putIfAbsent|keys|entries)\\b'
+          '|(?<![A-Za-z0-9_\$])$ad\\[[^\\n]*?\\]\\s*(!=\\s*null|\\?\\?=)',
+        );
+        if (denetim.hasMatch(pencere)) continue;
+      }
+      _ekle('zorla-harita', i);
     }
   }
 

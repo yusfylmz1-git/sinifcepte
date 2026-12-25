@@ -255,6 +255,7 @@ class _ExamTrackingViewState extends ConsumerState<ExamTrackingView> {
         separatorBuilder: (context, index) => const SizedBox(width: 6),
         itemBuilder: (ctx, idx) {
           final item = filters[idx];
+          // denetim: zorla-harita — filters yukarıda sabit yazılı.
           final key = item['key']!;
           final isSelected = _selectedInstitution == key;
 
@@ -277,6 +278,7 @@ class _ExamTrackingViewState extends ConsumerState<ExamTrackingView> {
               ),
               child: Center(
                 child: Text(
+                  // denetim: zorla-harita — filters yukarıda sabit yazılı.
                   item['label']!,
                   style: AppFonts.outfit(
                     fontSize: 11,

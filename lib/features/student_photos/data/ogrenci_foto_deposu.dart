@@ -1,3 +1,7 @@
+// denetim-dosya: zorla-harita — `m['…']!` yalnız ogrenci_foto_semasi'nda
+// NOT NULL olan sütunlarda ve COUNT/birincil anahtarda; tablo baştan
+// kuruldu, ALTER ile sütun eklenmedi.
+
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';

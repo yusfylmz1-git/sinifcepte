@@ -850,6 +850,7 @@ class ClassListScreen extends ConsumerWidget {
     int colorIndex = 0;
 
     for (var grade in sortedGroupKeys) {
+      // denetim: zorla-harita — sortedGroupKeys = groups.keys.
       final classList = groups[grade]!;
 
       // Şubeleri kendi içinde alfabetik sırala (A, B, C...)

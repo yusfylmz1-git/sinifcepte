@@ -185,6 +185,7 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> wit
         appBar: currentIndex == AnaSekme.sinifim
             ? null
             : CustomAppBar(
+                // denetim: zorla-harita — _tabTitles sabit, her öğede 'title' var.
                 title: activeHeader['title']!,
                 subtitle: activeHeader['subtitle'],
                 showBackButton: currentIndex != AnaSekme.ozet,

@@ -355,6 +355,7 @@ class SilinenSinifDeposu {
 
     return _Kopya(
       sira: sira,
+      // denetim: zorla-harita — sira ⊂ kesif; kesif yalnız putIfAbsent'te dolar.
       tablolar: {for (final t in sira) t: yakalanan[t]!.values.toList()},
       boslananlar: boslanan.values.toList(),
     );
@@ -406,6 +407,7 @@ class _Kopya {
             {
               'ad': t,
               'satirlar': [
+                // denetim: zorla-harita — sira ve tablolar birlikte kurulur.
                 for (final s in tablolar[t]!) {for (final e in s.entries) e.key: _kodla(e.value)},
               ],
             },
