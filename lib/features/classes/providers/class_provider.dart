@@ -171,8 +171,10 @@ class ClassListNotifier extends StateNotifier<AsyncValue<List<ClassModel>>> {
         if (mezunlar.contains(c.id) || c.eskiOkulda) continue;
         // İlk sayıyı bul ve 1 artır
         final updatedName = c.name.replaceFirstMapped(RegExp(r'\d+'), (match) {
-          final int num = int.parse(match.group(0)!);
-          return (num + 1).toString();
+          // Taşan sayı (çok uzun rakam dizisi) adı olduğu gibi bırakır;
+          // int.parse burada bütün atlatmayı yarıda kesiyordu.
+          final num = int.tryParse(match.group(0)!);
+          return num == null ? match.group(0)! : (num + 1).toString();
         });
 
         // Eğer isminde bir sayı varsa ve arttıysa veritabanını güncelle

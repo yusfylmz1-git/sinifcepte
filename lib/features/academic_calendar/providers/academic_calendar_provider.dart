@@ -43,13 +43,17 @@ class AcademicCalendarNotifier
       // Okuma sürerken sağlayıcı kapanmış olabilir (hesap değişimi).
       if (!mounted) return;
 
-      if (rawList.isNotEmpty) {
-        state = rawList
-            .map((map) => AcademicCalendarEventModel.fromMap(map))
-            .toList();
-      } else {
-        state = [];
+      // Kayıt kayıt okunur: tek bozuk satır bütün takvimi boşaltıp
+      // bütün tatilleri silmesin (25 Aralık 2026).
+      final olaylar = <AcademicCalendarEventModel>[];
+      for (final map in rawList) {
+        try {
+          olaylar.add(AcademicCalendarEventModel.fromMap(map));
+        } catch (e) {
+          debugPrint('Takvim kaydı okunamadı, atlandı (${map['id']}): $e');
+        }
       }
+      state = olaylar;
     } catch (e, stackTrace) {
       debugPrint('---------------- HATA DETAYI (AcademicCalendarNotifier.loadEvents) ----------------');
       debugPrint('Hata Mesajı : $e');

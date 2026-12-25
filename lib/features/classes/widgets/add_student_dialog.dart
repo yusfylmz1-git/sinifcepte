@@ -56,14 +56,16 @@ class _AddStudentDialogState extends ConsumerState<AddStudentDialog> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() => _isLoading = true);
-
-    final numText = _numController.text.trim();
+    // Doğrulayıcı sayıyı denetledi; yine de tek ve güvenli okuma.
+    final okulNo = int.tryParse(_numController.text.trim());
+    if (okulNo == null) return;
     // Standart yazim baştan uygulanir: "yusuf" / "yilmaz" ->
     // "Yusuf" / "YILMAZ". Ham hali kaydedilirse liste, PDF ve veli
     // ekrani her yerde farkli gorunuyordu.
     final firstName = NameFormatter.formatFirstName(_firstNameController.text);
     final lastName = NameFormatter.formatLastName(_lastNameController.text);
+
+    setState(() => _isLoading = true);
 
     bool success = false;
     String? errorMessage;
@@ -74,7 +76,7 @@ class _AddStudentDialogState extends ConsumerState<AddStudentDialog> {
           .read(studentListProvider(widget.classId).notifier)
           .updateStudent(
             id: widget.student!.id!,
-            schoolNumber: int.parse(numText),
+            schoolNumber: okulNo,
             firstName: firstName,
             lastName: lastName,
             gender: _selectedGender,
@@ -87,7 +89,7 @@ class _AddStudentDialogState extends ConsumerState<AddStudentDialog> {
       }
       if (success) {
         veliIsi = _veliKayitlariniGuncelle(
-          schoolNumber: int.parse(numText),
+          schoolNumber: okulNo,
           firstName: firstName,
           lastName: lastName,
         );
@@ -96,7 +98,7 @@ class _AddStudentDialogState extends ConsumerState<AddStudentDialog> {
       success = await ref
           .read(studentListProvider(widget.classId).notifier)
           .addStudent(
-            schoolNumber: int.parse(numText),
+            schoolNumber: okulNo,
             firstName: firstName,
             lastName: lastName,
             gender: _selectedGender,

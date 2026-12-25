@@ -42,7 +42,13 @@ class SeatingPlanModel {
       try {
         final decoded = jsonDecode(map['assignments'] as String) as Map<String, dynamic>;
         decoded.forEach((key, value) {
-          parsedAssignments[int.parse(key)] = value.toString();
+          // Tek bozuk anahtar bütün yerleşimi silmesin; yalnız o koltuk düşer.
+          final koltuk = int.tryParse(key);
+          if (koltuk == null) {
+            debugPrint('Oturma planında okunamayan koltuk atlandı: $key');
+            return;
+          }
+          parsedAssignments[koltuk] = value.toString();
         });
       } catch (e) {
         debugPrint('Oturma planı yerleşimi okunamadı: $e');

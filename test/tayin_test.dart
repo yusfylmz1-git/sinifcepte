@@ -130,6 +130,22 @@ void main() {
     expect(adlar[k.b], '7-B');
   });
 
+  test('KRITIK: taşan sayılı sınıf adı atlatmayı yarıda kesmez (25 Aralık 2026)', () async {
+    final k = await kur();
+    final tasan = await ClassRepository().insertClass(const ClassModel(
+        name: '99999999999999999999-A', subject: 'Türkçe', academicYear: '2026-2027'));
+
+    final kap = ProviderContainer();
+    addTearDown(kap.dispose);
+    await kap.read(classListProvider.notifier).loadClasses();
+    expect(await kap.read(classListProvider.notifier).upgradeAllClasses(), isTrue);
+
+    final adlar = {for (final c in await ClassRepository().getAllClasses()) c.id: c.name};
+    expect(adlar[tasan], '99999999999999999999-A', reason: 'taşan ad olduğu gibi kalır');
+    expect(adlar[k.a], '8-A');
+    expect(adlar[k.b], '7-B');
+  });
+
   test('bulut adımları düşerse yerel adım yine yapılır, sonuç söyler', () async {
     final k = await kur();
     final iletisim = _SahteIletisim(const [

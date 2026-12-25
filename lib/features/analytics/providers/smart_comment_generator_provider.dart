@@ -33,6 +33,8 @@ class SmartCommentGenerator {
     final starsScore = ((averageStars / 3.0) * 100).clamp(0.0, 100.0);
 
     final total = (hwScore * 0.40) + (starsScore * 0.40) + (matScore * 0.20);
+    // denetim: parse — kendi toStringAsFixed çıktısı; NaN/Infinity de
+    // ayrıştırılır. round() NaN'da patladığı için bu yol seçildi.
     return double.parse(total.clamp(0.0, 100.0).toStringAsFixed(1));
   }
 

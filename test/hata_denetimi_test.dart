@@ -275,6 +275,18 @@ void f() {
 '''), isNot(contains('bos-catch')));
     });
 
+    test('değişkenle parse yakalanır; tryParse, sabit ve gerekçeli susturma geçer', () {
+      expect(kurallariBul("final n = int.parse(metin);"), contains('parse'));
+      expect(kurallariBul("final t = DateTime.parse(m['t'] as String);"), contains('parse'));
+      expect(kurallariBul("final d = double.parse(s);"), contains('parse'));
+      expect(kurallariBul("final n = int.tryParse(metin);"), isNot(contains('parse')));
+      expect(kurallariBul("final n = int.parse('42');"), isNot(contains('parse')));
+      expect(kurallariBul('''
+// denetim: parse — doğrulayıcı denetledi
+final n = int.parse(metin);
+'''), isNot(contains('parse')));
+    });
+
     test('susturma yalnız adı geçen kuralı susturur', () {
       expect(kurallariBul('''
 // denetim: orelse-yok — başka kural

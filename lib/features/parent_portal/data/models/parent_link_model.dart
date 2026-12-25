@@ -92,6 +92,8 @@ class ParentLinkModel {
       classId: map['class_id'] as int,
       className: map['class_name'] as String? ?? '',
       relation: map['relation'] as String? ?? 'Anne',
+      // denetim: parse — uygulamanın yazdığı ISO tarih; çağıranlar kayıt
+      // başına yakalar (okunamayan kayıt atlanır ya da ham korunur).
       linkedAt: DateTime.parse(map['linked_at'] as String),
       linkedViaTokenCode: map['linked_via_token_code'] as String? ?? '',
       status: map['status'] as String? ?? 'active',

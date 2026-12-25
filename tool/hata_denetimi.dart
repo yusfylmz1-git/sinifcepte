@@ -105,10 +105,12 @@ const List<Kural> kurallar = [
   ),
   Kural(
     'parse',
-    Derece.inceleme,
+    Derece.kapi,
     'int/double/DateTime.parse değişkenle',
     'Biçim bozuksa FormatException. Kullanıcı girdisi ya da buluttan gelen '
-        'veri için tryParse kullanılmalı.',
+        'veri için tryParse kullanılmalı. 25 Aralık 2026: 17 yer incelendi; '
+        'tek bozuk kayıt bütün takvimi/yerleşimi silen yerler kayıt başına '
+        'okunur, kalanlar gerekçeyle susturuldu.',
   ),
   Kural(
     'turkce-buyuk',

@@ -48,6 +48,17 @@ void main() {
       expect(restored.assignments, isEmpty);
     });
 
+    test('KRITIK: tek bozuk koltuk anahtari butun yerlesimi silmez (25 Aralik 2026)', () {
+      final restored = SeatingPlanModel.fromMap({
+        'class_id': 1,
+        'columns': 3,
+        'rows': 5,
+        'assignments': '{"11":"0,0,0","bozuk":"1,1,1","22":"2,4,1"}',
+      });
+
+      expect(restored.assignments, {11: '0,0,0', 22: '2,4,1'});
+    });
+
     test('KRITIK: varsayilan izgara boyutu her yerde ayni olmali', () {
       // Model 3x5, fromMap 4x6 diyordu. Yeni sinifin plani ilk acilista
       // 3x5 kuruluyor; NULL sutunlu satirdan okununca 4x6'ya siciyordu.

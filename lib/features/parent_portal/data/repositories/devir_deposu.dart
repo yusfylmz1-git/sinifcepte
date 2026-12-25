@@ -222,6 +222,7 @@ class DevirDeposu {
     if (ham == null) return null;
     try {
       final j = jsonDecode(ham) as Map<String, dynamic>;
+      // denetim: parse — try içinde; bozuk kayıt "etkin kod yok" demek.
       final olusma = DateTime.parse(j['olusma'] as String);
       final sonGun = olusma.add(gecerlilik);
       if (DateTime.now().isAfter(sonGun)) return null;

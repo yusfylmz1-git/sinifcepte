@@ -144,6 +144,28 @@ void main() {
       expect(await yilinOlaylari('2025-2026'), hasLength(1), reason: 'eski kayıt yerinde');
     });
 
+    test('KRITIK: bozuk tarihli tek kayıt bütün takvimi boşaltmaz (25 Aralık 2026)', () async {
+      final db = await DatabaseHelper.instance.database;
+      await db.insert('academic_calendar_events', {
+        'doc_id': 'bozuk_1',
+        'title': 'Bozuk kayıt',
+        'start_date': 'bozuk',
+        'end_date': '',
+        'category': 'specialDay',
+        'academic_year': '2026-2027',
+        'is_official_holiday': 0,
+      });
+
+      final kap = ProviderContainer();
+      addTearDown(kap.dispose);
+      await kap.read(academicCalendarProvider.notifier).loadEvents(academicYear: '2026-2027');
+
+      final olaylar = kap.read(academicCalendarProvider);
+      expect(olaylar.length, mebCalismaTakvimleri['2026-2027']!.length,
+          reason: 'bozuk satır atlanır, resmî olayların hepsi kalır');
+      expect(olaylar.where((e) => e.docId == 'bozuk_1'), isEmpty);
+    });
+
     test('KRITIK: sağlayıcı bugünün öğretim yılını yükler', () async {
       final kap = ProviderContainer();
       addTearDown(kap.dispose);

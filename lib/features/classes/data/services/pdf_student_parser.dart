@@ -405,6 +405,7 @@ class PdfStudentParser {
     // Okul numarası CİNSİYETTEN ÖNCE aranıyor: sonrasında soyad var.
     for (int i = genderIndex - 1; i >= 0; i--) {
       if (_isSchoolNumber(chunk[i])) {
+        // denetim: parse — _isSchoolNumber tryParse ile denetledi.
         schoolNo = int.parse(chunk[i]);
         schoolNoIndex = i;
         break;

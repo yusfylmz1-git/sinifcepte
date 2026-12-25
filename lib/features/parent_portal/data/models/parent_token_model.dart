@@ -196,7 +196,10 @@ class ParentTokenModel {
       code: map['code'] as String,
       codeHash: map['code_hash'] as String,
       secondFactorHash: map['second_factor_hash'] as String,
+      // denetim: parse — uygulamanın yazdığı ISO tarih; çağıranlar kayıt
+      // başına yakalar (okunamayan kayıt atlanır ya da ham korunur).
       createdAt: DateTime.parse(map['created_at'] as String),
+      // denetim: parse — aynı gerekçe.
       expiresAt: DateTime.parse(map['expires_at'] as String),
       status: map['status'] as String? ?? 'active',
       linkedParentCount: map['linked_parent_count'] as int? ?? 0,

@@ -103,14 +103,18 @@ class OgrenciFoto {
         sourceType: m['source_type']! as String,
         capturedSchoolNumber: m['captured_school_number']! as int,
         capturedFullName: m['captured_full_name']! as String,
-        identityConfirmedAt: DateTime.parse(m['identity_confirmed_at']! as String),
-        capturedAt: DateTime.parse(m['captured_at']! as String),
-        approvedAt: DateTime.parse(m['approved_at']! as String),
-        updatedAt: DateTime.parse(m['updated_at']! as String),
+        identityConfirmedAt: _tarih(m['identity_confirmed_at']),
+        capturedAt: _tarih(m['captured_at']),
+        approvedAt: _tarih(m['approved_at']),
+        updatedAt: _tarih(m['updated_at']),
         qualityFlags: _bayraklar(m['quality_flags'] as String?),
         manualQualityOverride: (m['manual_quality_override'] as int? ?? 0) == 1,
         backgroundMode: (m['background_mode'] as String?) ?? 'ozgun',
       );
+
+  // denetim: parse — yalnız uygulamanın yazdığı yerel tablo; öteki alanlar
+  // gibi katı okunur (bozuk satır sessizce uydurma tarihle yaşatılmaz).
+  static DateTime _tarih(Object? v) => DateTime.parse(v! as String);
 
   static List<String> _bayraklar(String? s) =>
       (s == null || s.isEmpty) ? const [] : s.split(',');

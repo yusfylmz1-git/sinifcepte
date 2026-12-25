@@ -97,7 +97,10 @@ class AcademicCalendarEventModel {
       docId: map['doc_id'] as String? ?? '',
       title: map['title'] as String? ?? '',
       description: map['description'] as String?,
+      // denetim: parse — uygulamanın yazdığı ISO tarih; çağıran
+      // (AcademicCalendarNotifier.loadEvents) kayıt başına yakalar.
       startDate: DateTime.parse(map['start_date'] as String),
+      // denetim: parse — aynı gerekçe; uydurma tarihle kayıt yaşatılmaz.
       endDate: DateTime.parse(map['end_date'] as String),
       category: CalendarEventCategory.fromString(map['category'] as String?),
       academicYear: map['academic_year'] as String? ?? '2025-2026',
