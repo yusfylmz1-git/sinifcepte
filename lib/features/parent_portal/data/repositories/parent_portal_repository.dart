@@ -26,7 +26,9 @@ class ParentPortalRepository {
           if (decoded is Map<String, dynamic>) {
             list.add(ParentStatusReportModel.fromMap(decoded));
           }
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('Veli durum bildirimi okunamayan kayıt atlandı: $e');
+        }
       }
       return list;
     } catch (e, stackTrace) {
@@ -95,7 +97,9 @@ class ParentPortalRepository {
           if (decoded is Map<String, dynamic>) {
             list.add(ClassAnnouncementModel.fromMap(decoded));
           }
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('Sınıf duyurusu okunamayan kayıt atlandı: $e');
+        }
       }
       return list;
     } catch (e, stackTrace) {
@@ -177,7 +181,9 @@ class ParentPortalRepository {
           if (decoded is Map<String, dynamic>) {
             list.add(ClassTeacherContactModel.fromMap(decoded));
           }
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('Öğretmen iletişim bilgisi okunamayan kayıt atlandı: $e');
+        }
       }
       return list;
     } catch (e, stackTrace) {
@@ -255,7 +261,9 @@ class ParentPortalRepository {
           if (decoded is Map<String, dynamic>) {
             list.add(ParentAppointmentModel.fromMap(decoded));
           }
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('Randevu okunamayan kayıt atlandı: $e');
+        }
       }
       return list;
     } catch (e, stackTrace) {

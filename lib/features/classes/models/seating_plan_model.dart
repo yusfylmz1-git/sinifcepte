@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:convert';
 
 /// Oturma Planı Modeli
@@ -44,7 +45,7 @@ class SeatingPlanModel {
           parsedAssignments[int.parse(key)] = value.toString();
         });
       } catch (e) {
-        // Hata durumunda boş bırak
+        debugPrint('Oturma planı yerleşimi okunamadı: $e');
       }
     }
 

@@ -97,7 +97,7 @@ class CrashReporter {
     unawaited(
       FirebaseCrashlytics.instance
           .recordError(error, stack, reason: reason)
-          .catchError((_) {}),
+          .catchError((_) {}), // denetim: bos-catch — çökme raporlayıcının kendi hatası; raporlanacak başka yer yok
     );
   }
 
@@ -108,7 +108,7 @@ class CrashReporter {
   static void log(String message) {
     if (!_firebaseReady) return;
     unawaited(
-      FirebaseCrashlytics.instance.log(message).catchError((_) {}),
+      FirebaseCrashlytics.instance.log(message).catchError((_) {}), // denetim: bos-catch — çökme raporlayıcının kendi hatası; raporlanacak başka yer yok
     );
   }
 

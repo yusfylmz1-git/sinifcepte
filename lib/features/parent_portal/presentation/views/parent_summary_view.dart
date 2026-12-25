@@ -125,7 +125,7 @@ class ParentSummaryView extends ConsumerWidget {
     try {
       final kadro = await ref.read(cloudClassStaffProvider(h.cocuk).future);
       ogretmen = kadro.where((s) => s.teacherUid == h.teacherUid).firstOrNull;
-    } catch (_) {}
+    } catch (_) {} // denetim: bos-catch — kadro okunamazsa sohbet bildirimdeki adla açılır
     if (!context.mounted) return;
     await veliSohbetiAc(
       context,

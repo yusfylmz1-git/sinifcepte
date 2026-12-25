@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:convert';
 import 'dart:math';
 
@@ -271,7 +272,9 @@ class StudentParticipationEvaluation {
         if (decoded is List) {
           parsedTags = decoded.map((e) => e.toString()).toList();
         }
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('Katılım etiketleri okunamadı: $e');
+      }
     } else if (map['badge_name'] != null && map['badge_name'].toString().isNotEmpty) {
       parsedTags = [map['badge_name'].toString()];
     }

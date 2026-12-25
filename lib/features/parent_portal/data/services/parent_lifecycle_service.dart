@@ -16,6 +16,32 @@ class ParentLifecycleService {
 
   static Future<void> _ensureMigrated() => PrefsMigrator.migrateParentStores();
 
+  /// Kayıtları tek tek dönüştürür; çözülemeyen kaydı OLDUĞU GİBİ bırakır.
+  ///
+  /// Önceden çözülemeyen kayıt boş `catch`e düşüyor ve geri yazılan
+  /// listeye girmediği için sessizce siliniyordu (25 Aralık 2026).
+  static List<String> _kayitlariDonustur<T>(
+    List<String> ham, {
+    required T Function(Map<String, dynamic>) coz,
+    required T Function(T) degistir,
+    required Map<String, dynamic> Function(T) yaz,
+  }) {
+    final sonuc = <String>[];
+    for (final raw in ham) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          sonuc.add(jsonEncode(yaz(degistir(coz(decoded)))));
+          continue;
+        }
+      } catch (e) {
+        debugPrint('ParentLifecycleService: çözülemeyen kayıt korundu: $e');
+      }
+      sonuc.add(raw);
+    }
+    return sonuc;
+  }
+
   /// 1. Yıl Sonu Sınıf Geçişi (Promote Class / Sınıf Atlatma)
   /// Mevcut veli bağlantıları korunur, sadece yeni sınıf ID ve adı güncellenir. Veli tekrar kod girmez!
   static Future<int> promoteStudentsToNextClass({
@@ -28,28 +54,22 @@ class ParentLifecycleService {
       await _ensureMigrated();
       final prefs = await PrefsService.instance();
       final rawLinks = prefs?.getStringList(_linksPrefKey) ?? [];
-      final updatedList = <ParentLinkModel>[];
       var affectedCount = 0;
-
-      for (final raw in rawLinks) {
-        try {
-          final decoded = jsonDecode(raw);
-          if (decoded is Map<String, dynamic>) {
-            var link = ParentLinkModel.fromMap(decoded);
-            if (link.classId == oldClassId && link.status == 'active') {
-              link = link.copyWith(
-                classId: newClassId,
-                className: newClassName,
-              );
-              affectedCount++;
-            }
-            updatedList.add(link);
+      final updatedList = _kayitlariDonustur<ParentLinkModel>(
+        rawLinks,
+        coz: ParentLinkModel.fromMap,
+        degistir: (link) {
+          if (link.classId == oldClassId && link.status == 'active') {
+            affectedCount++;
+            return link.copyWith(classId: newClassId, className: newClassName);
           }
-        } catch (_) {}
-      }
+          return link;
+        },
+        yaz: (l) => l.toMap(),
+      );
 
       if (prefs != null) {
-        await prefs.setStringList(_linksPrefKey, updatedList.map((l) => jsonEncode(l.toMap())).toList());
+        await prefs.setStringList(_linksPrefKey, updatedList);
       }
 
       await KvkkConsentService.logAudit(
@@ -77,23 +97,17 @@ class ParentLifecycleService {
       await _ensureMigrated();
       final prefs = await PrefsService.instance();
       final rawLinks = prefs?.getStringList(_linksPrefKey) ?? [];
-      final updatedList = <ParentLinkModel>[];
-
-      for (final raw in rawLinks) {
-        try {
-          final decoded = jsonDecode(raw);
-          if (decoded is Map<String, dynamic>) {
-            var link = ParentLinkModel.fromMap(decoded);
-            if (link.studentId == studentId && link.status == 'active') {
-              link = link.copyWith(status: 'graduated');
-            }
-            updatedList.add(link);
-          }
-        } catch (_) {}
-      }
+      final updatedList = _kayitlariDonustur<ParentLinkModel>(
+        rawLinks,
+        coz: ParentLinkModel.fromMap,
+        degistir: (link) => link.studentId == studentId && link.status == 'active'
+            ? link.copyWith(status: 'graduated')
+            : link,
+        yaz: (l) => l.toMap(),
+      );
 
       if (prefs != null) {
-        await prefs.setStringList(_linksPrefKey, updatedList.map((l) => jsonEncode(l.toMap())).toList());
+        await prefs.setStringList(_linksPrefKey, updatedList);
       }
 
       await KvkkConsentService.logAudit(
@@ -122,42 +136,31 @@ class ParentLifecycleService {
       await _ensureMigrated();
       final prefs = await PrefsService.instance();
       final rawLinks = prefs?.getStringList(_linksPrefKey) ?? [];
-      final updatedList = <ParentLinkModel>[];
-
-      for (final raw in rawLinks) {
-        try {
-          final decoded = jsonDecode(raw);
-          if (decoded is Map<String, dynamic>) {
-            var link = ParentLinkModel.fromMap(decoded);
-            if (link.studentId == studentId && link.status == 'active') {
-              link = link.copyWith(status: 'transferred');
-            }
-            updatedList.add(link);
-          }
-        } catch (_) {}
-      }
+      final updatedList = _kayitlariDonustur<ParentLinkModel>(
+        rawLinks,
+        coz: ParentLinkModel.fromMap,
+        degistir: (link) => link.studentId == studentId && link.status == 'active'
+            ? link.copyWith(status: 'transferred')
+            : link,
+        yaz: (l) => l.toMap(),
+      );
 
       if (prefs != null) {
-        await prefs.setStringList(_linksPrefKey, updatedList.map((l) => jsonEncode(l.toMap())).toList());
+        await prefs.setStringList(_linksPrefKey, updatedList);
       }
 
       // Aktif tokenları da iptal et
       final rawTokens = prefs?.getStringList(_tokensPrefKey) ?? [];
-      final updatedTokens = <ParentTokenModel>[];
-      for (final raw in rawTokens) {
-        try {
-          final decoded = jsonDecode(raw);
-          if (decoded is Map<String, dynamic>) {
-            var tok = ParentTokenModel.fromMap(decoded);
-            if (tok.studentId == studentId && tok.status == 'active') {
-              tok = tok.copyWith(status: 'revoked');
-            }
-            updatedTokens.add(tok);
-          }
-        } catch (_) {}
-      }
+      final updatedTokens = _kayitlariDonustur<ParentTokenModel>(
+        rawTokens,
+        coz: ParentTokenModel.fromMap,
+        degistir: (tok) => tok.studentId == studentId && tok.status == 'active'
+            ? tok.copyWith(status: 'revoked')
+            : tok,
+        yaz: (t) => t.toMap(),
+      );
       if (prefs != null) {
-        await prefs.setStringList(_tokensPrefKey, updatedTokens.map((t) => jsonEncode(t.toMap())).toList());
+        await prefs.setStringList(_tokensPrefKey, updatedTokens);
       }
 
       await KvkkConsentService.logAudit(
@@ -259,7 +262,9 @@ class ParentLifecycleService {
         try {
           final d = jsonDecode(raw);
           if (d['parent_user_id'] == parentUserId) myChildren.add(d);
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('Veli verisi dışa aktarımı: bağ okunamayan kayıt atlandı: $e');
+        }
       }
 
       final rawReports = prefs?.getStringList(_statusReportsPrefKey) ?? [];
@@ -268,7 +273,9 @@ class ParentLifecycleService {
         try {
           final d = jsonDecode(raw);
           if (d['parent_user_id'] == parentUserId) myReports.add(d);
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('Veli verisi dışa aktarımı: bildirim okunamayan kayıt atlandı: $e');
+        }
       }
 
       final rawApps = prefs?.getStringList(_appointmentsPrefKey) ?? [];
@@ -277,7 +284,9 @@ class ParentLifecycleService {
         try {
           final d = jsonDecode(raw);
           if (d['parent_user_id'] == parentUserId) myApps.add(d);
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('Veli verisi dışa aktarımı: randevu okunamayan kayıt atlandı: $e');
+        }
       }
 
       final exportPayload = {

@@ -9,6 +9,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../features/student_photos/data/foto_depolama.dart';
 import '../database/database_helper.dart';
+import '../support/hata_metni.dart';
 
 /// Tam yedek: veritabanı + e-Okul fotoğrafları, tek dosya.
 ///
@@ -110,7 +111,7 @@ class TamYedek {
     } catch (_) {
       try {
         await File(yol).delete();
-      } catch (_) {}
+      } catch (_) {} // denetim: bos-catch — geçici dosya temizliği; asıl hata yukarı fırlatılıyor
       rethrow;
     }
 
@@ -122,8 +123,8 @@ class TamYedek {
     } catch (e) {
       try {
         await File(yol).delete();
-      } catch (_) {}
-      throw YedekHatasi('Yedek doğrulanamadı: $e');
+      } catch (_) {} // denetim: bos-catch — geçici dosya temizliği; asıl hata yukarı fırlatılıyor
+      throw YedekHatasi(hataMetni('Yedek doğrulanamadı', e));
     }
     return File(yol);
   }
@@ -307,7 +308,7 @@ class TamYedek {
     final hesap = FotoDepolama.hesapAlani(dbYolu);
     try {
       await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
-    } catch (_) {}
+    } catch (_) {} // denetim: bos-catch — birleştirme isteğe bağlı; bağlantı kapanırken SQLite zaten birleştirir
     await baglantiyiKapat();
 
     final damga = DateTime.now().microsecondsSinceEpoch;
@@ -322,8 +323,8 @@ class TamYedek {
     } catch (e) {
       try {
         await dbOnceki.delete();
-      } catch (_) {}
-      throw YedekHatasi('Fotoğraf klasörü taşınamadı; hiçbir şey değiştirilmedi. ($e)');
+      } catch (_) {} // denetim: bos-catch — geçici dosya temizliği; asıl hata yukarı fırlatılıyor
+      throw YedekHatasi(hataMetni('Fotoğraf klasörü taşınamadı; hiçbir şey değiştirilmedi', e));
     }
 
     Future<void> yanDosyalariSil() async {
@@ -375,11 +376,11 @@ class TamYedek {
     } finally {
       try {
         if (await dbOnceki.exists()) await dbOnceki.delete();
-      } catch (_) {}
+      } catch (_) {} // denetim: bos-catch — geçici dosya temizliği; asıl hata yukarı fırlatılıyor
     }
     try {
       if (await alanOnceki.exists()) await alanOnceki.delete(recursive: true);
-    } catch (_) {}
+    } catch (_) {} // denetim: bos-catch — geçici dosya temizliği; asıl hata yukarı fırlatılıyor
   }
 
   static bool _sqliteMi(List<int> bas) {
@@ -469,6 +470,6 @@ class HazirYedek {
   Future<void> temizle() async {
     try {
       if (await calismaDizini.exists()) await calismaDizini.delete(recursive: true);
-    } catch (_) {}
+    } catch (_) {} // denetim: bos-catch — geçici çalışma klasörü temizliği; kalırsa zararsız
   }
 }

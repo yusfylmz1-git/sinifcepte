@@ -114,7 +114,7 @@ Future<void> dismissAdminNotice(String noticeId) async {
   try {
     final prefs = await PrefsService.instance();
     await prefs?.setString(_kDismissedNoticeKey, noticeId);
-  } catch (_) {
+  } catch (_) { // denetim: bos-catch — kapatma yazılamazsa duyuru bir sonraki açılışta yine görünür
     // Yazılamazsa duyuru bir sonraki açılışta yine görünür; zarar yok.
   }
 }

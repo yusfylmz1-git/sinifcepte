@@ -63,7 +63,7 @@ class MlKitYuzBulucu implements YuzBulucu {
       await bulucu.close();
       try {
         if (await dosya.exists()) await dosya.delete();
-      } catch (_) {}
+      } catch (_) {} // denetim: bos-catch — geçici görüntü dosyası temizliği; kalırsa zararsız
     }
   }
 

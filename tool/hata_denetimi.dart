@@ -127,10 +127,13 @@ const List<Kural> kurallar = [
   ),
   Kural(
     'bos-catch',
-    Derece.inceleme,
+    Derece.kapi,
     'boş catch / catchError',
     'Hata sessizce yutulur: öğretmen düğmeye basar, hiçbir şey olmaz, '
-        'kayıt da kalmaz.',
+        'kayıt da kalmaz. En azından debugPrint; bilerek ise (geçici dosya '
+        'temizliği gibi) gerekçeyle susturulur. 25 Aralık 2026: 53 yer '
+        'incelendi, biri gerçek kusurdu (toplu kod yenileme "başarıyla" '
+        'diyordu), dördü okunamayan kaydı siliyordu; kural kapıya alındı.',
   ),
   Kural(
     'ham-hata',
@@ -1119,7 +1122,10 @@ class _Tarayici {
       if (_gunlukCagrilari.contains(enIc)) continue;
       final satir = k.satirNo(bas);
       final s = k.satirlar[satir - 1];
-      if (s.contains('throw ') || s.contains('debugPrint(')) continue;
+      // `throw` satırı toptan atlanmaz: `throw YedekHatasi('… $e')` metni
+      // ekrana taşıyordu (25 Aralık 2026). Gerçek istisna sınıfları
+      // (Exception, StateError…) yukarıdaki günlük listesinden geçer.
+      if (s.contains('debugPrint(')) continue;
       _ekleKonum('ham-hata', bas);
     }
   }

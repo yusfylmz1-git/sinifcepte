@@ -39,7 +39,7 @@ class ParentOnboardingScreen extends StatefulWidget {
     try {
       final prefs = await PrefsService.instance();
       await prefs?.setBool(_seenKey, true);
-    } catch (_) {
+    } catch (_) { // denetim: bos-catch — tanıtım işareti yazılamazsa tanıtım bir kez daha çıkar
       // Yazılamazsa bir sonraki açılışta tekrar çıkar; veri kaybı yok.
     }
   }

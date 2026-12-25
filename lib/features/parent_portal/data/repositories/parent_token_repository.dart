@@ -92,7 +92,9 @@ class ParentTokenRepository {
           if (decoded is Map<String, dynamic>) {
             list.add(ParentTokenModel.fromMap(decoded));
           }
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('ParentTokenRepository: kod okunamayan kayıt atlandı: $e');
+        }
       }
       _cachedTokens = list;
       return list;
@@ -130,7 +132,9 @@ class ParentTokenRepository {
           if (decoded is Map<String, dynamic>) {
             list.add(ParentLinkModel.fromMap(decoded));
           }
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('ParentTokenRepository: bağ okunamayan kayıt atlandı: $e');
+        }
       }
       _cachedLinks = list;
       return list;

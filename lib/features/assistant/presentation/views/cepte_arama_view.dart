@@ -77,7 +77,7 @@ class _CepteAramaViewState extends ConsumerState<CepteAramaView> {
     try {
       final p = await SharedPreferences.getInstance();
       if (mounted) setState(() => _sonIdler = p.getStringList(_sonAnahtar) ?? const []);
-    } catch (_) {}
+    } catch (_) {} // denetim: bos-catch — son aramalar ikincil; okunamazsa liste boş başlar
   }
 
   Future<void> _sonaEkle(String id) async {
@@ -87,7 +87,7 @@ class _CepteAramaViewState extends ConsumerState<CepteAramaView> {
     try {
       final p = await SharedPreferences.getInstance();
       await p.setStringList(_sonAnahtar, yeni);
-    } catch (_) {}
+    } catch (_) {} // denetim: bos-catch — son aramalar ikincil; yazılamazsa yalnız bu oturumda kalır
   }
 
   void _yaz(String metin) {

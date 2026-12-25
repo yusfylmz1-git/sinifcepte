@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:convert';
 
 import '../../outcomes/data/models/curriculum_outcome_model.dart';
@@ -278,7 +279,9 @@ class PlanWeekBuilder {
       try {
         final v = jsonDecode(ham);
         if (v is Map) return Map<String, dynamic>.from(v);
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('plan_meta okunamadı: $e');
+      }
     }
     return const {};
   }

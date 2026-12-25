@@ -77,7 +77,7 @@ class TaniLog {
           mode: FileMode.append,
           flush: true, // kablo çıkarken kaybolmasın
         );
-      } catch (_) {
+      } catch (_) { // denetim: bos-catch — tanı günlüğünün kendisi; yazamıyorsa kaydedecek yer yok
         // Yazamıyorsak tanı yapamayız ama uygulama çalışmaya devam eder.
       }
     });
@@ -105,7 +105,7 @@ class TaniLog {
     try {
       final f = await (_hazirlik ??= _dosyayiAc());
       await f.writeAsString('');
-    } catch (_) {
+    } catch (_) { // denetim: bos-catch — tanı günlüğünün kendisi; temizlenemezse eski kayıt kalır
       // yok say
     }
   }

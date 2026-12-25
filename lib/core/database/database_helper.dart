@@ -1476,13 +1476,19 @@ class DatabaseHelper {
     if (oldVersion < 7) {
       try {
         await db.execute("ALTER TABLE curriculum_outcomes ADD COLUMN publisher TEXT");
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('DB Upgrade v7 (curriculum_outcomes.publisher): $e');
+      }
       try {
         await db.execute("ALTER TABLE curriculum_outcomes ADD COLUMN full_title TEXT");
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('DB Upgrade v7 (curriculum_outcomes.full_title): $e');
+      }
       try {
         await db.execute("ALTER TABLE curriculum_outcomes ADD COLUMN teaching_week_number INTEGER");
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('DB Upgrade v7 (curriculum_outcomes.teaching_week_number): $e');
+      }
     }
 
     if (oldVersion < 8) {
@@ -2649,7 +2655,7 @@ class DatabaseHelper {
     // sonraki cagri kapali ornegi dondurur (database_closed hatasi).
     try {
       await _database?.close();
-    } catch (_) {}
+    } catch (_) {} // denetim: bos-catch — yalnız test sıfırlaması; bağlantı zaten kapalı olabilir
     _database = null;
     _openUid = null;
     _opening = null;

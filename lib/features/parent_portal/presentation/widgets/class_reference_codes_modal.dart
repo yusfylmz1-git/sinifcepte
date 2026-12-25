@@ -69,7 +69,7 @@ class _ClassReferenceCodesModalState extends ConsumerState<ClassReferenceCodesMo
     if (!kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)) {
       try {
         HapticFeedback.lightImpact();
-      } catch (_) {}
+      } catch (_) {} // denetim: bos-catch — titreşim desteklenmeyen cihazda hata verir; işlev etkilenmez
     }
   }
 
@@ -451,35 +451,67 @@ class _ClassReferenceCodesModalState extends ConsumerState<ClassReferenceCodesMo
         teacher: teacher.copyWith(id: teacherUid),
       );
 
-      for (final token in generatedTokens) {
-        try {
-          unawaited(
-            ref
-                .read(parentLinkBridgeProvider)
+      // Buluta yayımla ve SONUCU BEKLE — tekil yenilemeyle aynı kural.
+      //
+      // Bu yol 25 Aralık 2026'ya kadar `unawaited` + boş `catch` ile
+      // gönderip unutuyordu: internet yokken de "başarıyla yenilendi"
+      // yazıyordu, oysa buluta gitmeyen kodla veli bağlanamaz.
+      final bulutaGider = CloudIds.isValidUid(teacherUid);
+      var gonderilemeyen = 0;
+      if (bulutaGider) {
+        final kopru = ref.read(parentLinkBridgeProvider);
+        final sonuclar = await Future.wait(generatedTokens.map((token) async {
+          try {
+            return await kopru
                 .publishTokenToCloud(
                   token: token,
                   teacherUid: teacherUid,
                   teacherName: teacher.fullName,
                 )
-                .timeout(const Duration(seconds: 3), onTimeout: () => false)
-                .catchError((e) => false),
-          );
-        } catch (_) {}
+                .timeout(const Duration(seconds: 12), onTimeout: () => false);
+          } catch (e, stackTrace) {
+            debugPrint('Kod buluta yayımlanamadı (${token.code}): $e\n$stackTrace');
+            return false;
+          }
+        }));
+        gonderilemeyen = sonuclar.where((gitti) => !gitti).length;
       }
 
       if (mounted) {
         _safeHaptic();
         ref.invalidate(classTokensProvider(widget.classModel));
         ref.invalidate(classActiveTokensProvider(widget.classModel.id ?? 0));
+        final eksik = !bulutaGider || gonderilemeyen > 0;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('${generatedTokens.length} öğrencinin referans kodları başarıyla yenilendi! 🚀'),
-            backgroundColor: Colors.green,
+            content: Text(
+              !bulutaGider
+                  ? 'Kodlar yalnızca bu cihazda üretildi. Veli bağlantısı '
+                      'için Google ile giriş yapmanız gerekiyor.'
+                  : gonderilemeyen > 0
+                      ? '${generatedTokens.length} öğrencinin kodu yenilendi, ancak '
+                          '$gonderilemeyen kod buluta gönderilemedi; veliler bu '
+                          'kodlarla bağlanamaz. İnternet gelince bu ekranı yeniden '
+                          'açın, kodlar kendiliğinden gönderilir.'
+                      : '${generatedTokens.length} öğrencinin referans kodları başarıyla yenilendi! 🚀',
+            ),
+            backgroundColor: eksik ? Colors.orange : Colors.green,
+            duration: Duration(seconds: eksik ? 7 : 4),
           ),
         );
       }
     } catch (e, stackTrace) {
       debugPrint('Toplu token yenileme hatası: $e\n$stackTrace');
+      // Önceden yalnız günlüğe yazılıyordu: düğme dönüp duruyor, sonra
+      // hiçbir şey olmuyordu.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(hataMetni('Kodlar yenilenemedi', e)),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isBulkRenewing = false);
     }

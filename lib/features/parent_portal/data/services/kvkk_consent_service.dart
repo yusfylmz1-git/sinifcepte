@@ -205,7 +205,9 @@ class KvkkConsentService {
             logs.add(AuditLogModel.fromMap(decoded));
             if (logs.length >= limit) break;
           }
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('KVKK günlüğü: okunamayan kayıt atlandı: $e');
+        }
       }
       return logs;
     } catch (e, stackTrace) {

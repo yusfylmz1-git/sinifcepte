@@ -77,7 +77,7 @@ class ParentAuthService {
     // Cihazdaki önceki Google oturumunu sıfırla ki kullanıcı hesap seçebilsin
     try {
       await _googleSignIn.signOut();
-    } catch (_) {}
+    } catch (_) {} // denetim: bos-catch — önceki oturum yoksa signOut hata verebilir; giriş sürer
 
     final googleUser = await _googleSignIn.signIn();
     if (googleUser == null) {
@@ -148,7 +148,7 @@ class ParentAuthService {
     try {
       final prefs = await PrefsService.instance();
       await prefs?.remove(PrefsKeys.sonVeliUid);
-    } catch (_) {}
+    } catch (_) {} // denetim: bos-catch — son veli kimliği silinemezse çıkış yine yapılır
     try {
       if (FirebaseBootstrap.ready) {
         await FirebaseAuth.instance.signOut();
@@ -156,7 +156,7 @@ class ParentAuthService {
       await _googleSignIn.signOut();
       try {
         await _googleSignIn.disconnect();
-      } catch (_) {}
+      } catch (_) {} // denetim: bos-catch — disconnect her cihazda desteklenmez; çıkış yine yapılır
     } catch (e, stackTrace) {
       debugPrint('ParentAuthService.signOut hatası: $e\n$stackTrace');
     }

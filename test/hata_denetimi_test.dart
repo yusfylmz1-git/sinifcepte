@@ -226,6 +226,18 @@ void f() async {
   try { await g(); } catch (e) { debugPrint('g: \$e'); }
 }
 '''), isNot(contains('ham-hata')));
+      // Ekrana giden kendi istisnamız `throw` satırında olsa da ham metin
+      // taşır; gerçek istisna sınıfı (Exception) günlüğe gider, geçer.
+      expect(kurallariBul('''
+void f() async {
+  try { await g(); } catch (e) { throw YedekHatasi('Okunamadı: \$e'); }
+}
+'''), contains('ham-hata'));
+      expect(kurallariBul('''
+void f() async {
+  try { await g(); } catch (e) { throw Exception('g: \$e'); }
+}
+'''), isNot(contains('ham-hata')));
       // Metin günlük çağrısından ayrı satırda olsa da günlüktür.
       expect(kurallariBul('''
 void f() async {
@@ -241,6 +253,26 @@ void f() async {
   try { await g(); } on YedekHatasi catch (e) { goster('\${e.mesaj}'); }
 }
 '''), isNot(contains('ham-hata')));
+    });
+
+    test('boş catch yakalanır; günlüğe yazan ve gerekçeyle susturulan geçer', () {
+      expect(kurallariBul('void f() { try { g(); } catch (_) {} }'), contains('bos-catch'));
+      expect(kurallariBul('void f() { g().catchError((_) {}); }'), contains('bos-catch'));
+      // Yalnız yorum içeren gövde de boştur: iz bırakmaz.
+      expect(kurallariBul('''
+void f() {
+  try { g(); } catch (_) {
+    // yok say
+  }
+}
+'''), contains('bos-catch'));
+      expect(kurallariBul("void f() { try { g(); } catch (e) { debugPrint('g: \$e'); } }"),
+          isNot(contains('bos-catch')));
+      expect(kurallariBul('''
+void f() {
+  try { g(); } catch (_) {} // denetim: bos-catch — geçici dosya temizliği
+}
+'''), isNot(contains('bos-catch')));
     });
 
     test('susturma yalnız adı geçen kuralı susturur', () {

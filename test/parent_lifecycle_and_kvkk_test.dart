@@ -128,6 +128,48 @@ void main() {
       expect(updatedLink.status, equals('graduated'));
     });
 
+    test('KRITIK: okunamayan kayıt mezuniyet/nakil sırasında silinmez (25 Aralık 2026)', () async {
+      // Önceden çözülemeyen kayıt boş catch'e düşüyor ve geri yazılan
+      // listeye girmediği için sessizce siliniyordu.
+      final prefs = await SharedPreferences.getInstance();
+      ParentLinkModel bag(String id, int ogrenci) => ParentLinkModel(
+            id: id,
+            studentId: ogrenci,
+            studentName: 'Öğrenci',
+            studentNumber: 1,
+            schoolId: 'okul',
+            schoolName: 'Okul',
+            classId: 6,
+            className: '8-A',
+            parentUserId: 'veli_$id',
+            parentName: 'Veli',
+            relation: 'Anne',
+            linkedViaTokenCode: 'SC-1',
+            linkedAt: DateTime(2026, 9, 1),
+            status: 'active',
+          );
+      const bozuk = '{"id": "eksik_alanli"}';
+      const jsonDegil = 'bu json değil';
+      await prefs.setStringList('sinifcepte_parent_links_v1',
+          [jsonEncode(bag('a', 101).toMap()), bozuk, jsonDegil, jsonEncode(bag('b', 102).toMap())]);
+
+      expect(await ParentLifecycleService.graduateStudent(studentId: 101, actorId: 't'), isTrue);
+      expect(await ParentLifecycleService.transferStudent(studentId: 102, actorId: 't'), isTrue);
+      expect(
+        await ParentLifecycleService.promoteStudentsToNextClass(
+            oldClassId: 6, newClassId: 7, newClassName: '9-A', actorId: 't'),
+        0,
+        reason: 'iki geçerli bağ da artık aktif değil',
+      );
+
+      final ham = prefs.getStringList('sinifcepte_parent_links_v1')!;
+      expect(ham, hasLength(4));
+      expect(ham[1], bozuk);
+      expect(ham[2], jsonDegil);
+      expect(ParentLinkModel.fromMap(jsonDecode(ham[0])).status, 'graduated');
+      expect(ParentLinkModel.fromMap(jsonDecode(ham[3])).status, 'transferred');
+    });
+
     test('ParentLifecycleService cascades delete on student deletion (Right to be forgotten)', () async {
       final prefs = await SharedPreferences.getInstance();
 

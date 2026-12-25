@@ -121,7 +121,7 @@ class FotoDisaAktarici {
       if (!kapandi) {
         try {
           await kodlayici.close();
-        } catch (_) {}
+        } catch (_) {} // denetim: bos-catch — geçici dosya temizliği; asıl hata yukarı fırlatılıyor
       }
       await _sessizSil(File(zipYolu));
       rethrow;
@@ -187,6 +187,6 @@ class FotoDisaAktarici {
   static Future<void> _sessizSil(File f) async {
     try {
       if (await f.exists()) await f.delete();
-    } catch (_) {}
+    } catch (_) {} // denetim: bos-catch — adı gereği sessiz silme; geçici dosya kalırsa zararsız
   }
 }

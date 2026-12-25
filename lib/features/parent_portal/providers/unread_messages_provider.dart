@@ -43,7 +43,7 @@ class UnreadMessageTracker {
         _key(studentCloudId),
         DateTime.now().toIso8601String(),
       );
-    } catch (_) {
+    } catch (_) { // denetim: bos-catch — okundu rozeti ikincil; yazılamazsa rozet bir kez daha görünür
       // Rozet ikincil bilgidir; yazılamaması akışı bozmaz.
     }
   }

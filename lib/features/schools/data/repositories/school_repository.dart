@@ -303,7 +303,9 @@ class SchoolRepository {
           if (decoded is Map) {
             list.add(SchoolModel.fromMap(Map<String, dynamic>.from(decoded)));
           }
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('Okul listesi: okunamayan kayıt atlandı: $e');
+        }
       }
       return list;
     } catch (e, stackTrace) {

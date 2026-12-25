@@ -33,7 +33,7 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
             break;
         }
       }
-    } catch (_) {
+    } catch (_) { // denetim: bos-catch — tema tercihi okunamazsa varsayılan tema kalır
       // Hata durumunda varsayılan Dark Mode kalır
     }
   }
@@ -48,6 +48,6 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
       if (mode == ThemeMode.light) modeStr = 'light';
       if (mode == ThemeMode.system) modeStr = 'system';
       await prefs.setString(_key, modeStr);
-    } catch (_) {}
+    } catch (_) {} // denetim: bos-catch — tema tercihi yazılamazsa bu oturumda seçilen tema yine geçerli
   }
 }

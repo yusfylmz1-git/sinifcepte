@@ -68,7 +68,7 @@ class FirestoreClient {
           // ama ağsız kullanımda tamamının elde olması gerekiyor.
           cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
         );
-      } catch (_) {
+      } catch (_) { // denetim: bos-catch — ayar önceden yapılmışsa SDK reddeder; mevcut ayarla sürer
         // Önceden ayarlanmışsa veya SDK kısıtında sessizce devam et
       }
       _db = db;

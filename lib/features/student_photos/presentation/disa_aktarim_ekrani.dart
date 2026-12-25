@@ -448,7 +448,7 @@ class _DisaAktarimEkraniState extends ConsumerState<DisaAktarimEkrani> {
           if (simdi.difference((await e.stat()).modified) > const Duration(hours: 1)) {
             await e.delete(recursive: true);
           }
-        } catch (_) {}
+        } catch (_) {} // denetim: bos-catch — eski geçici klasör temizliği; sonraki açılışta yine denenir
       }
     }
     return Directory(p.join(kok.path, '${DateTime.now().microsecondsSinceEpoch}'));
