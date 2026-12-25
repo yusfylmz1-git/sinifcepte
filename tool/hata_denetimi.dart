@@ -154,9 +154,13 @@ const List<Kural> kurallar = [
   ),
   Kural(
     'substring',
-    Derece.inceleme,
-    'substring ile kesme',
-    'Metin beklenenden kısaysa RangeError (boş ad, tek harfli soyad).',
+    Derece.kapi,
+    'substring ile kesme (denetimsiz)',
+    'Metin beklenenden kısaysa RangeError (boş ad, tek harfli soyad). '
+        'Kesilen değişken aynı satırda ya da üstteki 5 satırda length/'
+        'startsWith/endsWith/indexOf ile denetleniyorsa bulgu sayılmaz. '
+        '25 Aralık 2026: 54 yer incelendi, çöken yoktu; sabit biçimliler '
+        '(6 haneli kod, ay/gün adı, özet) gerekçeyle susturuldu.',
   ),
   Kural(
     'zaman-bombasi',
@@ -1144,11 +1148,34 @@ class _Tarayici {
 
   // -- substring ------------------------------------------------------------
 
+  /// Kesilen değişkenin kendisi aynı satırda ya da üstteki birkaç satırda
+  /// denetleniyorsa (`x.length > 5 ?`, `if (!x.startsWith('SC'))`,
+  /// `final i = x.indexOf(…)`) bulgu sayılmaz; ISO tarih de sabit biçimli.
+  /// Denetim yorumda geçiyorsa sayılmaz (k.kod yorumsuz).
+  static const _substringPencere = 5;
+
   void _substring() {
+    final kodSatirlari = k.kod.split('\n');
     for (var i = 0; i < j.length - 2; i++) {
-      if (j[i].m == '.' && _m(i + 1) == 'substring' && _m(i + 2) == '(') {
-        _ekle('substring', i + 1);
+      if (j[i].m != '.' || _m(i + 1) != 'substring' || _m(i + 2) != '(') {
+        continue;
       }
+      // Alıcı: `.substring`ten önceki ad (`_kod!.substring` → `_kod`).
+      var r = i - 1;
+      if (_m(r) == '!') r--;
+      final alici = _m(r);
+      if (alici == ')' && _m(r - 1) == '(' && _m(r - 2) == 'toIso8601String') {
+        continue;
+      }
+      if (_kimlikDeseni.hasMatch(alici)) {
+        final satir = k.satirNo(j[i].konum);
+        final ilk = (satir - _substringPencere).clamp(1, satir);
+        final pencere = kodSatirlari.sublist(ilk - 1, satir).join('\n');
+        final denetim = RegExp('(?<![A-Za-z0-9_\$])${RegExp.escape(alici)}!?'
+            r'\.(length|startsWith|endsWith|indexOf|lastIndexOf)\b');
+        if (denetim.hasMatch(pencere)) continue;
+      }
+      _ekle('substring', i + 1);
     }
   }
 

@@ -49,7 +49,7 @@ class _ExamAnalysisEditorViewState extends ConsumerState<ExamAnalysisEditorView>
     _titleController = TextEditingController(text: exam?.examTitle ?? '1. Dönem 1. Yazılı');
     _subjectController = TextEditingController(text: exam?.subjectName ?? '');
     _dateController = TextEditingController(
-      text: exam?.examDate ?? DateTime.now().toString().substring(0, 10),
+      text: exam?.examDate ?? DateTime.now().toIso8601String().substring(0, 10),
     );
 
     if (exam != null) {
@@ -444,7 +444,7 @@ class _ExamAnalysisEditorViewState extends ConsumerState<ExamAnalysisEditorView>
                           lastDate: DateTime(2030),
                         );
                         if (picked != null) {
-                          _dateController.text = picked.toString().substring(0, 10);
+                          _dateController.text = picked.toIso8601String().substring(0, 10);
                         }
                       },
                     ),

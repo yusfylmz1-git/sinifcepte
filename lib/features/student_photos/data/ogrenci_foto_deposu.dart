@@ -471,7 +471,7 @@ class OgrenciFotoDeposu {
       } catch (e) {
         await db.rawUpdate(
           'UPDATE photo_cleanup_queue SET attempts = attempts + 1, last_error = ? WHERE id = ?',
-          ['$e'.length > 300 ? '$e'.substring(0, 300) : '$e', id], // denetim: ham-hata — ekrana çıkmaz, kuyruk teşhisi
+          ['$e'.length > 300 ? '$e'.substring(0, 300) : '$e', id], // denetim: ham-hata, substring — ekrana çıkmaz, kuyruk teşhisi; uzunluk aynı satırda denetli
         );
       }
     }

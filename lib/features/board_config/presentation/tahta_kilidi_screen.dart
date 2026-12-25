@@ -356,6 +356,7 @@ class _TahtaKilidiScreenState extends ConsumerState<TahtaKilidiScreen> {
           const SizedBox(height: 8),
           Text(
             // Okunurluk için 3+3: tahtada elle giriliyor.
+            // denetim: substring — TahtaTotp.kodUret en az 6 hane üretir.
             '${_kod!.substring(0, 3)} ${_kod!.substring(3)}',
             style: AppFonts.outfit(
               fontSize: 40,

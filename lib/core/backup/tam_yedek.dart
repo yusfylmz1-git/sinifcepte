@@ -340,6 +340,8 @@ class TamYedek {
       await asamaKancasi?.call('veritabani');
 
       for (final e in yedek.fotolar.entries) {
+        // denetim: substring — anahtarlar _dogrulaVeCikar'da _fotoYolu ve
+        // '$fotoKlasoru/' önekiyle süzüldü.
         final ic = e.key.substring('$fotoKlasoru/'.length);
         final hedef = depolama.dosya('$hesap/$ic');
         await hedef.parent.create(recursive: true);

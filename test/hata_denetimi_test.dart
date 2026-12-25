@@ -287,6 +287,52 @@ final n = int.parse(metin);
 '''), isNot(contains('parse')));
     });
 
+    test('denetimsiz substring yakalanır; kesilen değişkenin kendi denetimi geçer', () {
+      // Boş ad: baş harf RangeError verir.
+      expect(kurallariBul('String bas(String ad) => ad.substring(0, 1);'), contains('substring'));
+      // Başka değişkenin denetimi kesileni korumaz.
+      expect(kurallariBul('final s = diger.length > 3 ? ad.substring(0, 3) : ad;'),
+          contains('substring'));
+      // Yorumdaki "denetim" sayılmaz.
+      expect(kurallariBul('''
+// ad.length en az 3
+final s = ad.substring(0, 3);
+'''), contains('substring'));
+      // Pencere dışındaki (6+ satır yukarıdaki) denetim sayılmaz.
+      expect(kurallariBul('''
+void f(String ad) {
+  if (ad.length < 3) return;
+  a();
+  b();
+  c();
+  d();
+  e();
+  final s = ad.substring(0, 3);
+}
+'''), contains('substring'));
+
+      expect(kurallariBul('final s = ad.length > 3 ? ad.substring(0, 3) : ad;'),
+          isNot(contains('substring')));
+      expect(kurallariBul('''
+String kirp(String raw, int max) {
+  if (raw.length <= max) return raw;
+  return raw.substring(0, max);
+}
+'''), isNot(contains('substring')));
+      expect(kurallariBul("final k = kod.startsWith('SC') ? kod.substring(2) : kod;"),
+          isNot(contains('substring')));
+      expect(kurallariBul('''
+void f(String t) {
+  final i = t.indexOf(': ');
+  if (i > 0) g(t.substring(i + 2));
+}
+'''), isNot(contains('substring')));
+      expect(kurallariBul('final g = DateTime.now().toIso8601String().substring(0, 10);'),
+          isNot(contains('substring')));
+      expect(kurallariBul("final s = _kod!.length == 6 ? _kod!.substring(0, 3) : '';"),
+          isNot(contains('substring')));
+    });
+
     test('susturma yalnız adı geçen kuralı susturur', () {
       expect(kurallariBul('''
 // denetim: orelse-yok — başka kural

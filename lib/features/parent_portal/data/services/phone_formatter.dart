@@ -71,9 +71,11 @@ class PhoneFormatter {
     if (raw == null || raw.trim().isEmpty) return emptyPlaceholder;
 
     final cleaned = raw.replaceAll(RegExp(r'[^0-9]'), '');
-    String bicimle(String d) =>
-        '0 (${d.substring(0, 3)}) ${d.substring(3, 6)} '
-        '${d.substring(6, 8)} ${d.substring(8, 10)}';
+    String bicimle(String d) {
+      if (d.length != _nationalLength) return d;
+      return '0 (${d.substring(0, 3)}) ${d.substring(3, 6)} '
+          '${d.substring(6, 8)} ${d.substring(8, 10)}';
+    }
 
     if (cleaned.length == 11 && cleaned.startsWith('0')) {
       return bicimle(cleaned.substring(1));

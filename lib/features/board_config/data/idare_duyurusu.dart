@@ -104,6 +104,7 @@ class IdareDuyurusu {
 
 /// Kanal kimliği: `{okulId}_{SHA-256(anahtar) ilk 16 hane}`.
 String idareKanali(String okulId, Uint8List acik) =>
+    // denetim: substring — SHA-256 onaltılık metni her zaman 64 hane.
     '${okulId}_${sha256.convert(acik).toString().substring(0, 16)}';
 
 /// Öğretmenin kayıtlı okullarının idare duyuruları.

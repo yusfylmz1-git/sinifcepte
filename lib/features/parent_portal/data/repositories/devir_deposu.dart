@@ -169,6 +169,7 @@ class DevirDeposu {
   static String yeniKod([Random? rastgele]) {
     final r = rastgele ?? Random.secure();
     final k = List.generate(8, (_) => _alfabe[r.nextInt(_alfabe.length)]).join();
+    // denetim: substring — k bir üst satırda 8 harf üretildi.
     return '${k.substring(0, 4)}-${k.substring(4)}';
   }
 

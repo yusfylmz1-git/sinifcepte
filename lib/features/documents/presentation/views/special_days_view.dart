@@ -482,6 +482,7 @@ class _SpecialDaysViewState extends ConsumerState<SpecialDaysView>
                   ),
                 ),
                 Text(
+                  // denetim: substring — ay adlarının hepsi en az 4 harf.
                   _ayAdlari[y.tarih.month].substring(0, 3),
                   style: AppFonts.outfit(
                     fontSize: 10,

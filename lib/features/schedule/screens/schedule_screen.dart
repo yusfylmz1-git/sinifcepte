@@ -294,6 +294,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
+                            // denetim: substring — _weekDays sabit, en kısası "Salı".
                             day.substring(0, 3), // Pzt, Sal, Çar...
                             style: AppFonts.outfit(
                               fontSize: 12.5,
