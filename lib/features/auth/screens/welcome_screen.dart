@@ -561,7 +561,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
-                    color: gradient.colors.first.withValues(alpha: 0.4),
+                    color: gradient.colors.first.withValues(alpha: 0.4), // denetim: bos-liste — LinearGradient en az iki renk ister
                     blurRadius: 10,
                     offset: const Offset(0, 3),
                   ),

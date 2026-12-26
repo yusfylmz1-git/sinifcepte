@@ -279,7 +279,10 @@ class _SeatingPlanScreenState extends ConsumerState<SeatingPlanScreen> {
 
   /// Takas Uyarı Barı
   Widget _buildSwapNotificationBar(List<StudentModel> allStudents, bool isDark) {
-    final student = allStudents.firstWhere((s) => s.id == _selectedStudentForSwap, orElse: () => allStudents.first);
+    // Seçilen öğrenci listede yoksa (silindi) çubuk gösterilmez: eskiden
+    // ilk öğrencinin adı basılıyor, liste boşsa ekran çöküyordu.
+    final student = allStudents.where((s) => s.id == _selectedStudentForSwap).firstOrNull;
+    if (student == null) return const SizedBox.shrink();
 
     return Container(
       width: double.infinity,

@@ -1079,7 +1079,7 @@ class _WeeklyOutcomesViewState extends ConsumerState<WeeklyOutcomesView> {
   ) {
     final groupKey = '${grade}_$subjectName';
     final isExpanded = _expandedSubjectCodes.contains(groupKey);
-    final iconData = _getSubjectIcon(subjectName, items.first['subject_code'] as String? ?? '');
+    final iconData = _getSubjectIcon(subjectName, items.first['subject_code'] as String? ?? ''); // denetim: bos-liste — yalnız iki ve daha çok yayınevli derste çağrılır
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),

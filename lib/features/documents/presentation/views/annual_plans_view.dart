@@ -82,7 +82,7 @@ class _AnnualPlansViewState extends ConsumerState<AnnualPlansView> {
     }
 
     final siniflar = kademe == 0 ? [1, 2, 3, 4] : (kademe == 1 ? [5, 6, 7, 8] : [9, 10, 11, 12]);
-    int secilecekSinif = siniflar.first;
+    int secilecekSinif = siniflar.first; // denetim: bos-liste — sabit, dolu kademe listesi
 
     if (classes.isNotEmpty) {
       final kademedekiSiniflar = classes
@@ -120,7 +120,7 @@ class _AnnualPlansViewState extends ConsumerState<AnnualPlansView> {
     if (_kademeIndex == index) return;
     setState(() {
       _kademeIndex = index;
-      _seciliSinif = _kademeSiniflari.first;
+      _seciliSinif = _kademeSiniflari.first; // denetim: bos-liste — _kademeSiniflari her dalda dolu liste döner
       _seciliDersKodu = null;
       _seciliDersAdi = null;
       _seciliYayinci = null;
@@ -190,7 +190,7 @@ class _AnnualPlansViewState extends ConsumerState<AnnualPlansView> {
             }
           }
 
-          final secilenDers = eslesenDers ?? dersler.first;
+          final secilenDers = eslesenDers ?? dersler.first; // denetim: bos-liste — if (dersler.isNotEmpty) bloğunun içinde
           _seciliDersKodu = secilenDers['subject_code'] as String?;
           _seciliDersAdi = secilenDers['subject_name'] as String?;
           _seciliYayinci = secilenDers['publisher'] as String?;

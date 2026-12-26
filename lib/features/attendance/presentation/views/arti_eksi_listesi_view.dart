@@ -135,7 +135,7 @@ class _ArtiEksiListesiViewState extends ConsumerState<ArtiEksiListesiView> {
                 const ButtonSegment(value: true, label: Text('Tüm yıl')),
               ],
               selected: {_tumYil},
-              onSelectionChanged: (s) => setState(() => _tumYil = s.first),
+              onSelectionChanged: (s) => setState(() => _tumYil = s.first), // denetim: bos-liste — SegmentedButton boş seçime izin vermez
             ),
           ),
           Padding(

@@ -385,6 +385,60 @@ void f() {
       expect(kurallariBul('final esit = a[0]!= b;'), isNot(contains('zorla-harita')));
     });
 
+    test('denetimsiz .first/.reduce yakalanır; alıcının kendi denetimi geçer', () {
+      expect(kurallariBul('final a = liste.first;'), contains('bos-liste'));
+      expect(kurallariBul('final t = sayilar.reduce((a, b) => a + b);'), contains('bos-liste'));
+      // Null denetimi boşluğu denetlemez.
+      expect(kurallariBul('final a = liste != null ? liste.first : 0;'), contains('bos-liste'));
+      // Aynı nesnenin başka alanının denetimi korumaz.
+      expect(kurallariBul('''
+void f() {
+  if (widget.notlar.isEmpty) return;
+  g(widget.cocuklar.first);
+}
+'''), contains('bos-liste'));
+      // where süzer, boşaltabilir: tabandaki denetim yetmez.
+      expect(kurallariBul('''
+void f() {
+  if (liste.isEmpty) return;
+  g(liste.where((x) => x > 0).first);
+}
+'''), contains('bos-liste'));
+      // Yorumdaki denetim sayılmaz.
+      expect(kurallariBul('''
+// liste.isNotEmpty her zaman
+final a = liste.first;
+'''), contains('bos-liste'));
+      // Pencere dışındaki (16+ satır yukarıdaki) denetim sayılmaz.
+      expect(kurallariBul('''
+void f() {
+  if (liste.isEmpty) return;
+${List.generate(15, (i) => '  a$i();').join('\n')}
+  g(liste.first);
+}
+'''), contains('bos-liste'));
+
+      expect(kurallariBul('final a = liste.isEmpty ? 0 : liste.first;'), isNot(contains('bos-liste')));
+      expect(kurallariBul('''
+void f() {
+  if (widget.cocuklar.isEmpty) return;
+  g(widget.cocuklar.first);
+}
+'''), isNot(contains('bos-liste')));
+      // map/entries öğe sayısını korur: tabandaki denetim yeter.
+      expect(kurallariBul('''
+int f(List<int> l) {
+  if (l.isEmpty) return 0;
+  return l.map((x) => x * 2).reduce(max);
+}
+'''), isNot(contains('bos-liste')));
+      expect(kurallariBul("final b = ad.isNotEmpty ? ad.characters.first : '?';"),
+          isNot(contains('bos-liste')));
+      expect(kurallariBul('final m = [1, a.length, b.length].reduce(max);'), isNot(contains('bos-liste')));
+      expect(kurallariBul("final s = metin.split(',').first;"), isNot(contains('bos-liste')));
+      expect(kurallariBul('final y = liste.firstOrNull;'), isNot(contains('bos-liste')));
+    });
+
     test('susturma yalnız adı geçen kuralı susturur', () {
       expect(kurallariBul('''
 // denetim: orelse-yok — başka kural

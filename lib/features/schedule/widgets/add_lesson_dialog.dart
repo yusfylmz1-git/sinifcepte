@@ -100,7 +100,7 @@ class _AddLessonDialogState extends State<AddLessonDialog> {
     } else {
       _selectedDay = widget.initialDay;
       _selectedLessonHourIndex = widget.initialLessonIndex;
-      _selectedColor = _palette.first;
+      _selectedColor = _palette.first; // denetim: bos-liste — _palette sabit, dolu liste
 
       // Eğer kayıtlı sınıflar varsa ilkini otomatik öner
       if (widget.availableClasses.isNotEmpty) {

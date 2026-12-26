@@ -84,7 +84,7 @@ class PdfStudentParser {
           groupedRows.add([line]);
         } else {
           final lastRow = groupedRows.last;
-          if ((lastRow.first.bounds.top - line.bounds.top).abs() <= yTolerance) {
+          if ((lastRow.first.bounds.top - line.bounds.top).abs() <= yTolerance) { // denetim: bos-liste — her satır grubu bir satırla kurulur, boş olmaz
             lastRow.add(line);
           } else {
             groupedRows.add([line]);

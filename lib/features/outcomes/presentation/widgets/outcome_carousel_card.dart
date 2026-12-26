@@ -1111,7 +1111,7 @@ class _OutcomeDescription extends StatelessWidget {
 
   Widget _buildParts(List<OutcomePart> usable, Color bodyColor) {
     final accent = isDark ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8);
-    final lead = usable.first.lead;
+    final lead = usable.first.lead; // denetim: bos-liste — tek çağıran usable.isNotEmpty denetliyor
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

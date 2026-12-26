@@ -56,7 +56,7 @@ class GeriYuklemeEkraniState extends ConsumerState<GeriYuklemeEkrani> {
       // içerikten anlaşılır.
       type: FileType.any,
     );
-    final yol = secim?.files.single.path;
+    final yol = secim?.files.firstOrNull?.path;
     if (yol != null) await incele(yol);
   }
 

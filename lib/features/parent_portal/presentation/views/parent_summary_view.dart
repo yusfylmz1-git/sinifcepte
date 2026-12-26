@@ -298,7 +298,7 @@ class _Avatar extends StatelessWidget {
     final parts = name.trim().split(RegExp(r'\s+'));
     if (parts.isEmpty || parts.first.isEmpty) return '?';
     if (parts.length == 1) return parts.first.characters.first.toUpperTr();
-    return (parts.first.characters.first + parts.last.characters.first)
+    return (parts.first.characters.first + parts.last.characters.first) // denetim: bos-liste — trim ve boşlukla bölme boş parça bırakmaz
         .toUpperTr();
   }
 

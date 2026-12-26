@@ -304,7 +304,7 @@ class SpecialDayPdfGenerator {
     for (final k in havuz) {
       if (k.duzey == 'hepsi') return k;
     }
-    return havuz.first;
+    return havuz.first; // denetim: bos-liste — tek çağıran konusmalar.isNotEmpty denetliyor
   }
 
   /// Havuzdan tören planına girecek şiir — [_duzeyeGore] ile aynı ölçüt.
@@ -315,7 +315,7 @@ class SpecialDayPdfGenerator {
     for (final s in havuz) {
       if (s.duzey == 'hepsi') return s;
     }
-    return havuz.first;
+    return havuz.first; // denetim: bos-liste — tek çağıran siirler.isNotEmpty denetliyor
   }
 
   /// "Havuzda başka seçenek var" notu.

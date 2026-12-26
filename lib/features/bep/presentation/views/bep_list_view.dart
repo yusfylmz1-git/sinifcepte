@@ -115,7 +115,7 @@ class _BepListViewState extends ConsumerState<BepListView> {
       if (!track.grades.contains(grade)) {
         grade = track.grades.contains(_classGradeHint)
             ? _classGradeHint
-            : track.grades.first;
+            : track.grades.first; // denetim: bos-liste — usesCurriculum = grades.isNotEmpty
       }
     } else {
       grade = 0;
@@ -251,7 +251,7 @@ class _BepListViewState extends ConsumerState<BepListView> {
                           if (v.usesCurriculum) {
                             grade = v.grades.contains(_classGradeHint)
                                 ? _classGradeHint
-                                : v.grades.first;
+                                : v.grades.first; // denetim: bos-liste — usesCurriculum = grades.isNotEmpty
                           } else {
                             grade = 0;
                           }
@@ -265,7 +265,7 @@ class _BepListViewState extends ConsumerState<BepListView> {
                       const SizedBox(height: 10),
                       DropdownButtonFormField<int>(
                         key: ValueKey('g-$grade-${track.id}'),
-                        initialValue: track.grades.contains(grade) ? grade : track.grades.first,
+                        initialValue: track.grades.contains(grade) ? grade : track.grades.first, // denetim: bos-liste — if (track.usesCurriculum) içinde; usesCurriculum = grades.isNotEmpty
                         isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'Sınıf seviyesi *',
@@ -308,7 +308,7 @@ class _BepListViewState extends ConsumerState<BepListView> {
                         setLocal(() {
                           selected = items.firstWhere(
                             (s) => s['subject_code'] == code,
-                            orElse: () => items.first,
+                            orElse: () => items.first, // denetim: bos-liste — açılır liste yalnız items içinden seçim bildirir
                           );
                         });
                         // Ders degisti: gecen yil bu derste plan var

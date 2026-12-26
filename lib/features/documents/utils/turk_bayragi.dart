@@ -83,7 +83,7 @@ class TurkBayragi {
     const g = 800.0;
     String s(double v) => (v * g).toStringAsFixed(3);
     final kose = yildizKoseleri();
-    final yol = StringBuffer('M${s(kose.first.$1)} ${s(kose.first.$2)}');
+    final yol = StringBuffer('M${s(kose.first.$1)} ${s(kose.first.$2)}'); // denetim: bos-liste — yildizKoseleri her zaman 10 köşe döner
     for (final k in kose.skip(1)) {
       yol.write(' L${s(k.$1)} ${s(k.$2)}');
     }

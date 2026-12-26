@@ -51,8 +51,8 @@ String veliAdi(String metin) {
 String basHarfler(String ad) {
   final p = ad.trim().split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
   if (p.isEmpty) return '?';
-  final ilk = p.first.characters.first;
-  final son = p.length > 1 ? p.last.characters.first : '';
+  final ilk = p.first.characters.first; // denetim: bos-liste — boş parçalar süzüldü ve liste denetlendi
+  final son = p.length > 1 ? p.last.characters.first : ''; // denetim: bos-liste — boş parçalar süzüldü
   return (ilk + son).toUpperTr();
 }
 

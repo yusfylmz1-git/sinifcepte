@@ -2224,7 +2224,7 @@ class DatabaseHelper {
       });
 
       final created = await db.query('quiz_cizelgeleri', where: 'id = ?', whereArgs: [newId]);
-      return created.first;
+      return created.first; // denetim: bos-liste — az önce eklenen satır kendi kimliğiyle okunuyor; ayrıca try içinde
     } catch (e, stackTrace) {
       debugPrint('DatabaseHelper.getOrCreateQuizCizelge error: $e\n$stackTrace');
       return {};

@@ -557,8 +557,8 @@ class _ParentTeacherChatModalState
   static String _basHarfler(String ad) {
     final parcalar = ad.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
     if (parcalar.isEmpty) return '?';
-    final ilk = parcalar.first.characters.first;
-    final son = parcalar.length > 1 ? parcalar.last.characters.first : '';
+    final ilk = parcalar.first.characters.first; // denetim: bos-liste — boş parçalar süzüldü ve liste denetlendi
+    final son = parcalar.length > 1 ? parcalar.last.characters.first : ''; // denetim: bos-liste — boş parçalar süzüldü
     return (ilk + son).toUpperTr();
   }
 

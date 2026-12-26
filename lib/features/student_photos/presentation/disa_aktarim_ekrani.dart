@@ -556,7 +556,7 @@ class _AlbumAyarSayfasiState extends State<_AlbumAyarSayfasi> {
                 ButtonSegment(value: 4, label: Text('4 sütun')),
               ],
               selected: {_a.sutun},
-              onSelectionChanged: (s) => setState(() => _a = _a.kopya(sutun: s.first)),
+              onSelectionChanged: (s) => setState(() => _a = _a.kopya(sutun: s.first)), // denetim: bos-liste — SegmentedButton boş seçime izin vermez
             ),
             const SizedBox(height: 8),
             SegmentedButton<AlbumOlcegi>(
@@ -564,7 +564,7 @@ class _AlbumAyarSayfasiState extends State<_AlbumAyarSayfasi> {
                 for (final o in AlbumOlcegi.values) ButtonSegment(value: o, label: Text(_olcekAdi(o))),
               ],
               selected: {_a.olcek},
-              onSelectionChanged: (s) => setState(() => _a = _a.kopya(olcek: s.first)),
+              onSelectionChanged: (s) => setState(() => _a = _a.kopya(olcek: s.first)), // denetim: bos-liste — SegmentedButton boş seçime izin vermez
             ),
             const SizedBox(height: 8),
             DropdownButtonFormField<AlbumSirasi>(

@@ -245,7 +245,7 @@ class _QuizListViewState extends ConsumerState<QuizListView> {
               ),
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<String>(
-                  value: _subjects.contains(selectedSubject) ? selectedSubject : _subjects.first,
+                  value: _subjects.contains(selectedSubject) ? selectedSubject : _subjects.first, // denetim: bos-liste — _subjects sabit, dolu liste
                   isExpanded: true,
                   icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 16),
                   items: _subjects.map((sub) {

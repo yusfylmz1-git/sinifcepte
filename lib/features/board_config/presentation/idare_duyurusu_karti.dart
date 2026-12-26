@@ -51,7 +51,7 @@ class _IdareDuyurusuKartiState extends ConsumerState<IdareDuyurusuKarti> {
           children: [
             for (final d in gosterilen) ...[
               _duyuru(d, isDark),
-              if (d != gosterilen.last) Divider(height: 14, color: isDark ? Colors.white12 : Colors.black12),
+              if (d != gosterilen.last) Divider(height: 14, color: isDark ? Colors.white12 : Colors.black12), // denetim: bos-liste — gosterilen üzerinde dönen döngünün içinde
             ],
             if (liste.length > 1)
               TextButton(

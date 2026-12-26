@@ -30,13 +30,33 @@ class ParentMessagesView extends ConsumerStatefulWidget {
 }
 
 class _ParentMessagesViewState extends ConsumerState<ParentMessagesView> {
-  late ParentLinkModel _child = widget.children.first;
+  late ParentLinkModel _child = widget.children.first; // denetim: bos-liste — kabuk boş listede bu ekranı kurmaz
   CloudStaffMember? _selected;
 
   @override
   void initState() {
     super.initState();
     _markSeen();
+  }
+
+  /// Liste yenilenince (aşağı çekme, kapanan bağ denetimi) seçili çocuk
+  /// yeni kayıtla değiştirilir. Eski kayıt eski sınıfın kimliğini taşır:
+  /// öğrenci şube değiştirdiyse veli eski sınıfın öğretmenlerini görür,
+  /// yazdığı mesaj eski sınıfın kutusuna düşerdi. Bağı kapanan çocuk
+  /// listeden çıktıysa ilk çocuğa geçilir.
+  @override
+  void didUpdateWidget(covariant ParentMessagesView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.children.isEmpty) return;
+    final yeni = widget.children
+            .where((c) => c.studentCloudId == _child.studentCloudId)
+            .firstOrNull ??
+        widget.children.first;
+    if (yeni.studentCloudId != _child.studentCloudId ||
+        yeni.classCloudId != _child.classCloudId) {
+      _selected = null;
+    }
+    _child = yeni;
   }
 
   /// Mesajlar sekmesi acildiginda rozet sifirlanir.
@@ -297,7 +317,7 @@ class _TeacherList extends StatelessWidget {
     final parts = name.trim().split(RegExp(r'\s+'));
     if (parts.isEmpty || parts.first.isEmpty) return '?';
     if (parts.length == 1) return parts.first.characters.first.toUpperTr();
-    return (parts.first.characters.first + parts.last.characters.first)
+    return (parts.first.characters.first + parts.last.characters.first) // denetim: bos-liste — trim ve boşlukla bölme boş parça bırakmaz
         .toUpperTr();
   }
 }

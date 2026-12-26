@@ -23,7 +23,7 @@ class ParentProfileView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final parent = children.first;
+    final parent = children.first; // denetim: bos-liste — kabuk boş listede bu ekranı kurmaz
 
     return Column(
       children: [

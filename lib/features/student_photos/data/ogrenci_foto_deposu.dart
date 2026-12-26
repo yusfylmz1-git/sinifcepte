@@ -531,7 +531,7 @@ class OgrenciFotoDeposu {
         if (ogrDizini is! Directory) continue;
         await for (final fotoDizini in ogrDizini.list(followLinks: false)) {
           if (fotoDizini is! Directory) continue;
-          final fotoId = fotoDizini.uri.pathSegments.where((s) => s.isNotEmpty).last;
+          final fotoId = fotoDizini.uri.pathSegments.where((s) => s.isNotEmpty).last; // denetim: bos-liste — klasör üç düzey derinde; son dolu parça klasör adı
           final yas = simdi.difference((await fotoDizini.stat()).modified);
           if (yas < artikYasi) continue;
           if (!bilinenIdler.contains(fotoId)) {

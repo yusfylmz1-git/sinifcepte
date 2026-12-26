@@ -98,10 +98,13 @@ const List<Kural> kurallar = [
   ),
   Kural(
     'bos-liste',
-    Derece.inceleme,
+    Derece.kapi,
     '.first/.last/.single/.reduce denetimsiz',
-    'Liste boşsa "Bad state: No element". Yakında isEmpty/length denetimi '
-        'görülmeyen kullanımlar.',
+    'Liste boşsa "Bad state: No element". Üstteki 15 satırda alıcının '
+        'kendisinin isEmpty/isNotEmpty/length denetimi görülmeyen '
+        'kullanımlar. 26 Aralık 2026: 29 yer incelendi, hiçbiri boş listeyle '
+        'çökmüyordu; veli mesaj ekranı liste yenilenince eski çocukta '
+        '(eski sınıfta) kalıyordu, düzeltildi.',
   ),
   Kural(
     'parse',
@@ -965,6 +968,14 @@ class _Tarayici {
       if (!reduce && _m(i + 2) == '(') continue;
       final alici = _alici(i);
       if (alici.isEmpty) continue;
+      // Yazılı liste sabiti (`[a, b].reduce`): öğeleri gözle görülür.
+      if (j[i - 1].m == ']') {
+        final ac = _es[i - 1];
+        final once = ac == null ? '' : _m(ac - 1);
+        if (!_kimlikDeseni.hasMatch(once) && once != ')' && once != ']') {
+          continue;
+        }
+      }
       // split() hiçbir zaman boş liste vermez (boş metinde bile `['']`).
       if (alici.endsWith('split()')) continue;
       if (_bosDenetimiVar(alici, j[i].konum)) continue;
@@ -1007,16 +1018,55 @@ class _Tarayici {
     return parca.join('.').replaceAll('.()', '()').replaceAll('.[]', '[]');
   }
 
+  static const _bosPencere = 15;
+
+  /// Alıcının KENDİSİ üstteki [_bosPencere] satırda boşluğa karşı
+  /// denetlenmiş mi (`a.b.isEmpty`, `a.b.isNotEmpty`, `a.b.length`)?
+  ///
+  /// Eskiden yalnız ilk parçaya bakılıyordu: `widget.children.first`
+  /// için `widget.` ile başlayan herhangi bir denetim yetiyordu. Null
+  /// denetimi de sayılıyordu; null olmayan liste boş olabilir.
   bool _bosDenetimiVar(String alici, int konum) {
-    final temel = alici.split('.').first.replaceAll(RegExp(r'[\[\]()]'), '');
     final satir = k.satirNo(konum);
-    final basSatir = satir > 15 ? satir - 15 : 1;
+    final basSatir = satir > _bosPencere ? satir - _bosPencere : 1;
     final pencere = k.kod.substring(k.satirBaslari[basSatir - 1], konum + 1);
-    final t = RegExp.escape(temel);
-    return RegExp(
-      '\\b$t\\b[^;{}]*\\.\\s*(isEmpty|isNotEmpty|length)|'
-      '\\b$t\\b\\s*(==|!=)\\s*null',
-    ).hasMatch(pencere);
+    for (final aday in _bosAdaylari(alici)) {
+      final yol = aday
+          .split('.')
+          .map((p) => RegExp.escape(p)
+              .replaceAll(r'\(\)', r'\([^)\n]*\)')
+              .replaceAll(r'\[\]', r'\[[^\]\n]*\]'))
+          .join(r'\s*[?!]?\.\s*');
+      if (RegExp(
+        '(?<![A-Za-z0-9_\$.])$yol\\s*[!?]?\\.\\s*(isEmpty|isNotEmpty|length)\\b',
+      ).hasMatch(pencere)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Öğe sayısını değiştirmeyen dönüşümler: `liste.map(f).reduce` için
+  /// `liste`nin denetimi yeter. `where` süzer, boşaltabilir; burada yok.
+  static const _sayiKoruyan = {
+    'map()',
+    'toList()',
+    'entries',
+    'values',
+    'keys',
+    'characters',
+    'reversed',
+    'cast()',
+  };
+
+  /// [alici] ve sondaki sayı koruyan parçaları atılmış halleri.
+  static Iterable<String> _bosAdaylari(String alici) sync* {
+    var parcalar = alici.split('.');
+    yield alici;
+    while (parcalar.length > 1 && _sayiKoruyan.contains(parcalar.last)) {
+      parcalar = parcalar.sublist(0, parcalar.length - 1);
+      yield parcalar.join('.');
+    }
   }
 
   // -- parse ----------------------------------------------------------------
