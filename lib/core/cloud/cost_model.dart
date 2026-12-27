@@ -1,3 +1,5 @@
+// denetim-dosya: olu-dosya — uygulama kullanmaz; yayın kararı için maliyet
+// hesabı, test/cost_model_test.dart ölçülen işlem sayılarıyla sınar.
 /// Firestore maliyet projeksiyonu.
 ///
 /// Yayın kararı için "kaç öğretmende ücretsiz katman aşılır" sorusunun

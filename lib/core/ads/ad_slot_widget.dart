@@ -1,3 +1,5 @@
+// denetim-dosya: olu-dosya — reklam yer tutucusu; reklam kararı (DEG-8)
+// verilene kadar hiçbir ekrana konmadı.
 import 'package:flutter/material.dart';
 import 'ad_gate.dart';
 
