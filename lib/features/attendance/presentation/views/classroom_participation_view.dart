@@ -16,6 +16,7 @@ import 'class_lesson_history_view.dart';
 import '../widgets/random_student_picker_modal.dart';
 import '../widgets/participation_cumulative_reports_modal.dart';
 import '../../../schedule/utils/gunun_akisi.dart';
+import '../../../../core/theme/cercevesiz_girdi.dart';
 
 /// SınıfCepte - Ultra Sade & Hızlı Ders İçi Katılım Hub
 class ClassroomParticipationView extends ConsumerStatefulWidget {
@@ -751,7 +752,7 @@ class _ClassroomParticipationViewState
                             border: InputBorder.none,
                             isDense: true,
                             contentPadding: EdgeInsets.zero,
-                          ),
+                          ).cercevesiz(),
                         ),
                       ),
                       if (_searchQuery.isNotEmpty)

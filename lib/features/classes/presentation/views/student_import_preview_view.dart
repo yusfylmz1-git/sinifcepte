@@ -18,6 +18,7 @@ import '../../../auth_profile/providers/teacher_profile_provider.dart';
 import '../widgets/student_document_browser_sheet.dart';
 import '../widgets/student_import_source_sheet.dart';
 import '../../../../core/support/hata_metni.dart';
+import '../../../../core/theme/cercevesiz_girdi.dart';
 
 /// SınıfCepte - Akıllı Öğrenci İçe Aktarma ve Önizleme Ekranı (PDF + Excel)
 /// Profesyonel (UI-UX MAX) Tasarım
@@ -1268,7 +1269,7 @@ class _StudentImportPreviewViewState extends ConsumerState<StudentImportPreviewV
                               keyboardType: TextInputType.number,
                               textAlign: TextAlign.center,
                               style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                              decoration: const InputDecoration(isDense: true, border: InputBorder.none, contentPadding: EdgeInsets.symmetric(vertical: 4)),
+                              decoration: const InputDecoration(isDense: true, border: InputBorder.none, contentPadding: EdgeInsets.symmetric(vertical: 4)).cercevesiz(),
                               onChanged: (v) => draft.schoolNumber = int.tryParse(v) ?? draft.schoolNumber,
                             ),
                           ),
@@ -1290,7 +1291,7 @@ class _StudentImportPreviewViewState extends ConsumerState<StudentImportPreviewV
                                   border: InputBorder.none,
                                   contentPadding: EdgeInsets.symmetric(vertical: 4, horizontal: 8),
                                   hintText: 'Ad',
-                                ),
+                                ).cercevesiz(),
                                 onChanged: (v) => draft.firstName = v,
                               ),
                             ),
@@ -1313,7 +1314,7 @@ class _StudentImportPreviewViewState extends ConsumerState<StudentImportPreviewV
                                   border: InputBorder.none,
                                   contentPadding: EdgeInsets.symmetric(vertical: 4, horizontal: 8),
                                   hintText: 'Soyad',
-                                ),
+                                ).cercevesiz(),
                                 onChanged: (v) => draft.lastName = v,
                               ),
                             ),

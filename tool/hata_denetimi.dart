@@ -189,6 +189,16 @@ const List<Kural> kurallar = [
         'Sınıflarım\'dan eklenen sınıflar PDF\'lere "2025-2026" basıyordu. '
         'Yıllık tablo (MEB takvimi) gerekçeyle susturulur.',
   ),
+  Kural(
+    'cift-cerceve',
+    Derece.kapi,
+    '`border: InputBorder.none` temanın çerçevesini kaldırmıyor',
+    'Temadaki enabledBorder/focusedBorder ve gri zemin yerinde kalır; alan '
+        'kendi yuvarlak kutusundaysa iç içe iki çerçeve görünür (27 Aralık '
+        '2026, veli sohbetinin yazma kutusu + 11 arama kutusu). '
+        '`InputDecoration(...).cercevesiz()` kullan ya da enabledBorder\'ı '
+        'açıkça ver.',
+  ),
 ];
 
 class Bulgu {
@@ -580,6 +590,7 @@ class _Tarayici {
     _zorlaHarita();
     _substring();
     _zamanBombasi();
+    _ciftCerceve();
   }
 
   // -- await-setstate / await-state ----------------------------------------
@@ -1376,6 +1387,43 @@ class _Tarayici {
     }
     for (final konum in konumlar) {
       _ekleKonum('zaman-bombasi', konum);
+    }
+  }
+
+  // -- cift-cerceve ---------------------------------------------------------
+
+  /// `InputDecoration(... border: InputBorder.none ...)`: enabledBorder
+  /// verilmemişse ve ardından `.cercevesiz()` gelmiyorsa bulgu.
+  void _ciftCerceve() {
+    for (var i = 0; i < j.length - 1; i++) {
+      if (j[i].m != 'InputDecoration' || _m(i + 1) != '(') continue;
+      final ac = i + 1;
+      final kapa = _es[ac];
+      if (kapa == null) continue;
+      if (_m(kapa + 1) == '.' && _m(kapa + 2) == 'cercevesiz') continue;
+      // Yalnız bu çağrının kendi adlı bağımsız değişkenleri (iç içe
+      // parantezlerdeki `border:` başka bir nesnenindir).
+      int? hiclik;
+      var etkinCerceve = false;
+      var x = ac + 1;
+      while (x < kapa) {
+        final m = j[x].m;
+        if ((m == '(' || m == '[' || m == '{') && _es[x] != null) {
+          x = _es[x]! + 1;
+          continue;
+        }
+        if (_m(x + 1) == ':' && (x == ac + 1 || _m(x - 1) == ',')) {
+          if (m == 'enabledBorder') etkinCerceve = true;
+          if (m == 'border' &&
+              _m(x + 2) == 'InputBorder' &&
+              _m(x + 3) == '.' &&
+              _m(x + 4) == 'none') {
+            hiclik = x;
+          }
+        }
+        x++;
+      }
+      if (hiclik != null && !etkinCerceve) _ekle('cift-cerceve', hiclik);
     }
   }
 }

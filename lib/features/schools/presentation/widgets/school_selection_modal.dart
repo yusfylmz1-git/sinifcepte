@@ -9,6 +9,7 @@ import '../../data/models/school_types.dart';
 import '../../providers/school_selector_provider.dart';
 import '../../../../core/utils/turkish_text.dart';
 import '../../../../core/widgets/pencere_denetleyicileri.dart';
+import '../../../../core/theme/cercevesiz_girdi.dart';
 
 /// SınıfCepte - MEB 81 İl ve Okul Seçim Modalı (UI-UX-MAX & Zero-Overflow)
 class SchoolSelectionModal extends ConsumerStatefulWidget {
@@ -314,7 +315,7 @@ class _SchoolSelectionModalState extends ConsumerState<SchoolSelectionModal> {
                       : null,
                   border: InputBorder.none,
                   contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                ),
+                ).cercevesiz(),
                 onChanged: (val) {
                   _debounce?.cancel();
                   _debounce = Timer(const Duration(milliseconds: 150), () {

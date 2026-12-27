@@ -14,6 +14,7 @@ import '../../providers/classroom_participation_provider.dart';
 import '../../utils/participation_cumulative_pdf_generator.dart';
 import '../../utils/participation_whatsapp_helper.dart';
 import '../../../../core/utils/turkish_text.dart';
+import '../../../../core/theme/cercevesiz_girdi.dart';
 
 enum StudentMeetingFilter { all, needsAttention, successful }
 
@@ -908,7 +909,7 @@ class _ParticipationCumulativeReportsModalState
                     : null,
                 border: InputBorder.none,
                 contentPadding: const EdgeInsets.symmetric(vertical: 8),
-              ),
+              ).cercevesiz(),
               onChanged: (val) {
                 setState(() => _studentSearchQuery = val.trim());
               },

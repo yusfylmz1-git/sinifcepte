@@ -26,6 +26,7 @@ import '../presentation/widgets/sinif_seridi.dart';
 import '../utils/classroom_documents_pdf_generator.dart';
 import '../../../core/utils/name_formatter.dart';
 import '../../../core/support/hata_metni.dart';
+import '../../../core/theme/cercevesiz_girdi.dart';
 
 /// Sınıf sayfası: öğrenci listesi ve üstte sınıfın işleri.
 ///
@@ -242,7 +243,7 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
                             prefixIcon: Icon(Icons.search_rounded, size: 20, color: isDark ? Colors.white54 : Colors.black54),
                             border: InputBorder.none,
                             contentPadding: const EdgeInsets.symmetric(vertical: 11),
-                          ),
+                          ).cercevesiz(),
                         ),
                       ),
                     ),

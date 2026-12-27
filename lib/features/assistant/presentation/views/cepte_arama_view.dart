@@ -22,6 +22,7 @@ import '../../data/cepte_katalog.dart';
 import '../../data/cepte_niyet.dart';
 import '../../providers/cepte_provider.dart';
 import '../cepte_hedef_acici.dart';
+import '../../../../core/theme/cercevesiz_girdi.dart';
 
 /// Cepte: yazdıkça uygulamanın her yerini bulan arama.
 ///
@@ -294,7 +295,7 @@ class _CepteAramaViewState extends ConsumerState<CepteAramaView> {
                     icon: const Icon(Icons.close_rounded),
                     onPressed: () => _yaz(''),
                   ),
-          ),
+          ).cercevesiz(),
         ),
       ),
       body: SafeArea(

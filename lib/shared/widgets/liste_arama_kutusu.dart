@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/turkish_text.dart';
+import '../../core/theme/cercevesiz_girdi.dart';
 
 /// Listelerin üstündeki arama kutusu.
 ///
@@ -77,7 +78,7 @@ class _ListeAramaKutusuState extends State<ListeAramaKutusu> {
           suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 40),
           border: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(vertical: 11),
-        ),
+        ).cercevesiz(),
       ),
     );
   }

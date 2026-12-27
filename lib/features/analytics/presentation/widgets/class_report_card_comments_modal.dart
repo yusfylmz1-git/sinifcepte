@@ -9,6 +9,7 @@ import '../../../attendance/providers/classroom_participation_provider.dart';
 import '../../providers/smart_comment_generator_provider.dart';
 import '../../../../core/utils/search_debouncer.dart';
 import '../../../../core/utils/turkish_text.dart';
+import '../../../../core/theme/cercevesiz_girdi.dart';
 
 enum CommentFilterStatus { all, excellent, good, needsSupport }
 
@@ -630,7 +631,7 @@ class _ClassReportCardCommentsModalState
                     : null,
                 border: InputBorder.none,
                 contentPadding: const EdgeInsets.symmetric(vertical: 8),
-              ),
+              ).cercevesiz(),
               onChanged: (val) => _searchDebouncer.run(() {
                 if (!mounted) return;
                 setState(() => _searchQuery = val.trim());

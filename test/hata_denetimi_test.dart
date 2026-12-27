@@ -563,6 +563,36 @@ const t = {2026: '2026-09-14'};
 '''), isNot(contains(z)));
     });
 
+    test('cift-cerceve: border none tek başına; enabledBorder ya da .cercevesiz() geçer', () {
+      const c = 'cift-cerceve';
+      // Yakalanmalı
+      expect(kurallariBul('''
+final d = InputDecoration(hintText: 'Mesaj', border: InputBorder.none);
+'''), contains(c));
+      expect(kurallariBul('''
+final d = const InputDecoration(isDense: true, border: InputBorder.none, contentPadding: EdgeInsets.zero);
+'''), contains(c));
+      expect(kurallariBul('''
+final d = InputDecoration(
+  border: InputBorder.none,
+  focusedBorder: InputBorder.none,
+);
+'''), contains(c), reason: 'enabledBorder yoksa temanınki görünür');
+      // Geçmeli
+      expect(kurallariBul('''
+final d = InputDecoration(hintText: 'Mesaj', border: InputBorder.none).cercevesiz();
+'''), isNot(contains(c)));
+      expect(kurallariBul('''
+final d = InputDecoration(border: InputBorder.none, enabledBorder: InputBorder.none);
+'''), isNot(contains(c)));
+      expect(kurallariBul('''
+final d = InputDecoration(prefixIcon: Kutu(border: InputBorder.none), hintText: 'x');
+'''), isNot(contains(c)), reason: 'iç içe nesnenin border alanı alanın çerçevesi değil');
+      expect(kurallariBul('''
+final d = InputDecoration(border: OutlineInputBorder());
+'''), isNot(contains(c)));
+    });
+
     test('susturma yalnız adı geçen kuralı susturur', () {
       expect(kurallariBul('''
 // denetim: orelse-yok — başka kural

@@ -21,6 +21,7 @@ import '../../../auth_profile/data/services/teacher_identity.dart';
 import '../../../../core/utils/search_debouncer.dart';
 import '../../../../core/utils/turkish_text.dart';
 import '../../../../core/support/hata_metni.dart';
+import '../../../../core/theme/cercevesiz_girdi.dart';
 
 /// SınıfCepte - Sınıf Düzeyinde Veli Referans Kodları Tek Liste Modalı & Ekranı
 class ClassReferenceCodesModal extends ConsumerStatefulWidget {
@@ -878,7 +879,7 @@ class _ClassReferenceCodesModalState extends ConsumerState<ClassReferenceCodesMo
                             : null,
                         border: InputBorder.none,
                         contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                      ),
+                      ).cercevesiz(),
                       style: const TextStyle(fontSize: 13),
                     ),
                   ),
