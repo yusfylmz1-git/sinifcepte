@@ -16,6 +16,7 @@ import '../../data/bep_subject_codes.dart';
 import '../../data/models/bep_models.dart';
 import '../../data/repositories/bep_repository.dart';
 import 'bep_plan_view.dart';
+import '../../../../core/widgets/pencere_denetleyicileri.dart';
 
 class BepListView extends ConsumerStatefulWidget {
   final ClassModel classModel;
@@ -182,7 +183,7 @@ class _BepListViewState extends ConsumerState<BepListView> {
 
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) {
+      builder: (ctx) => PencereDenetleyicileri(denetleyiciler: [schoolCtrl], child: Builder(builder: (_) {
         return StatefulBuilder(
           builder: (ctx, setLocal) {
             Future<void> reloadItems() async {
@@ -418,10 +419,9 @@ class _BepListViewState extends ConsumerState<BepListView> {
             );
           },
         );
-      },
+      })),
     );
     final schoolName = schoolCtrl.text.trim();
-    schoolCtrl.dispose();
     if (ok != true || student.id == null) return;
 
     final plan = await _repo.createPlan(

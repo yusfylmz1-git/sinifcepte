@@ -7,6 +7,7 @@ import '../../data/models/club_model.dart';
 import '../../providers/club_provider.dart';
 import '../screens/clubs_hub_screen.dart' show temaIkonu, temaRengi;
 import '../../../../core/utils/turkish_text.dart';
+import '../../../../core/widgets/pencere_denetleyicileri.dart';
 
 /// EK-4 çizelgesinden kulüp seçme sayfası.
 ///
@@ -526,7 +527,7 @@ class _ClubCatalogSheetState extends ConsumerState<ClubCatalogSheet> {
 
     final ad = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => PencereDenetleyicileri(denetleyiciler: [kontrol], child: AlertDialog(
         backgroundColor: isDark ? AppColors.darkCardBackground : Colors.white,
         shape:
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -590,10 +591,9 @@ class _ClubCatalogSheetState extends ConsumerState<ClubCatalogSheet> {
             ),
           ),
         ],
-      ),
+      )),
     );
 
-    kontrol.dispose();
     if (ad == null) return;
 
     // Kulüp adı serbest metin; yalnızca boşluk sadeleştirilir.

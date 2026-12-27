@@ -22,6 +22,7 @@ import '../../../classes/providers/class_provider.dart';
 import '../../../parent_portal/providers/cloud_communication_provider.dart';
 import '../../data/council_minutes.dart';
 import '../../utils/council_minutes_pdf_generator.dart';
+import '../../../../core/widgets/pencere_denetleyicileri.dart';
 
 /// Zümre / ŞÖK tutanağı: önce kısa form, sonra "hazırlandı" ekranı.
 ///
@@ -565,7 +566,7 @@ class _CouncilMinutesViewState extends ConsumerState<CouncilMinutesView> {
     };
     final yeni = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => PencereDenetleyicileri(denetleyiciler: [ctrl], child: AlertDialog(
         title: const Text('Toplantı yeri'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -608,9 +609,8 @@ class _CouncilMinutesViewState extends ConsumerState<CouncilMinutesView> {
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Vazgeç')),
           FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Tamam')),
         ],
-      ),
+      )),
     );
-    ctrl.dispose();
     if (yeni != null && mounted) setState(() => _yer.text = yeni.trim());
   }
 
@@ -979,7 +979,7 @@ class _GundemSayfasiState extends State<_GundemSayfasi> {
     final karar = TextEditingController(text: _agenda[i].decision);
     final tamam = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => PencereDenetleyicileri(denetleyiciler: [metin, karar], child: AlertDialog(
         title: Text('Madde ${i + 1}'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -1007,11 +1007,9 @@ class _GundemSayfasiState extends State<_GundemSayfasi> {
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Kaydet')),
         ],
-      ),
+      )),
     );
     final m = metin.text, k = karar.text;
-    metin.dispose();
-    karar.dispose();
     if (tamam == true && mounted) {
       _kaydet([..._agenda]..[i] = _agenda[i].copyWith(text: m, decision: k));
     }
@@ -1087,7 +1085,7 @@ class _KatilimciSayfasiState extends State<_KatilimciSayfasi> {
     final brans = TextEditingController(text: _liste[i].branch);
     final tamam = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => PencereDenetleyicileri(denetleyiciler: [ad, brans], child: AlertDialog(
         title: const Text('Katılımcı'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(
@@ -1108,11 +1106,9 @@ class _KatilimciSayfasiState extends State<_KatilimciSayfasi> {
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Kaydet')),
         ],
-      ),
+      )),
     );
     final a = ad.text, b = brans.text;
-    ad.dispose();
-    brans.dispose();
     if (tamam == true && mounted) {
       setState(() => _liste = [..._liste]..[i] = _liste[i].copyWith(name: a, branch: b));
       _bildir();

@@ -9,6 +9,7 @@ import '../../providers/club_provider.dart';
 import '../../utils/club_activity_suggester.dart';
 import '../../utils/club_pdf_generator.dart';
 import '../../../../core/support/hata_metni.dart';
+import '../../../../core/widgets/pencere_denetleyicileri.dart';
 
 /// Faaliyet (yıl sonu raporu) sekmesi.
 ///
@@ -405,7 +406,7 @@ class ClubActivityEditor extends ConsumerWidget {
 
     final kaydet = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => PencereDenetleyicileri(denetleyiciler: [metinKontrol, sayiKontrol], child: AlertDialog(
         backgroundColor:
             isDark ? AppColors.darkCardBackground : Colors.white,
         title: Text(
@@ -587,14 +588,12 @@ class ClubActivityEditor extends ConsumerWidget {
             ),
           ),
         ],
-      ),
+      )),
     );
 
     final metin = metinKontrol.text.trim();
     // Sayı alanı boş ya da geçersizse 0: rapora "—" basılır.
     final sayi = int.tryParse(sayiKontrol.text.trim()) ?? 0;
-    metinKontrol.dispose();
-    sayiKontrol.dispose();
 
     if (kaydet != true) return;
 

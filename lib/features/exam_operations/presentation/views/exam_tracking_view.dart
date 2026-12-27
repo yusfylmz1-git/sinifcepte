@@ -8,6 +8,7 @@ import '../../../classes/providers/class_provider.dart';
 import '../../data/models/exam_model.dart';
 import '../../providers/exam_tracking_provider.dart';
 import '../../../../core/utils/name_formatter.dart';
+import '../../../../core/widgets/pencere_denetleyicileri.dart';
 
 /// SınıfCepte - 3/3: MEB / ÖSYM Sınav Takibi & Okulum Yazılı Sınavları (Şirin & Kompakt Tasarım)
 class ExamTrackingView extends ConsumerStatefulWidget {
@@ -652,7 +653,7 @@ class _ExamTrackingViewState extends ConsumerState<ExamTrackingView> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) {
+      builder: (ctx) => PencereDenetleyicileri(denetleyiciler: [titleController], child: Builder(builder: (_) {
         return StatefulBuilder(
           builder: (modalCtx, setModalState) {
             return Container(
@@ -1084,7 +1085,7 @@ class _ExamTrackingViewState extends ConsumerState<ExamTrackingView> {
             );
           },
         );
-      },
+      })),
     );
   }
 

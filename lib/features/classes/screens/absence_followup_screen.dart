@@ -15,6 +15,7 @@ import '../providers/absence_followup_provider.dart';
 import '../providers/student_provider.dart';
 import '../utils/classroom_documents_pdf_generator.dart';
 import '../../../core/utils/turkish_text.dart';
+import '../../../core/widgets/pencere_denetleyicileri.dart';
 
 /// Devamsız Öğrenci Takip Ekranı.
 ///
@@ -748,7 +749,7 @@ class _AbsenceFollowupScreenState extends ConsumerState<AbsenceFollowupScreen> {
     final kaydet = await ResponsiveBottomSheet.show<bool>(
       context: context,
       title: entry.fullName,
-      builder: (sheetContext, setSheetState) {
+      builder: (sheetContext, setSheetState) => PencereDenetleyicileri(denetleyiciler: [noteController], child: Builder(builder: (_) {
         final isDark = Theme.of(sheetContext).brightness == Brightness.dark;
         return Column(
           mainAxisSize: MainAxisSize.min,
@@ -816,7 +817,7 @@ class _AbsenceFollowupScreenState extends ConsumerState<AbsenceFollowupScreen> {
             ),
           ],
         );
-      },
+      })),
       bottomActionBuilder: (sheetContext, _) => SizedBox(
         width: double.infinity,
         child: FilledButton.icon(
@@ -835,7 +836,6 @@ class _AbsenceFollowupScreenState extends ConsumerState<AbsenceFollowupScreen> {
     );
 
     final metin = noteController.text.trim();
-    noteController.dispose();
 
     if (kaydet != true) return;
 

@@ -11,6 +11,7 @@ import '../../../auth_profile/data/services/teacher_identity.dart';
 import '../../../auth_profile/providers/teacher_profile_provider.dart';
 import '../../data/repositories/cloud_communication_repository.dart';
 import '../../providers/cloud_communication_provider.dart';
+import '../../../../core/widgets/pencere_denetleyicileri.dart';
 
 /// Veliler sayfasındaki "Derse giren öğretmenler" bölümü (sınıf kadrosu).
 ///
@@ -157,7 +158,7 @@ class _SinifKadrosuBolumuState extends ConsumerState<SinifKadrosuBolumu> {
 
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => PencereDenetleyicileri(denetleyiciler: [dayCtrl, timeCtrl], child: AlertDialog(
         backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(
@@ -214,7 +215,7 @@ class _SinifKadrosuBolumuState extends ConsumerState<SinifKadrosuBolumu> {
             child: const Text('Kadroya Ekle'),
           ),
         ],
-      ),
+      )),
     );
 
     if (ok != true) return null;

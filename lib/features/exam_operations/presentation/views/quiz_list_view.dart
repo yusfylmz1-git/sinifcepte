@@ -12,6 +12,7 @@ import '../../data/models/quiz_tracking_model.dart';
 import '../../data/services/score_input.dart';
 import '../../providers/quiz_tracking_provider.dart';
 import '../../../../core/support/hata_metni.dart';
+import '../../../../core/widgets/pencere_denetleyicileri.dart';
 
 /// SınıfCepte - 1/3: Quiz & Sözlü Takip Dinamik Çizelgesi (Şirin & Kompakt Tasarım)
 class QuizListView extends ConsumerStatefulWidget {
@@ -646,7 +647,7 @@ class _QuizListViewState extends ConsumerState<QuizListView> {
 
     showDialog(
       context: context,
-      builder: (ctx) {
+      builder: (ctx) => PencereDenetleyicileri(denetleyiciler: [controller], child: Builder(builder: (_) {
         return AlertDialog(
           backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -834,7 +835,7 @@ class _QuizListViewState extends ConsumerState<QuizListView> {
             ),
           ],
         );
-      },
+      })),
     );
   }
 
@@ -857,7 +858,7 @@ class _QuizListViewState extends ConsumerState<QuizListView> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) {
+      builder: (ctx) => PencereDenetleyicileri(denetleyiciler: [titleController], child: Builder(builder: (_) {
         return StatefulBuilder(
           builder: (modalCtx, setModalState) {
             return Container(
@@ -1141,7 +1142,7 @@ class _QuizListViewState extends ConsumerState<QuizListView> {
             );
           },
         );
-      },
+      })),
     );
   }
 

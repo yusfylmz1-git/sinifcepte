@@ -5,6 +5,7 @@ import '../../../../core/utils/date_formatter.dart';
 import '../../../../shared/widgets/glass_card.dart';
 import '../../data/models/curriculum_outcome_model.dart';
 import '../../providers/outcome_notes_provider.dart';
+import '../../../../core/widgets/pencere_denetleyicileri.dart';
 
 /// SınıfCepte - 39+1 Haftalık Resmî Müfredat Ders Kartı (Öğretmen Özel Notlu)
 class OutcomeCarouselCard extends ConsumerWidget {
@@ -29,7 +30,7 @@ class OutcomeCarouselCard extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) {
+      builder: (ctx) => PencereDenetleyicileri(denetleyiciler: [textController], child: Builder(builder: (_) {
         return Padding(
           padding: EdgeInsets.only(
             bottom: MediaQuery.of(ctx).viewInsets.bottom,
@@ -187,7 +188,7 @@ class OutcomeCarouselCard extends ConsumerWidget {
             ),
           ),
         );
-      },
+      })),
     );
   }
 

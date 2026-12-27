@@ -6,6 +6,7 @@ import '../../../../data/models/class_model.dart';
 import '../../../auth_profile/data/models/teacher_profile_model.dart';
 import '../../utils/classroom_documents_pdf_generator.dart';
 import '../../../../shared/screens/pdf_preview_screen.dart';
+import '../../../../core/widgets/pencere_denetleyicileri.dart';
 
 /// SınıfCepte - Sınıf Kuralları Afişi Düzenleme Modalı
 class ClassroomRulesEditorModal extends StatefulWidget {
@@ -79,7 +80,7 @@ class _ClassroomRulesEditorModalState extends State<ClassroomRulesEditorModal> {
     final controller = TextEditingController(text: _rules[index]);
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => PencereDenetleyicileri(denetleyiciler: [controller], child: AlertDialog(
         title: const Text('Kuralı Düzenle', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
         content: TextField(
           controller: controller,
@@ -101,7 +102,7 @@ class _ClassroomRulesEditorModalState extends State<ClassroomRulesEditorModal> {
             child: const Text('Kaydet', style: TextStyle(color: Colors.white)),
           ),
         ],
-      ),
+      )),
     );
   }
 

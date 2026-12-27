@@ -91,10 +91,13 @@ const List<Kural> kurallar = [
   ),
   Kural(
     'denetleyici-sizinti',
-    Derece.inceleme,
-    'TextEditingController/FocusNode/ScrollController dispose edilmiyor',
-    'Bellek sızıntısı; tek başına çökertmez. Uzun açık kalan sayfalarda '
-        'önemli.',
+    Derece.kapi,
+    'TextEditingController/FocusNode/ScrollController dispose edilmiyor ya da pencereden hemen sonra ediliyor',
+    'Hiç kapatılmayan denetleyici her açılışta bellekte kalır. `await '
+        'showDialog` sonrası hemen dispose ise kapanma animasyonunda "used '
+        'after being disposed" verir (27 Aralık 2026, widget testiyle '
+        'ölçüldü). Penceredekiler `PencereDenetleyicileri` ile sarılır: '
+        'pencere ağaçtan kalkınca kapatır. 22 açık + 10 erken kapatma düzeltildi.',
   ),
   Kural(
     'bos-liste',
@@ -934,6 +937,10 @@ class _Tarayici {
       final ad = m.group(1)!;
       final tur = m.group(2)!.replaceAll(RegExp(r'\s'), '');
       if (ad == 'final' || ad == 'var') continue;
+      final hafif = tur == 'TextEditingController' ||
+          tur == 'FocusNode' ||
+          tur == 'ScrollController';
+      if (hafif && !_alanMi(ad) && _yerelDenetleyici(ad, m.start)) continue;
       final kapatma = RegExp(
         '\\b${RegExp.escape(ad)}\\s*(\\?|!)?\\s*\\.\\s*(dispose|cancel|close)\\s*\\(',
       );
@@ -952,6 +959,71 @@ class _Tarayici {
       if (tur == 'Timer' && !_alanMi(ad)) continue;
       _ekleKonum(agir ? 'kapatilmayan' : 'denetleyici-sizinti', m.start);
     }
+  }
+
+  /// Pencere açan çağrı: `showDialog<bool>(`, `showModalBottomSheet(`,
+  /// `ResponsiveBottomSheet.show(`. `await` olsun olmasın: ardından gelen
+  /// dispose ya pencere açıkken ya da kapanma animasyonunda çalışır.
+  /// `showSnackBar` gibi pencere olmayanlar sayılmaz.
+  static final _pencereBekle = RegExp(
+    r'\b(?:(?:[A-Za-z_$][A-Za-z0-9_$]*\s*\.\s*)+show|show(?:Dialog|'
+    r'ModalBottomSheet|GeneralDialog|CupertinoDialog|CupertinoModalPopup|'
+    r'BottomSheet))\s*[<(]',
+  );
+
+  /// Yerel denetleyici: pencere sarmalayıcısına verilmiş mi, yoksa
+  /// pencere döner dönmez mi kapatılıyor? Aynı blokla sınırlı (aynı adlı
+  /// başka işlevin değişkeni karışmasın).
+  ///
+  /// Erken kapatma varsa bulgu ekler ve true döner — sarılı olsa bile
+  /// (o zaman iki kez kapatılır). Sarılıysa true (bulgu yok). İkisi de
+  /// değilse false (eski denetim sürer).
+  bool _yerelDenetleyici(String ad, int bas) {
+    final son = _blokSonu(bas);
+    final govde = k.kod.substring(bas, son);
+    final e = RegExp.escape(ad);
+    final kapat = RegExp('\\b$e\\s*[?!]?\\s*\\.\\s*dispose\\s*\\(');
+    for (final x in kapat.allMatches(govde)) {
+      if (_pencereBekle.hasMatch(govde.substring(0, x.start))) {
+        _ekleKonum('denetleyici-sizinti', bas + x.start);
+        return true;
+      }
+    }
+    if (RegExp('denetleyiciler\\s*:\\s*\\[[^\\]]*\\b$e\\b').hasMatch(govde)) {
+      return true;
+    }
+    return false;
+  }
+
+  /// [konum]u içeren en içteki `{ … }` bloğunun kapanışı.
+  int _blokSonu(int konum) {
+    final s = k.kod;
+    var d = 0;
+    var ac = -1;
+    for (var i = konum - 1; i >= 0; i--) {
+      final c = s[i];
+      if (c == '}') {
+        d++;
+      } else if (c == '{') {
+        if (d == 0) {
+          ac = i;
+          break;
+        }
+        d--;
+      }
+    }
+    if (ac < 0) return s.length;
+    d = 0;
+    for (var i = ac; i < s.length; i++) {
+      final c = s[i];
+      if (c == '{') {
+        d++;
+      } else if (c == '}') {
+        d--;
+        if (d == 0) return i;
+      }
+    }
+    return s.length;
   }
 
   /// [ad] sınıf alanı mı (alt çizgiyle başlayan ya da sınıf gövdesinde

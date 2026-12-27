@@ -12,6 +12,7 @@ import '../../../core/utils/search_debouncer.dart';
 import '../../../core/utils/turkish_text.dart';
 import '../../../core/utils/name_formatter.dart';
 import '../../../core/support/hata_metni.dart';
+import '../../../core/widgets/pencere_denetleyicileri.dart';
 
 /// Türkiye Telefon Numarası Otomatik Maskeleme Formatlayıcısı
 /// Örn: 5321234567 -> 0 (532) 123 45 67 veya 05321234567 -> 0 (532) 123 45 67
@@ -589,7 +590,7 @@ class _ParentContactsScreenState extends ConsumerState<ParentContactsScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) {
+      builder: (ctx) => PencereDenetleyicileri(denetleyiciler: [parentNameCtrl, phoneCtrl, notesCtrl, focusNode], child: Builder(builder: (_) {
         return StatefulBuilder(
           builder: (context, setModalState) {
             final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -920,7 +921,7 @@ class _ParentContactsScreenState extends ConsumerState<ParentContactsScreen> {
             );
           },
         );
-      },
+      })),
     );
   }
 
@@ -936,7 +937,7 @@ class _ParentContactsScreenState extends ConsumerState<ParentContactsScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) {
+      builder: (ctx) => PencereDenetleyicileri(denetleyiciler: [parentNameCtrl, phoneCtrl, notesCtrl], child: Builder(builder: (_) {
         return Container(
           decoration: BoxDecoration(
             color: isDark ? AppColors.darkCardBackground : Colors.white,
@@ -1088,7 +1089,7 @@ class _ParentContactsScreenState extends ConsumerState<ParentContactsScreen> {
             ),
           ),
         );
-      },
+      })),
     );
   }
 

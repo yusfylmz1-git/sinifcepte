@@ -13,6 +13,7 @@ import '../../providers/cloud_communication_provider.dart';
 import '../../providers/parent_token_provider.dart';
 import '../widgets/bildir_penceresi.dart';
 import '../widgets/veli_sohbeti_ac.dart';
+import '../../../../core/widgets/pencere_denetleyicileri.dart';
 
 /// Bir çocuğun detay ekranı.
 ///
@@ -483,7 +484,7 @@ class _TeachersTab extends ConsumerWidget {
 
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => PencereDenetleyicileri(denetleyiciler: [topicCtrl], child: AlertDialog(
         title: Text('${teacher.teacherName} · Randevu',
             style: AppFonts.outfit(fontSize: 16, fontWeight: FontWeight.bold),
         maxLines: 1,
@@ -521,7 +522,7 @@ class _TeachersTab extends ConsumerWidget {
             child: const Text('Talep Gönder'),
           ),
         ],
-      ),
+      )),
     );
 
     if (confirmed != true || !context.mounted) return;
@@ -820,7 +821,7 @@ class _NewReportButton extends ConsumerWidget {
     final ctrl = TextEditingController();
     return showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => PencereDenetleyicileri(denetleyiciler: [ctrl], child: AlertDialog(
         title: const Text('Özel Not'),
         content: TextField(
           controller: ctrl,
@@ -841,7 +842,7 @@ class _NewReportButton extends ConsumerWidget {
             child: const Text('Gönder'),
           ),
         ],
-      ),
+      )),
     );
   }
 

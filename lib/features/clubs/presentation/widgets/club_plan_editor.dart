@@ -8,6 +8,7 @@ import '../../data/models/club_model.dart';
 import '../../providers/club_provider.dart';
 import '../../utils/club_pdf_generator.dart';
 import '../../../../core/support/hata_metni.dart';
+import '../../../../core/widgets/pencere_denetleyicileri.dart';
 
 /// Yıllık çalışma planı sekmesi.
 ///
@@ -241,7 +242,7 @@ class ClubPlanEditor extends ConsumerWidget {
 
     final kaydet = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => PencereDenetleyicileri(denetleyiciler: [amacKontrol, etkinlikKontrol], child: AlertDialog(
         backgroundColor:
             isDark ? AppColors.darkCardBackground : Colors.white,
         title: Text(
@@ -289,13 +290,11 @@ class ClubPlanEditor extends ConsumerWidget {
             ),
           ),
         ],
-      ),
+      )),
     );
 
     final yeniAmac = amacKontrol.text.trim();
     final yeniEtkinlik = etkinlikKontrol.text.trim();
-    amacKontrol.dispose();
-    etkinlikKontrol.dispose();
 
     if (kaydet != true) return;
 

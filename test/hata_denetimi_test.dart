@@ -197,6 +197,87 @@ class _S extends State<W> {
           isNot(contains('kapatilmayan')));
     });
 
+    test('penceredeki denetleyici: kapatılmayan ve pencereden hemen sonra kapatılan yakalanır', () {
+      // Hiç kapatılmıyor.
+      expect(kurallariBul('''
+void ac() {
+  final c = TextEditingController();
+  showDialog(context: context, builder: (_) => TextField(controller: c));
+}
+'''), contains('denetleyici-sizinti'));
+      // await showDialog döner dönmez: kapanma animasyonunda hata.
+      expect(kurallariBul('''
+Future<void> ac() async {
+  final c = TextEditingController();
+  final ok = await showDialog<bool>(context: context, builder: (_) => TextField(controller: c));
+  final m = c.text;
+  c.dispose();
+}
+'''), contains('denetleyici-sizinti'));
+      expect(kurallariBul('''
+Future<void> ac() async {
+  final f = FocusNode();
+  await ResponsiveBottomSheet.show<bool>(context: context, child: TextField(focusNode: f));
+  f.dispose();
+}
+'''), contains('denetleyici-sizinti'));
+    });
+
+    test('PencereDenetleyicileri ile sarılı denetleyici geçer; başka işlevin sarmalayıcısı örtmez', () {
+      expect(kurallariBul('''
+Future<void> ac() async {
+  final c = TextEditingController();
+  if (yok) { c.dispose(); return; }
+  await showDialog(context: context, builder: (_) =>
+      PencereDenetleyicileri(denetleyiciler: [c], child: TextField(controller: c)));
+}
+'''), isNot(contains('denetleyici-sizinti')));
+      // a()'daki c sarılı değil; b()'deki aynı adlı sarmalayıcı onu örtmemeli.
+      expect(kurallariBul('''
+void a() {
+  final c = TextEditingController();
+  showDialog(context: context, builder: (_) => TextField(controller: c));
+}
+void b() {
+  final c = TextEditingController();
+  showDialog(context: context, builder: (_) =>
+      PencereDenetleyicileri(denetleyiciler: [c], child: TextField(controller: c)));
+}
+'''), contains('denetleyici-sizinti'));
+      // Sarılı AMA pencereden sonra ayrıca kapatılıyor: iki kez dispose.
+      expect(kurallariBul('''
+Future<void> ac() async {
+  final c = TextEditingController();
+  await showDialog(context: context, builder: (_) =>
+      PencereDenetleyicileri(denetleyiciler: [c], child: TextField(controller: c)));
+  c.dispose();
+}
+'''), contains('denetleyici-sizinti'));
+      // await'siz pencere açılıp hemen kapatılıyor: pencere açıkken dispose.
+      expect(kurallariBul('''
+void ac() {
+  final c = TextEditingController();
+  showModalBottomSheet(context: context, builder: (_) => TextField(controller: c));
+  c.dispose();
+}
+'''), contains('denetleyici-sizinti'));
+      // Snackbar pencere değil: ardından dispose sorun değil.
+      expect(kurallariBul('''
+void ac() {
+  final c = TextEditingController(text: 'x');
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(c.text)));
+  c.dispose();
+}
+'''), isNot(contains('denetleyici-sizinti')));
+      // Sayfa alanı: dispose() içinde kapatılır, eski denetim geçerli.
+      expect(kurallariBul('''
+class _S extends State<W> {
+  final _c = TextEditingController();
+  void dispose() { _c.dispose(); super.dispose(); }
+}
+'''), isNot(contains('denetleyici-sizinti')));
+    });
+
     test('toUpperCase yakalanır, toUpperTr ve gerekçeli susturma geçer', () {
       expect(kurallariBul("final s = ad.toUpperCase();"), contains('turkce-buyuk'));
       expect(kurallariBul("final s = ad.toUpperTr();"), isNot(contains('turkce-buyuk')));

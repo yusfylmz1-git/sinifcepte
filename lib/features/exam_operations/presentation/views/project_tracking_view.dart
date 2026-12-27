@@ -9,6 +9,7 @@ import '../../../classes/providers/student_provider.dart';
 import '../../data/models/project_tracking_model.dart';
 import '../../providers/project_tracking_provider.dart';
 import '../../../../core/support/hata_metni.dart';
+import '../../../../core/widgets/pencere_denetleyicileri.dart';
 
 /// SınıfCepte - 2/3: Proje & Performans Takibi (Şirin & Kompakt Tasarım)
 class ProjectTrackingView extends ConsumerStatefulWidget {
@@ -554,7 +555,7 @@ class _ProjectTrackingViewState extends ConsumerState<ProjectTrackingView> {
 
     showDialog(
       context: context,
-      builder: (ctx) {
+      builder: (ctx) => PencereDenetleyicileri(denetleyiciler: [controller], child: Builder(builder: (_) {
         return AlertDialog(
           backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -622,7 +623,7 @@ class _ProjectTrackingViewState extends ConsumerState<ProjectTrackingView> {
             ),
           ],
         );
-      },
+      })),
     );
   }
 

@@ -8,6 +8,7 @@ import '../../data/models/school_model.dart';
 import '../../data/models/school_types.dart';
 import '../../providers/school_selector_provider.dart';
 import '../../../../core/utils/turkish_text.dart';
+import '../../../../core/widgets/pencere_denetleyicileri.dart';
 
 /// SınıfCepte - MEB 81 İl ve Okul Seçim Modalı (UI-UX-MAX & Zero-Overflow)
 class SchoolSelectionModal extends ConsumerStatefulWidget {
@@ -785,7 +786,7 @@ class _SchoolSelectionModalState extends ConsumerState<SchoolSelectionModal> {
 
     showDialog(
       context: context,
-      builder: (dlgCtx) => StatefulBuilder(
+      builder: (dlgCtx) => PencereDenetleyicileri(denetleyiciler: [nameCtrl], child: StatefulBuilder(
         builder: (context, setDlgState) {
           final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -890,7 +891,7 @@ class _SchoolSelectionModalState extends ConsumerState<SchoolSelectionModal> {
             ],
           );
         },
-      ),
+      )),
     );
   }
 }

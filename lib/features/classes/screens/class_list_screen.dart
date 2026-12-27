@@ -17,6 +17,7 @@ import '../providers/class_provider.dart';
 import 'silinen_siniflar_ekrani.dart';
 import 'student_list_screen.dart';
 import '../../../core/support/hata_metni.dart';
+import '../../../core/widgets/pencere_denetleyicileri.dart';
 
 /// SınıfCepte - Sınıf Listesi ve Otomatik Kategori/Sıralama Yönetimi Ekranı
 ///
@@ -51,7 +52,7 @@ class ClassListScreen extends ConsumerWidget {
     ResponsiveBottomSheet.show(
       context: context,
       title: 'Yeni Sınıf Ekle',
-      child: StatefulBuilder(
+      child: PencereDenetleyicileri(denetleyiciler: [nameController, subjectController], child: StatefulBuilder(
         builder: (context, setStateModal) {
           return Form(
             key: formKey,
@@ -138,7 +139,7 @@ class ClassListScreen extends ConsumerWidget {
             ),
           );
         },
-      ),
+      )),
     );
   }
 
@@ -152,7 +153,7 @@ class ClassListScreen extends ConsumerWidget {
     ResponsiveBottomSheet.show(
       context: context,
       title: '${classModel.name} Sınıfını Düzenle',
-      child: StatefulBuilder(
+      child: PencereDenetleyicileri(denetleyiciler: [nameController, subjectController], child: StatefulBuilder(
         builder: (context, setStateModal) {
           return Form(
             key: formKey,
@@ -240,7 +241,7 @@ class ClassListScreen extends ConsumerWidget {
             ),
           );
         },
-      ),
+      )),
     );
   }
 
