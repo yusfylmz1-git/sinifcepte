@@ -17,9 +17,11 @@ import 'package:sinifcepte/data/repositories/class_repository.dart';
 import 'package:sinifcepte/data/repositories/student_repository.dart';
 import 'package:sinifcepte/features/documents/data/special_days_repository.dart';
 import 'package:sinifcepte/features/documents/presentation/views/evraklar_sekmesi.dart';
+import 'package:sinifcepte/features/student_photos/data/cekim_oturumu_deposu.dart';
 import 'package:sinifcepte/features/student_photos/data/foto_alici.dart';
 import 'package:sinifcepte/features/student_photos/data/foto_depolama.dart';
 import 'package:sinifcepte/features/student_photos/data/ogrenci_foto_deposu.dart';
+import 'package:sinifcepte/features/student_photos/domain/cekim_sirasi.dart';
 import 'package:sinifcepte/features/student_photos/domain/foto_isleme.dart';
 import 'package:sinifcepte/features/student_photos/domain/ogrenci_foto.dart';
 import 'package:sinifcepte/features/student_photos/presentation/disa_aktarim_ekrani.dart';
@@ -441,6 +443,23 @@ void main() {
       await bekleKadar(tester, () => find.textContaining('1 öğrenci atlandı').evaluate().isNotEmpty);
       await tester.tap(find.text('Atlananları çek'));
       await kartBekle(tester, '5-A • 1234');
+
+      // Kart, oturum veritabanına yazılmadan görünür. Test burada bitince
+      // yazma sqflite kilidinde kalıyor, kilidin sahte saatteki uyarı
+      // zamanlayıcısı açık kalıyordu: tam takımda (makine yüklüyken) bir kez
+      // "Timer is still pending" ile düştü (27 Aralık 2026). Okuma aynı
+      // kilidin arkasında sıra bekler; bittiğinde yazma da bitmiştir.
+      // Sahte saatte başlatılır: kilidi bırakan devam sahte saatte çalışır.
+      (int, CekimSirasi)? kayit;
+      var okundu = false;
+      unawaited(CekimOturumuDeposu(() => DatabaseHelper.instance.database)
+          .aktif(sinifId)
+          .then((v) => kayit = v)
+          .whenComplete(() => okundu = true));
+      await bekleKadar(tester, () => okundu);
+      expect(okundu, isTrue);
+      expect(kayit!.$2.atlanan, isEmpty, reason: 'atlanan yeniden sıraya girdi');
+      expect(kayit!.$2.siradaki({ismail}), ismail);
     });
 
     testWidgets('KRITIK: uygulama kapanınca oturum kaldığı öğrenciden sürüyor', (tester) async {
