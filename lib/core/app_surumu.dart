@@ -7,4 +7,4 @@
 /// eklenti eklemek yerine tek sabit tutuluyor; `sadelestirme_temizlik_test.dart`
 /// bu değeri `pubspec.yaml`'daki sürümle karşılaştırır. Sürüm artırılıp
 /// burası unutulursa test kırılır.
-const String uygulamaSurumu = '1.4.1';
+const String uygulamaSurumu = '1.4.2';
