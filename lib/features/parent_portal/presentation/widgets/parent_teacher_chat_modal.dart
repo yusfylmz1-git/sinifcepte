@@ -5,15 +5,19 @@ import '../../../../core/theme/app_fonts.dart';
 import '../../../../core/utils/name_formatter.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../data/gelen_kutusu.dart';
 import '../../data/moderasyon.dart';
+import '../../data/silinen_mesajlar.dart';
 import '../../data/repositories/cloud_communication_repository.dart';
 import '../../providers/cloud_communication_provider.dart';
+import '../../providers/gelen_kutusu_provider.dart';
 import '../../providers/moderasyon_provider.dart';
 import '../../data/services/communication_ids.dart';
 import '../../data/services/messaging_window.dart';
 import '../../../../core/cloud/bulut_hatasi.dart';
 import '../../../../core/moderation/content_guard.dart';
 import 'bildir_penceresi.dart';
+import '../../../../core/theme/cercevesiz_girdi.dart';
 
 /// Öğretmen ↔ veli birebir yazışma ekranı.
 ///
@@ -37,6 +41,11 @@ import 'bildir_penceresi.dart';
 /// tutularak ya da ⋮ menüsünden bildirilir; kişi aynı menüden engellenir.
 /// Engel kuralda uygulanır (engellenen yazamaz); açılışta iki okumayla
 /// durum gösterilir. Bkz. `moderasyon.dart`.
+///
+/// ## Silme (27 Aralık 2026)
+/// Mesaja basılı tutunca Kopyala / Sil / (karşı tarafınsa) Bildir; ⋮
+/// menüsünde "Sohbeti sil". Silme yalnız bu telefondandır, karşı taraf
+/// görmeye devam eder (kullanıcı kararı). Bkz. `silinen_mesajlar.dart`.
 class ParentTeacherChatModal extends ConsumerStatefulWidget {
   final String classCloudId;
   final String studentCloudId;
@@ -248,6 +257,106 @@ class _ParentTeacherChatModalState
     if (engelle == true && mounted) await _engelDegistir(true);
   }
 
+  /// Mesaja basılı tutunca açılan seçenekler.
+  Future<void> _mesajMenusu(CloudMessage m, {required bool benim}) async {
+    final secim = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const ValueKey('mesaj_kopyala'),
+              leading: const Icon(Icons.copy_rounded),
+              title: const Text('Kopyala'),
+              onTap: () => Navigator.pop(ctx, 'kopyala'),
+            ),
+            ListTile(
+              key: const ValueKey('mesaj_sil'),
+              leading: const Icon(Icons.delete_outline_rounded),
+              title: const Text('Sil'),
+              onTap: () => Navigator.pop(ctx, 'sil'),
+            ),
+            if (!benim)
+              ListTile(
+                key: const ValueKey('mesaj_bildir'),
+                leading: const Icon(Icons.flag_outlined),
+                title: const Text('Bildir'),
+                onTap: () => Navigator.pop(ctx, 'bildir'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    switch (secim) {
+      case 'kopyala':
+        await Clipboard.setData(ClipboardData(text: m.body));
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Mesaj kopyalandı.')),
+        );
+      case 'sil':
+        await _sil([m], tumu: false);
+      case 'bildir':
+        await _bildir(secili: m);
+    }
+  }
+
+  /// Mesajları bu telefondan siler; karşı taraf görmeye devam eder.
+  ///
+  /// Öğretmen görünümünde gelen kutusundaki sohbet özeti de düzeltilir:
+  /// son mesaj silindiyse bir öncekini gösterir, hiç mesaj kalmadıysa
+  /// sohbet listeden kalkar.
+  Future<void> _sil(List<CloudMessage> silinecek, {required bool tumu}) async {
+    if (silinecek.isEmpty) return;
+    final kim = widget.asTeacher ? 'Veli' : 'Öğretmen';
+    final onay = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tumu ? 'Sohbet silinsin mi?' : 'Mesaj silinsin mi?'),
+        content: Text(
+          tumu
+              ? 'Bu sohbetteki mesajlar yalnız bu telefondan silinir; $kim görmeye '
+                  'devam eder. Yeni mesaj gelirse sohbet yeniden görünür.'
+              : 'Mesaj yalnız bu telefondan silinir; $kim görmeye devam eder.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')),
+          TextButton(
+            key: const ValueKey('sil_onayla'),
+            style: TextButton.styleFrom(foregroundColor: Colors.red.shade700),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Sil'),
+          ),
+        ],
+      ),
+    );
+    if (onay != true || !mounted) return;
+    final ok = await SilinenMesajlar(widget.selfUid).sil([for (final m in silinecek) m.id]);
+    if (!mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Silinemedi. Tekrar deneyin.')),
+      );
+      return;
+    }
+    final kimlikler = {for (final m in silinecek) m.id};
+    setState(() {
+      _messages = [for (final m in _messages) if (!kimlikler.contains(m.id)) m];
+    });
+    if (!widget.asTeacher) return;
+    await GelenKutusuDeposu(widget.teacherUid).silmeyiIsle(
+      classCloudId: widget.classCloudId,
+      studentCloudId: widget.studentCloudId,
+      silinenler: silinecek,
+      kalanlar: _messages,
+    );
+    if (!mounted) return;
+    ref.invalidate(gelenKutusuProvider);
+  }
+
   Future<void> _engelleSor() async {
     final onay = await showDialog<bool>(
       context: context,
@@ -311,6 +420,9 @@ class _ParentTeacherChatModalState
             teacherUid: widget.teacherUid,
             hatayiBildir: true,
           );
+      // Bu telefondan silinenler gösterilmez.
+      final silinen = SilinenMesajlar(widget.selfUid);
+      await silinen.yukle();
       debugPrint('TESHIS sohbet oku: sinif=${widget.classCloudId} '
           'ogrenci=${widget.studentCloudId} ogretmen=${widget.teacherUid} '
           'mesaj=${list.length}');
@@ -318,7 +430,7 @@ class _ParentTeacherChatModalState
 
       setState(() {
         // Depo en yeniden eskiye döner; sohbet eskiden yeniye okunur.
-        _messages = list.reversed.toList();
+        _messages = silinen.suz(list.reversed);
         _loading = false;
         _error = null;
       });
@@ -625,12 +737,13 @@ class _ParentTeacherChatModalState
             ),
             PopupMenuButton<String>(
               key: const ValueKey('sohbet_menu'),
-              tooltip: 'Bildir veya engelle',
+              tooltip: 'Diğer seçenekler',
               icon: Icon(Icons.more_vert_rounded, size: 21, color: r.yazi),
               onSelected: (secim) {
                 if (secim == 'bildir') _bildir();
                 if (secim == 'engelle') _engelleSor();
                 if (secim == 'kaldir') _engelDegistir(false);
+                if (secim == 'sil') _sil(List.of(_messages), tumu: true);
               },
               itemBuilder: (_) => [
                 const PopupMenuItem(
@@ -654,6 +767,18 @@ class _ParentTeacherChatModalState
                       size: 20,
                     ),
                     title: Text(_engel.benEngelledim ? 'Engeli kaldır' : 'Engelle'),
+                  ),
+                ),
+                PopupMenuItem(
+                  key: const ValueKey('sohbet_sil'),
+                  value: 'sil',
+                  // Silinecekler yüklenmiş mesajlardır; yüklenmeden silinemez.
+                  enabled: !_loading && _error == null && _messages.isNotEmpty,
+                  child: const ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.delete_sweep_outlined, size: 20),
+                    title: Text('Sohbeti sil'),
                   ),
                 ),
               ],
@@ -782,10 +907,10 @@ class _ParentTeacherChatModalState
 
     return Align(
       alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
-      // Karşı tarafın mesajı basılı tutulunca bildirilir.
+      // Basılı tutunca: kopyala, sil, (karşı tarafınsa) bildir.
       child: GestureDetector(
         key: ValueKey('mesaj_${m.id}'),
-        onLongPress: isMine ? null : () => _bildir(secili: m),
+        onLongPress: () => _mesajMenusu(m, benim: isMine),
         child: Container(
           constraints: BoxConstraints(
             maxWidth: MediaQuery.sizeOf(context).width * 0.78,
@@ -916,7 +1041,7 @@ class _ParentTeacherChatModalState
                     hintStyle: AppFonts.outfit(fontSize: 15, color: r.saat),
                     border: InputBorder.none,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                  ),
+                  ).cercevesiz(),
                   style: AppFonts.outfit(fontSize: 15, color: r.yazi),
                 ),
               ),

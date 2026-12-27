@@ -136,6 +136,7 @@ class _GelenKutusuEkraniState extends ConsumerState<GelenKutusuEkrani> {
               ozet: o,
               sinifAdi: sinifYaz ? d.sinifAdi(o.classCloudId) : '',
               onTap: () => ogretmenSohbetiAc(context, ref, o),
+              onLongPress: () => ogretmenSohbetiSil(context, ref, o),
             ),
         ]),
     ];

@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:sinifcepte/core/support/support_request.dart';
 import 'package:sinifcepte/features/parent_portal/data/models/parent_link_model.dart';
 import 'package:sinifcepte/features/parent_portal/data/moderasyon.dart';
 import 'package:sinifcepte/features/parent_portal/data/repositories/cloud_communication_repository.dart';
+import 'package:sinifcepte/features/parent_portal/data/silinen_mesajlar.dart';
 import 'package:sinifcepte/features/parent_portal/data/services/parent_auth_service.dart';
 import 'package:sinifcepte/features/parent_portal/presentation/screens/parent_child_detail_screen.dart';
 import 'package:sinifcepte/features/parent_portal/presentation/widgets/parent_teacher_chat_modal.dart';
@@ -34,6 +36,13 @@ void main() {
       ..addFont(rootBundle.load('assets/fonts/NotoSans-Regular.ttf'))
       ..addFont(rootBundle.load('assets/fonts/NotoSans-Bold.ttf'));
     await yukleyici.load();
+  });
+
+  // Sohbet açılırken bu telefondan silinenleri okur (27 Aralık 2026);
+  // sahte kayıt olmazsa okuma test saatinde hiç bitmez.
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    SilinenMesajlar.bellegiBosalt();
   });
 
   group('İçerik bildirimi verisi', () {
@@ -148,6 +157,9 @@ void main() {
       await sohbetiAc(tester);
       await tester.longPress(find.byKey(const ValueKey('mesaj_v1')));
       await tester.pumpAndSettle();
+      // Basılı tutunca menü açılır (27 Aralık 2026: Kopyala / Sil / Bildir).
+      await tester.tap(find.byKey(const ValueKey('mesaj_bildir')));
+      await tester.pumpAndSettle();
       expect(find.text('Bildirilen içerik'), findsOneWidget);
       expect(find.text('Hocam bu ne biçim not!'), findsNWidgets(2), reason: 'sohbette ve alıntıda');
 
@@ -176,6 +188,7 @@ void main() {
       await sohbetiAc(tester);
       await tester.longPress(find.byKey(const ValueKey('mesaj_o1')));
       await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('mesaj_bildir')), findsNothing, reason: 'menüde Bildir yok');
       expect(find.text('Bildirilen içerik'), findsNothing);
       expect(find.byKey(const ValueKey('bildir_gonder')), findsNothing);
     });
@@ -286,6 +299,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.longPress(find.byKey(const ValueKey('mesaj_v1')));
       await tester.pumpAndSettle();
+      // Basılı tutunca menü açılır (27 Aralık 2026: Kopyala / Sil / Bildir).
+      await tester.tap(find.byKey(const ValueKey('mesaj_bildir')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('bildir_neden_hakaret')));
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('bildir_gonder')));
@@ -300,6 +316,9 @@ void main() {
     testWidgets('bildirim yazılamazsa "gönderildi" denmez, destek e-postası gösterilir', (tester) async {
       await sohbetiAc(tester, bildirimBasarili: false);
       await tester.longPress(find.byKey(const ValueKey('mesaj_v1')));
+      await tester.pumpAndSettle();
+      // Basılı tutunca menü açılır (27 Aralık 2026: Kopyala / Sil / Bildir).
+      await tester.tap(find.byKey(const ValueKey('mesaj_bildir')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('bildir_neden_diger')));
       await tester.pump();

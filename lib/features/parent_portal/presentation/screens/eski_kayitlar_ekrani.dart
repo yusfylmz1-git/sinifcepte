@@ -97,7 +97,11 @@ class EskiKayitlarEkrani extends ConsumerWidget {
                   const SizedBox(height: 7),
                   sohbetKutusu([
                     for (final o in sohbetler)
-                      SohbetSatiri(ozet: o, onTap: () => ogretmenSohbetiAc(context, ref, o)),
+                      SohbetSatiri(
+                        ozet: o,
+                        onTap: () => ogretmenSohbetiAc(context, ref, o),
+                        onLongPress: () => ogretmenSohbetiSil(context, ref, o),
+                      ),
                   ]),
                 ],
                 if (eslesen.isNotEmpty) ...[

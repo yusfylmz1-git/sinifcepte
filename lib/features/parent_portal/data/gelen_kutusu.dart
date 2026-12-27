@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'repositories/cloud_communication_repository.dart';
+import 'silinen_mesajlar.dart';
 
 /// Öğretmenin veli gelen kutusu: bütün sınıflardan, kadrodaki sınıflar
 /// dahil, kendisine yazılan mesajların sohbet özetleri (18 Ekim 2026).
@@ -264,6 +265,49 @@ class GelenKutusuDeposu {
     if (o != null) sohbetler[anahtar] = o.copyWith(okunmamis: 0);
     await kaydet();
   }
+
+  /// Bu telefondan mesaj silindi: sohbet özetleri düzeltilir (27 Aralık 2026).
+  ///
+  /// [silinenler] az önce silinen mesajlar, [kalanlar] aynı sohbette
+  /// görünmeye devam edenler. Silinenlerin her velisi için özet kalanların
+  /// en yenisini gösterir; mesaj kalmadıysa sohbet listeden kalkar. Veli
+  /// yeniden yazınca delta okuma yalnız yeni mesajı getirir, sohbet onunla
+  /// geri gelir.
+  ///
+  /// Özet silinenlerden daha yeni bir mesajı gösteriyorsa dokunulmaz: sohbet
+  /// açıkken gelen kutusuna yeni mesaj düşmüş olabilir, [kalanlar] onu
+  /// bilmez.
+  Future<void> silmeyiIsle({
+    required String classCloudId,
+    required String studentCloudId,
+    required List<CloudMessage> silinenler,
+    required List<CloudMessage> kalanlar,
+  }) async {
+    await yukle();
+    for (final veli in {for (final m in silinenler) m.parentUserId}) {
+      final anahtar = sohbetAnahtari(classCloudId, studentCloudId, veli);
+      final eski = sohbetler[anahtar];
+      if (eski == null) continue;
+      var silinenSon = DateTime.fromMillisecondsSinceEpoch(0);
+      for (final m in silinenler) {
+        if (m.parentUserId == veli && m.createdAt.isAfter(silinenSon)) silinenSon = m.createdAt;
+      }
+      if (eski.sonZaman.isAfter(silinenSon)) continue;
+      final kalan = [for (final m in kalanlar) if (m.parentUserId == veli) m]
+        ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      if (kalan.isEmpty) {
+        sohbetler.remove(anahtar);
+        continue;
+      }
+      final son = kalan.last;
+      sohbetler[anahtar] = eski.copyWith(
+        sonMesaj: son.body,
+        sonZaman: son.createdAt,
+        sonYazanVeli: !son.isFromTeacher,
+      );
+    }
+    await kaydet();
+  }
 }
 
 /// Saat kayması payı.
@@ -287,6 +331,10 @@ Future<bool> gelenKutusunuEsitle({
 }) async {
   final pay = (simdi ?? DateTime.now()).subtract(gelenKutusuSaatPayi);
   var eksik = false;
+  // Bu telefondan silinen mesaj özete yeniden girmesin (imleç sıfırlanır
+  // ya da saat payındaki mesaj yeniden gelirse).
+  final silinen = SilinenMesajlar(depo.uid);
+  await silinen.yukle();
   for (final cls in siniflar) {
     try {
       final gelen = await bulut.fetchTeacherInbox(
@@ -298,7 +346,10 @@ Future<bool> gelenKutusunuEsitle({
           'since=${depo.senkron[cls]?.toIso8601String()} gelen=${gelen.length}');
       if (gelen.isEmpty) continue;
       final islenen = depo.islenen[cls] ?? const <String, DateTime>{};
-      final yeni = [for (final m in gelen) if (!islenen.containsKey(m.id)) m];
+      final yeni = [
+        for (final m in gelen)
+          if (!islenen.containsKey(m.id) && !silinen.silindi(m.id)) m,
+      ];
       if (yeni.isNotEmpty) {
         depo.sohbetler = mesajlariIsle(
           mevcut: depo.sohbetler,
@@ -311,6 +362,7 @@ Future<bool> gelenKutusunuEsitle({
       // İmleç: okunanların en yenisi, ama okuma anından en az pay kadar
       // geride. Saati ileride bir telefonun mesajı imleci ileri atıp
       // aradaki mesajları gizleyemez.
+      // denetim: bos-liste — gelen boşsa yukarıda `continue` ile geçildi
       final enYeni = gelen.map((m) => m.createdAt).reduce((a, b) => a.isAfter(b) ? a : b);
       var imlec = enYeni.isBefore(pay) ? enYeni : pay;
       final eski = depo.senkron[cls];

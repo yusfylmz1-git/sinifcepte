@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/cloud/bulut_hatasi.dart';
 import '../../../../core/cloud/cloud_ids.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_fonts.dart';
@@ -9,6 +10,8 @@ import '../../../../shared/widgets/gruplu_liste.dart';
 import '../../../auth_profile/data/services/teacher_identity.dart';
 import '../../../auth_profile/providers/teacher_profile_provider.dart';
 import '../../data/gelen_kutusu.dart';
+import '../../data/silinen_mesajlar.dart';
+import '../../providers/cloud_communication_provider.dart';
 import '../../providers/gelen_kutusu_provider.dart';
 import 'parent_teacher_chat_modal.dart';
 
@@ -39,6 +42,76 @@ Future<void> ogretmenSohbetiAc(BuildContext context, WidgetRef ref, SohbetOzeti 
   // okumasıyla özete işlenir.
   await GelenKutusuDeposu(uid).gorulduIsaretle(o.anahtar);
   ref.invalidate(gelenKutusuProvider);
+}
+
+/// Sohbete basılı tutunca: yazışmayı bu telefondan siler (27 Aralık 2026).
+///
+/// Veli görmeye devam eder; yeni mesaj gelirse sohbet yalnız yeni mesajla
+/// geri gelir. Gelen kutusu yalnız son mesajı tuttuğu için silinecek
+/// mesajların kimlikleri buluttan bir kez okunur (sohbetin gösterdiği son
+/// 50). Kimlikle silinir, zamanla değil: bkz. `silinen_mesajlar.dart`.
+Future<void> ogretmenSohbetiSil(BuildContext context, WidgetRef ref, SohbetOzeti o) async {
+  final uid = TeacherIdentity.resolve(ref.read(teacherProfileProvider));
+  if (!CloudIds.isValidUid(uid)) return;
+  final veli = o.parentName.isEmpty ? 'Veli' : veliAdi(o.parentName);
+  final onay = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Sohbet silinsin mi?'),
+      content: Text(
+        '$veli ile yazışma yalnız bu telefondan silinir; veli görmeye devam eder. '
+        'Yeni mesaj gelirse sohbet yeniden görünür.',
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')),
+        TextButton(
+          key: const ValueKey('sil_onayla'),
+          style: TextButton.styleFrom(foregroundColor: Colors.red.shade700),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Sil'),
+        ),
+      ],
+    ),
+  );
+  if (onay != true || !context.mounted) return;
+  final mesajci = ScaffoldMessenger.of(context);
+  final bulut = ref.read(cloudCommunicationRepositoryProvider);
+  try {
+    final hepsi = await bulut.fetchMessages(
+      classCloudId: o.classCloudId,
+      studentCloudId: o.studentCloudId,
+      teacherUid: uid,
+      hatayiBildir: true,
+    );
+    // Aynı öğrencinin öbür velisiyle yazışma bu sohbetin parçası değil.
+    final silinecek = [for (final m in hepsi) if (m.parentUserId == o.parentUserId) m];
+    final kalan = [for (final m in hepsi) if (m.parentUserId != o.parentUserId) m];
+    if (!await SilinenMesajlar(uid).sil([for (final m in silinecek) m.id])) {
+      mesajci.showSnackBar(const SnackBar(content: Text('Silinemedi. Tekrar deneyin.')));
+      return;
+    }
+    final depo = GelenKutusuDeposu(uid);
+    if (silinecek.isEmpty) {
+      // Bulutta mesajı kalmamış sohbet: yalnız listeden kalkar.
+      await depo.yukle();
+      depo.sohbetler.remove(o.anahtar);
+      await depo.kaydet();
+    } else {
+      await depo.silmeyiIsle(
+        classCloudId: o.classCloudId,
+        studentCloudId: o.studentCloudId,
+        silinenler: silinecek,
+        kalanlar: kalan,
+      );
+    }
+    if (context.mounted) ref.invalidate(gelenKutusuProvider);
+    mesajci.showSnackBar(const SnackBar(content: Text('Sohbet silindi.')));
+  } catch (e) {
+    debugPrint('Sohbet silinemedi: $e');
+    mesajci.showSnackBar(
+      SnackBar(content: Text(BulutHatasi.siniflandir(e).metin('Sohbet silinemedi'))),
+    );
+  }
 }
 
 /// "Anne: Ayşe AKBAY" → "Ayşe AKBAY".
@@ -78,11 +151,15 @@ class SohbetSatiri extends StatelessWidget {
     super.key,
     required this.ozet,
     required this.onTap,
+    this.onLongPress,
     this.sinifAdi = '',
   });
 
   final SohbetOzeti ozet;
   final VoidCallback onTap;
+
+  /// Basılı tutunca (öğretmen listelerinde: sohbeti sil).
+  final VoidCallback? onLongPress;
 
   /// Birden çok sınıf listelenirken öğrenci adının yanına yazılır.
   final String sinifAdi;
@@ -106,6 +183,7 @@ class SohbetSatiri extends StatelessWidget {
     return InkWell(
       key: ValueKey('gk_sohbet_${o.anahtar}'),
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: Row(

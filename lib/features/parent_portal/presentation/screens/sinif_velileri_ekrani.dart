@@ -255,7 +255,11 @@ class _MesajlarBolumu extends ConsumerWidget {
               alt: 'Veliler size yazınca burada görünür',
             ),
           for (final o in sohbetler.take(enCok))
-            SohbetSatiri(ozet: o, onTap: () => ogretmenSohbetiAc(context, ref, o)),
+            SohbetSatiri(
+              ozet: o,
+              onTap: () => ogretmenSohbetiAc(context, ref, o),
+              onLongPress: () => ogretmenSohbetiSil(context, ref, o),
+            ),
           if (sohbetler.length > enCok)
             GrupSatiri(
               key: const ValueKey('veliler_tum_yazismalar'),
