@@ -72,6 +72,8 @@ class ParentTokenModel {
   /// Ayrı bir "süresiz" bayrağı yerine uzak bir tarih kullanmak, eski
   /// kayıtları okuyan kodun (ve buluttaki dokümanların) değişmeden
   /// çalışmasını sağlar.
+  // denetim: zaman-bombasi — süresiz kodun buluttaki dokümanlarla ortak
+  // nöbetçi tarihi; takvimle eskimez.
   static final DateTime noExpiry = DateTime.utc(2099, 12, 31);
 
   /// Kodun süresi doldu mu?

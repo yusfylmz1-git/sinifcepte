@@ -10,6 +10,7 @@ import 'package:sinifcepte/core/cloud/cloud_ids.dart';
 import 'package:sinifcepte/core/config/app_config.dart';
 import 'package:sinifcepte/core/database/database_helper.dart';
 import 'package:sinifcepte/core/storage/prefs_service.dart';
+import 'package:sinifcepte/core/utils/date_formatter.dart';
 import 'package:sinifcepte/data/models/class_model.dart';
 import 'package:sinifcepte/data/models/student_model.dart';
 import 'package:sinifcepte/data/repositories/class_repository.dart';
@@ -111,6 +112,32 @@ void main() {
     await bekleKadar(tester, () => find.text('5-A Sınıfını Sil').evaluate().isNotEmpty);
     await tester.pump(const Duration(milliseconds: 300));
   }
+
+  // Sınıflarım > Yeni Sınıf Ekle (27 Aralık 2026). Yıl sabit '2025-2026'
+  // yazılıyordu: bu yıl eklenen sınıflar rehberlik dosyası, kurul tutanağı
+  // ve foto albümü PDF'lerine geçen yılı basıyordu. Branşla açılma ve
+  // uzunluk sınırı da yalnız hiç açılmayan AddClassDialog'daydı.
+  testWidgets('KRITIK: Yeni sınıf — ders alanı branşla açılır, yıl bugünün öğretim yılı', (tester) async {
+    await kur(tester);
+    await tester.tap(find.text('Yeni Sınıf Ekle').first);
+    await bekleKadar(tester, () => find.text('Sınıfı Kaydet').evaluate().isNotEmpty);
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final ders = find.widgetWithText(TextFormField, 'Ders / Branş');
+    expect(tester.widget<TextFormField>(ders).controller!.text, 'Türkçe');
+
+    await tester.enterText(find.widgetWithText(TextFormField, 'Sınıf Adı'), '6-B');
+    await tester.pump();
+    await tester.tap(find.text('Sınıfı Kaydet'));
+    await bekleKadar(tester, () => find.text('Sınıfı Kaydet').evaluate().isEmpty);
+    await bekle(tester);
+
+    final yeni = (await tester.runAsync(() async =>
+        (await ClassRepository().getAllClasses()).where((c) => c.name == '6-B').toList()))!;
+    expect(yeni, hasLength(1));
+    expect(yeni.single.academicYear, AppDateFormatter.academicYearLabel());
+    expect(yeni.single.subject, 'Türkçe');
+  });
 
   testWidgets('KRITIK (Ö2): silme penceresi 30 günü söyler; bildirimdeki GERİ AL sınıfı geri getirir',
       (tester) async {

@@ -4,6 +4,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../../../core/pdf/pdf_tr_fonts.dart';
+import '../../../core/utils/date_formatter.dart';
 import '../../auth_profile/data/models/teacher_profile_model.dart';
 import '../../../core/utils/turkish_text.dart';
 
@@ -68,7 +69,7 @@ class AnnualPlanPdfGenerator {
         : 'Okul Müdürü';
     final yil = (academicYear != null && academicYear.trim().isNotEmpty)
         ? academicYear.trim()
-        : '2026-2027';
+        : AppDateFormatter.academicYearLabel();
     final saat = (weeklyLessonHours != null && weeklyLessonHours.trim().isNotEmpty)
         ? weeklyLessonHours.trim()
         : haftalikSaat(allWeeksPlanData);

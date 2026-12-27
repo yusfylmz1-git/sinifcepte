@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_fonts.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/date_formatter.dart';
 import '../../auth_profile/data/models/teacher_profile_model.dart';
 import '../../auth_profile/providers/teacher_profile_provider.dart';
 import '../models/lesson_model.dart';
@@ -705,7 +706,7 @@ class _ScheduleTablePreviewScreenState
       child: Column(
         children: [
           Text(
-            'Yukarıdaki haftalık ders dağıtım çizelgesi 2025-2026 Eğitim Öğretim Yılı için düzenlenmiştir.',
+            'Yukarıdaki haftalık ders dağıtım çizelgesi ${AppDateFormatter.academicYearLabel()} Eğitim Öğretim Yılı için düzenlenmiştir.',
             style: AppFonts.outfit(
               fontSize: 10.5,
               color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),

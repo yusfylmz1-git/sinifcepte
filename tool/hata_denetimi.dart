@@ -177,10 +177,17 @@ const List<Kural> kurallar = [
   ),
   Kural(
     'zaman-bombasi',
-    Derece.inceleme,
-    'kodda sabit yıl',
-    'Takvim ilerleyince kod değişmeden yanlış sonuç verir. Yıllık tablo '
-        'ise bilerek; değilse bugünün tarihinden türetilmeli.',
+    Derece.kapi,
+    'kodda sabit yıl / doğrudan tarih seçici',
+    'Takvim ilerleyince kod değişmeden yanlış sonuç verir. Yakalanan: '
+        'DateTime(20xx..), metin içinde öğretim yılı ("2025-2026") ya da '
+        'ISO tarih ("2025-09-08"), elle kurulan yıl etiketi '
+        '(year}-\${year + 1}: Ocak-Temmuz arası bir sonraki yılı verir; '
+        'AppDateFormatter.academicYearLabel kullan) ve showDatePicker\'ın '
+        'doğrudan çağrısı (başlangıç günü aralık dışındaysa düşer; tarihSec '
+        'kullan). 27 Aralık 2026: katılım seçicisi 2 Ocak 2027\'de bozulacaktı, '
+        'Sınıflarım\'dan eklenen sınıflar PDF\'lere "2025-2026" basıyordu. '
+        'Yıllık tablo (MEB takvimi) gerekçeyle susturulur.',
   ),
 ];
 
@@ -1335,11 +1342,40 @@ class _Tarayici {
 
   // -- zaman-bombasi --------------------------------------------------------
 
-  static final _sabitYil = RegExp(r'\bDateTime\s*\(\s*20\d\d\b');
+  static final _sabitYil = RegExp(r'\bDateTime(?:\.utc)?\s*\(\s*20\d\d\b');
+
+  /// Metin içinde öğretim yılı etiketi ("2025-2026", "2025 - 2026",
+  /// "2025/2026") ya da ISO tarih ("2025-09-08", "2025-09-08T08:00").
+  /// Mevzuat atfı ("21.01.2025 tarihli") ve tek başına yıl bulgu değil.
+  static final _metinYili = RegExp(
+      r'\b20\d\d(?:\s*[-–/]\s*20\d\d\b|-[01]\d-[0-3]\d(?!\d))');
+
+  /// `'${now.year}-${now.year + 1}'`: Ocak-Temmuz arası yanlış yıl.
+  static final _elleYilEtiketi =
+      RegExp(r'\.year\s*\}\s*-\s*\$\{[^}]*\.year\s*\+\s*1\s*\}');
+
+  static final _tarihSecici = RegExp(r'\bshow(?:Date|DateRange)Picker\s*\(');
 
   void _zamanBombasi() {
+    final konumlar = <int>{};
     for (final m in _sabitYil.allMatches(k.kod)) {
-      _ekleKonum('zaman-bombasi', m.start);
+      konumlar.add(m.start);
+    }
+    for (final m in _tarihSecici.allMatches(k.kod)) {
+      konumlar.add(m.start);
+    }
+    // İç içe metinler (aradeğerdeki metin) iki aralıkta görünür: küme.
+    for (final (bas, son) in k.metinler) {
+      final metin = k.ham.substring(bas, son);
+      for (final m in _metinYili.allMatches(metin)) {
+        konumlar.add(bas + m.start);
+      }
+      for (final m in _elleYilEtiketi.allMatches(metin)) {
+        konumlar.add(bas + m.start);
+      }
+    }
+    for (final konum in konumlar) {
+      _ekleKonum('zaman-bombasi', konum);
     }
   }
 }

@@ -1622,8 +1622,10 @@ class DashboardScreen extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 10),
+          // Kart karneden 31 Temmuz'a kadar görünür; o arada etiket biten
+          // yılı verir (Ağustos'ta yeni yıla geçer, kart da kapanır).
           Text(
-            '2025-2026 Eğitim Öğretim Yılı tamamlandı. Yeni eğitim dönemi Eylül ayında başlayacaktır. Keyifli dinlenmeler dileriz!',
+            '${AppDateFormatter.academicYearLabel()} Eğitim Öğretim Yılı tamamlandı. Yeni eğitim dönemi Eylül ayında başlayacaktır. Keyifli dinlenmeler dileriz!',
             style: AppFonts.outfit(
               fontSize: 12,
               height: 1.35,

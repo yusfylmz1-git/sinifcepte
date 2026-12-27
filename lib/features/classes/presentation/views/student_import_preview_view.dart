@@ -6,6 +6,7 @@ import '../../../../core/share/incoming_share_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../data/models/student_model.dart';
 import '../../../../shared/widgets/glass_card.dart';
+import '../../../../core/utils/date_formatter.dart';
 import '../../../../core/utils/input_sanitizer.dart';
 import '../../providers/class_provider.dart';
 import '../../providers/student_provider.dart';
@@ -434,7 +435,7 @@ class _StudentImportPreviewViewState extends ConsumerState<StudentImportPreviewV
               ClassModel(
                 name: className,
                 subject: _defaultSubject,
-                academicYear: '${DateTime.now().year}-${DateTime.now().year + 1}',
+                academicYear: AppDateFormatter.academicYearLabel(),
                 isHomeroom: false,
               ),
             );
@@ -511,7 +512,7 @@ class _StudentImportPreviewViewState extends ConsumerState<StudentImportPreviewV
           ClassModel(
             name: newName,
             subject: _defaultSubject,
-            academicYear: '${DateTime.now().year}-${DateTime.now().year + 1}',
+            academicYear: AppDateFormatter.academicYearLabel(),
             isHomeroom: false,
           ),
         );

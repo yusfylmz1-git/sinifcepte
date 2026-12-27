@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/input_sanitizer.dart';
+import '../../../../core/utils/tarih_secici.dart';
 import '../../../../data/models/class_model.dart';
 import '../../../../data/models/student_model.dart';
 import '../../../../shared/screens/pdf_preview_screen.dart';
@@ -476,7 +477,7 @@ class _BepPlanViewState extends State<BepPlanView> {
         DateTime.now().year;
     final secili = (baslangic ? _baslangic : _bitis) ??
         DateTime(yil, baslangic ? 9 : 6, baslangic ? 1 : 30);
-    final sonuc = await showDatePicker(
+    final sonuc = await tarihSec(
       context: context,
       initialDate: secili,
       firstDate: DateTime(yil - 1, 1, 1),

@@ -7,6 +7,7 @@ import '../../../../core/theme/app_fonts.dart';
 import 'package:printing/printing.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/date_formatter.dart';
+import '../../../../core/utils/tarih_secici.dart';
 import '../../../auth_profile/providers/teacher_profile_provider.dart';
 import '../../../classes/providers/class_provider.dart';
 import '../../providers/classroom_participation_provider.dart';
@@ -642,7 +643,7 @@ class _ParticipationCumulativeReportsModalState
                 child: InkWell(
                   onTap: () async {
                     HapticFeedback.lightImpact();
-                    final picked = await showDatePicker(
+                    final picked = await tarihSec(
                       context: context,
                       initialDate: _meetingDate,
                       firstDate: DateTime(DateTime.now().year - 1),

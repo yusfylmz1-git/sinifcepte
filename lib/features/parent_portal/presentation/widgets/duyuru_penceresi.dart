@@ -5,6 +5,7 @@ import '../../../../core/cloud/cloud_ids.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_fonts.dart';
 import '../../../../core/utils/date_formatter.dart';
+import '../../../../core/utils/tarih_secici.dart';
 import '../../../../data/models/class_model.dart';
 import '../../../../shared/widgets/custom_app_bar.dart';
 import '../../../../shared/widgets/gruplu_liste.dart';
@@ -96,7 +97,7 @@ class _DuyuruYazEkraniState extends State<DuyuruYazEkrani> {
 
   Future<void> _tarihSec() async {
     final now = DateTime.now();
-    final secilen = await showDatePicker(
+    final secilen = await tarihSec(
       context: context,
       initialDate: _tarih ?? now.add(const Duration(days: 7)),
       firstDate: now.subtract(const Duration(days: 1)),

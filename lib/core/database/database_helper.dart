@@ -489,10 +489,6 @@ class DatabaseHelper {
       )
     ''');
 
-    await db.execute(
-      "INSERT OR IGNORE INTO sistem_ayarlari (anahtar, deger) VALUES ('egitim_baslangic', '2025-09-08')"
-    );
-
     // 11. KAZANIMLAR
     await db.execute('''
       CREATE TABLE IF NOT EXISTS kazanimlar (

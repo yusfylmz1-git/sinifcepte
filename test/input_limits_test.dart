@@ -33,9 +33,11 @@ void main() {
       );
     });
 
-    test('KRITIK: sinif ekleme (ad, ders, yil, aciklama)', () {
+    test('KRITIK: sinif ekleme ve duzenleme (ad, ders)', () {
+      // Eskiden hic acilmayan AddClassDialog'a bakiyordu; ogretmenin
+      // kullandigi form Siniflarim ekranindaki pencereler (27 Aralik 2026).
       expect(
-        hasLimits('lib/features/classes/widgets/add_class_dialog.dart', 4),
+        hasLimits('lib/features/classes/screens/class_list_screen.dart', 4),
         isTrue,
         reason: 'Sinif adi PDF basliklarinda ve bulut kaydinda kullaniliyor',
       );

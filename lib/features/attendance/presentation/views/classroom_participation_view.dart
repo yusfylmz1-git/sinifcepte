@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_fonts.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/tarih_secici.dart';
 import '../../../../shared/widgets/custom_app_bar.dart';
 import '../../../auth_profile/providers/teacher_profile_provider.dart';
 import '../../../classes/providers/class_provider.dart';
@@ -560,13 +561,13 @@ class _ClassroomParticipationViewState
                 flex: 3,
                 child: InkWell(
                   onTap: () async {
-                    final initial =
-                        DateTime.tryParse(selectedDate) ?? DateTime.now();
-                    final picked = await showDatePicker(
+                    final simdi = DateTime.now();
+                    final initial = DateTime.tryParse(selectedDate) ?? simdi;
+                    final picked = await tarihSec(
                       context: context,
                       initialDate: initial,
-                      firstDate: DateTime(2025, 1, 1),
-                      lastDate: DateTime(2027, 1, 1),
+                      firstDate: DateTime(simdi.year - 1),
+                      lastDate: DateTime(simdi.year + 1, 12, 31),
                     );
                     if (picked != null) {
                       final newDateStr = picked.toIso8601String().substring(

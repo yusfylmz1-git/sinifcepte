@@ -281,6 +281,8 @@ class CurriculumOutcomeModel {
     this.spanTotal,
     this.officialActivity,
     this.isEstimatedSchedule = false,
+    // denetim: zaman-bombasi — kazanım paketinin yılı; paket her satırda
+    // yılı taşır, alan mantıkta okunmaz (yalnız etiket).
     this.academicYear = '2026-2027',
     this.isHolidayWeek = false,
     this.holidayNote,
@@ -394,6 +396,7 @@ class CurriculumOutcomeModel {
       spanTotal: map['span_total'] as int?,
       officialActivity: map['official_activity'] as String?,
       isEstimatedSchedule: (map['is_estimated_schedule'] as int? ?? 0) == 1,
+      // denetim: zaman-bombasi — aynı gerekçe (paket yılı, yalnız etiket)
       academicYear: map['academic_year'] as String? ?? '2026-2027',
       isHolidayWeek: (map['is_holiday_week'] as int? ?? 0) == 1,
       holidayNote: map['holiday_note'] as String?,
@@ -478,6 +481,7 @@ class CurriculumOutcomeModel {
       spanTotal: json['spanTotal'] as int?,
       officialActivity: json['officialActivity'] as String?,
       isEstimatedSchedule: json['isEstimatedSchedule'] as bool? ?? false,
+      // denetim: zaman-bombasi — aynı gerekçe (paket yılı, yalnız etiket)
       academicYear: json['academicYear'] as String? ?? '2026-2027',
       isHolidayWeek: json['isHolidayWeek'] as bool? ?? false,
       isOtpWeekFlag: json['isOtpWeek'] as bool? ?? false,

@@ -530,6 +530,39 @@ int f(List<int> l) {
       expect(kurallariBul('final y = liste.firstOrNull;'), isNot(contains('bos-liste')));
     });
 
+    test('zaman-bombasi: sabit yıl, metindeki yıl, elle yıl etiketi, doğrudan seçici', () {
+      const z = 'zaman-bombasi';
+      // Yakalanmalı
+      expect(kurallariBul('final d = DateTime(2027, 1, 1);'), contains(z));
+      expect(kurallariBul('final d = DateTime.utc(2099, 12, 31);'), contains(z));
+      expect(kurallariBul("const y = '2025-2026';"), contains(z));
+      expect(kurallariBul("final t = 'Eğitim Öğretim Yılı: 2025 - 2026';"), contains(z));
+      expect(kurallariBul("final t = 'yıl 2025/2026';"), contains(z));
+      expect(kurallariBul("db.insert('a', {'t': '2025-09-08'});"), contains(z));
+      expect(kurallariBul("final s = {'start_date': '2026-09-14T08:00:00'};"), contains(z));
+      expect(kurallariBul(r"final y = '${n.year}-${n.year + 1}';"), contains(z));
+      expect(kurallariBul('''
+Future<void> f(BuildContext c) async {
+  await showDatePicker(context: c, initialDate: a, firstDate: b, lastDate: d);
+}
+'''), contains(z));
+      // Geçmeli
+      expect(kurallariBul('final d = DateTime(simdi.year + 1, 12, 31);'), isNot(contains(z)));
+      expect(kurallariBul('final y = AppDateFormatter.academicYearLabel();'), isNot(contains(z)));
+      expect(kurallariBul("const g = '21.01.2025 tarihli yönerge';"), isNot(contains(z)));
+      expect(kurallariBul("const g = 'Sayı: 2025 / 12';"), isNot(contains(z)));
+      expect(kurallariBul('// 2025-2026 yılında böyleydi\nfinal a = 1;'), isNot(contains(z)));
+      expect(kurallariBul('''
+Future<void> f(BuildContext c) async {
+  await tarihSec(context: c, initialDate: a, firstDate: b, lastDate: d);
+}
+'''), isNot(contains(z)));
+      expect(kurallariBul('''
+// denetim: zaman-bombasi — MEB tebliğ tablosu
+const t = {2026: '2026-09-14'};
+'''), isNot(contains(z)));
+    });
+
     test('susturma yalnız adı geçen kuralı susturur', () {
       expect(kurallariBul('''
 // denetim: orelse-yok — başka kural

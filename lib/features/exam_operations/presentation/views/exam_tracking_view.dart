@@ -8,6 +8,7 @@ import '../../../classes/providers/class_provider.dart';
 import '../../data/models/exam_model.dart';
 import '../../providers/exam_tracking_provider.dart';
 import '../../../../core/utils/name_formatter.dart';
+import '../../../../core/utils/tarih_secici.dart';
 import '../../../../core/widgets/pencere_denetleyicileri.dart';
 
 /// SınıfCepte - 3/3: MEB / ÖSYM Sınav Takibi & Okulum Yazılı Sınavları (Şirin & Kompakt Tasarım)
@@ -911,11 +912,12 @@ class _ExamTrackingViewState extends ConsumerState<ExamTrackingView> {
                     const SizedBox(height: 6),
                     InkWell(
                       onTap: () async {
-                        final picked = await showDatePicker(
+                        final simdi = DateTime.now();
+                        final picked = await tarihSec(
                           context: ctx,
                           initialDate: selectedDate,
-                          firstDate: DateTime(2025),
-                          lastDate: DateTime(2028),
+                          firstDate: DateTime(simdi.year - 1),
+                          lastDate: DateTime(simdi.year + 2, 12, 31),
                           locale: const Locale('tr', 'TR'),
                           helpText: 'Sınav Tarihi Seçin',
                           cancelText: 'İptal',

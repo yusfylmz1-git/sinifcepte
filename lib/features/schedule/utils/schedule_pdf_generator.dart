@@ -6,6 +6,7 @@ import '../../auth_profile/data/models/teacher_profile_model.dart';
 import '../models/lesson_model.dart';
 import '../models/schedule_settings.dart';
 import '../../../core/pdf/pdf_tr_fonts.dart';
+import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/name_formatter.dart';
 
 /// SınıfCepte - MEB Standartlarında A4 Haftalık Ders Programı PDF Üreticisi
@@ -114,7 +115,7 @@ class SchedulePdfGenerator {
               ),
               pw.SizedBox(height: 2),
               pw.Text(
-                'Eğitim Öğretim Yılı: 2025 - 2026',
+                'Eğitim Öğretim Yılı: ${AppDateFormatter.academicYearLabel()}',
                 style: pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
               ),
             ],

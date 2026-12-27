@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/utils/date_formatter.dart';
+
 /// MEB Akademik Takvim Olayı Kategorisi
 enum CalendarEventCategory {
   period('Dönem Başlangıç / Bitiş', Color(0xFF4F46E5), Icons.flag_rounded),
@@ -33,7 +35,9 @@ class AcademicCalendarEventModel {
   final String academicYear; // Örn: "2025-2026"
   final bool isOfficialHoliday;
 
-  const AcademicCalendarEventModel({
+  /// [academicYear] verilmezse olayın başladığı günün öğretim yılı
+  /// (sabit "2025-2026" vardı; yıl ilerleyince olay yanlış yıla düşerdi).
+  AcademicCalendarEventModel({
     this.id,
     required this.docId,
     required this.title,
@@ -41,9 +45,9 @@ class AcademicCalendarEventModel {
     required this.startDate,
     required this.endDate,
     required this.category,
-    this.academicYear = '2025-2026',
+    String? academicYear,
     this.isOfficialHoliday = false,
-  });
+  }) : academicYear = academicYear ?? AppDateFormatter.academicYearLabel(startDate);
 
   /// Kaç gün sürdüğünü hesaplar
   int get durationInDays {
@@ -103,7 +107,7 @@ class AcademicCalendarEventModel {
       // denetim: parse — aynı gerekçe; uydurma tarihle kayıt yaşatılmaz.
       endDate: DateTime.parse(map['end_date'] as String),
       category: CalendarEventCategory.fromString(map['category'] as String?),
-      academicYear: map['academic_year'] as String? ?? '2025-2026',
+      academicYear: map['academic_year'] as String?,
       isOfficialHoliday: (map['is_official_holiday'] as int? ?? 0) == 1,
     );
   }

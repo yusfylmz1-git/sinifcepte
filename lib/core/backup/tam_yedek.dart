@@ -441,6 +441,7 @@ class HazirYedek {
         calismaDizini: calismaDizini,
         veritabani: File('${calismaDizini.path}/database.sqlite'),
         fotolar: const {},
+        // denetim: zaman-bombasi — yalnız test; sabit tarih tekrarlanabilirlik için
         tarih: tarih ?? DateTime(2026, 9, 30, 14, 30),
         sinif: sinif,
         ogrenci: ogrenci,

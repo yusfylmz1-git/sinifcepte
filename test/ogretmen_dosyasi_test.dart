@@ -434,17 +434,19 @@ void main() {
     });
 
     test('KRITIK: takvim ayarlarina DOKUNMAZ', () async {
-      // Ayni tabloyu paylasiyoruz; onek yanlis olsaydi egitim
-      // baslangic tarihi ezilirdi.
+      // Ayni tabloyu paylasiyoruz; onek yanlis olsaydi proje
+      // olcutlerinin tohum isareti silinir, ogretmenin kendi olcutleri
+      // sonraki acilista varsayilanla ezilirdi. (Eskiden okunmayan
+      // 'egitim_baslangic' satirina bakiyordu; o satir kaldirildi.)
       final db = await DatabaseHelper.instance.database;
       await TeacherFileRepository().write(bilgi);
 
-      final takvim = await db.query(
+      final tohum = await db.query(
         'sistem_ayarlari',
         where: 'anahtar = ?',
-        whereArgs: ['egitim_baslangic'],
+        whereArgs: ['proje_kriter_seed_v2'],
       );
-      expect(takvim, isNotEmpty, reason: 'takvim ayari silinmis');
+      expect(tohum, isNotEmpty, reason: 'baska ayar silinmis');
     });
   });
 }

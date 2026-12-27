@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/tarih_secici.dart';
 import '../../../../shared/widgets/custom_app_bar.dart';
 import '../../data/teacher_file_model.dart';
 
@@ -88,7 +89,7 @@ class _TeacherFileInfoViewState extends State<TeacherFileInfoView> {
   /// Tarih seçici — elle "15.09.2015" yazmak zahmetli ve hatalı.
   Future<void> _tarihSec(TextEditingController hedef) async {
     final simdi = DateTime.now();
-    final secilen = await showDatePicker(
+    final secilen = await tarihSec(
       context: context,
       initialDate: _coz(hedef.text) ?? DateTime(simdi.year - 5, 9),
       firstDate: DateTime(1960),

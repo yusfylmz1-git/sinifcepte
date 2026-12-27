@@ -167,12 +167,13 @@ void main() {
     });
 
     test('KRITIK: manuel sinif eklemede brans otomatik geliyor', () {
+      // Eskiden hic acilmayan AddClassDialog'a bakiyordu; davranis
+      // silinen_sinif_ekran_test'te ekrandan sinaniyor.
       final kod = File(
-        'lib/features/classes/widgets/add_class_dialog.dart',
+        'lib/features/classes/screens/class_list_screen.dart',
       ).readAsStringSync();
 
-      expect(kod, contains('teacherProfileProvider'));
-      expect(kod, contains('_subjectController.text = brans'));
+      expect(kod, contains('teacherProfileProvider).branch.trim()'));
       expect(kod, contains("'Ders / Branş'"),
           reason: 'etiket "Aciklama" degil "Ders / Brans" olmali');
     });

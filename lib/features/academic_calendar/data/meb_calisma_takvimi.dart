@@ -1,5 +1,8 @@
 import 'package:sqflite/sqflite.dart';
 
+// denetim-dosya: zaman-bombasi — MEB çalışma takvimi tablosu; her yılın
+// listesi tebliğden elle eklenir (aşağıdaki not).
+
 /// MEB çalışma takviminin resmî olayları. APK ile gelir.
 ///
 /// ## Neden (30 Ekim 2026)

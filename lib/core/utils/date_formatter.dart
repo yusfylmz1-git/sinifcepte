@@ -61,7 +61,9 @@ class AppDateFormatter {
   /// olmayan yıl kuralla ve [varsayilanHaftaSayisi] ile hesaplanır.
   static final Map<int, ({DateTime acilis, DateTime kapanis})> _resmiYillar = {
     // Geçen yıldan devreden BEP planları bu bitişi basar.
+    // denetim: zaman-bombasi — MEB tebliğ tablosu, yılda bir satır eklenir
     2025: (acilis: DateTime(2025, 9, 8), kapanis: DateTime(2026, 6, 26)),
+    // denetim: zaman-bombasi — aynı tablo; olmayan yıl kuralla hesaplanır
     2026: (acilis: DateTime(2026, 9, 14), kapanis: DateTime(2027, 6, 25)),
   };
 

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_fonts.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/input_sanitizer.dart';
+import '../../../../core/utils/tarih_secici.dart';
 import '../../../../shared/widgets/custom_app_bar.dart';
 import '../../../../shared/widgets/glass_card.dart';
 import '../../../../shared/widgets/liste_arama_kutusu.dart';
@@ -437,11 +438,12 @@ class _ExamAnalysisEditorViewState extends ConsumerState<ExamAnalysisEditorView>
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                       onTap: () async {
-                        final picked = await showDatePicker(
+                        final simdi = DateTime.now();
+                        final picked = await tarihSec(
                           context: context,
-                          initialDate: DateTime.now(),
-                          firstDate: DateTime(2020),
-                          lastDate: DateTime(2030),
+                          initialDate: simdi,
+                          firstDate: DateTime(simdi.year - 5),
+                          lastDate: DateTime(simdi.year + 1, 12, 31),
                         );
                         if (picked != null) {
                           _dateController.text = picked.toIso8601String().substring(0, 10);

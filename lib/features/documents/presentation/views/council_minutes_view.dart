@@ -8,6 +8,7 @@ import '../../../../core/cloud/cloud_ids.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_fonts.dart';
 import '../../../../core/utils/date_formatter.dart';
+import '../../../../core/utils/tarih_secici.dart';
 import '../../../../core/utils/name_formatter.dart';
 import '../../../../data/models/class_model.dart';
 import '../../../../data/models/student_model.dart';
@@ -534,7 +535,7 @@ class _CouncilMinutesViewState extends ConsumerState<CouncilMinutesView> {
   }
 
   Future<void> _tarihSec() async {
-    final t = await showDatePicker(
+    final t = await tarihSec(
       context: context,
       initialDate: _tarih,
       firstDate: DateTime(_tarih.year - 1),

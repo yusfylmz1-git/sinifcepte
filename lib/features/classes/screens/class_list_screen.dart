@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/input_sanitizer.dart';
 import '../../../core/widgets/responsive_bottom_sheet.dart';
 import '../../../data/models/class_model.dart';
@@ -45,7 +46,10 @@ class ClassListScreen extends ConsumerWidget {
   /// Yeni Sınıf Ekle Modal Sheet
   void _showAddClassSheet(BuildContext context, WidgetRef ref) {
     final nameController = TextEditingController();
-    final subjectController = TextEditingController();
+    // Ders alanı öğretmenin branşıyla açılır: boş geçilince her ekranda
+    // "Genel Ders" görünüyordu. Öğretmen değiştirebilir (ikinci branş).
+    final subjectController =
+        TextEditingController(text: ref.read(teacherProfileProvider).branch.trim());
     final formKey = GlobalKey<FormState>();
     bool isHomeroom = false;
 
@@ -61,6 +65,7 @@ class ClassListScreen extends ConsumerWidget {
                 TextFormField(
                   controller: nameController,
                   autofocus: true,
+                  maxLength: 50,
                   decoration: const InputDecoration(
                     labelText: 'Sınıf Adı',
                     hintText: 'Örn: 5-A',
@@ -82,9 +87,10 @@ class ClassListScreen extends ConsumerWidget {
                 const SizedBox(height: 14),
                 TextFormField(
                   controller: subjectController,
+                  maxLength: 60,
                   decoration: const InputDecoration(
-                    labelText: 'Açıklama / Ders (Opsiyonel)',
-                    hintText: 'Örn: Matematik, Sabah Grubu',
+                    labelText: 'Ders / Branş',
+                    hintText: 'Örn: Matematik',
                     prefixIcon: Icon(Icons.book_rounded),
                   ),
                 ),
@@ -110,7 +116,7 @@ class ClassListScreen extends ConsumerWidget {
                       final success = await ref.read(classListProvider.notifier).addClass(
                             name: nameController.text.trim(),
                             subject: subjectController.text.trim(),
-                            academicYear: '2025-2026',
+                            academicYear: AppDateFormatter.academicYearLabel(),
                             isHomeroom: isHomeroom,
                           );
 
@@ -162,6 +168,7 @@ class ClassListScreen extends ConsumerWidget {
                 TextFormField(
                   controller: nameController,
                   autofocus: true,
+                  maxLength: 50,
                   decoration: const InputDecoration(
                     labelText: 'Sınıf Adı',
                     prefixIcon: Icon(Icons.class_rounded),
@@ -182,9 +189,10 @@ class ClassListScreen extends ConsumerWidget {
                 const SizedBox(height: 14),
                 TextFormField(
                   controller: subjectController,
+                  maxLength: 60,
                   decoration: const InputDecoration(
-                    labelText: 'Açıklama / Ders (Opsiyonel)',
-                    hintText: 'Örn: Matematik, Sabah Grubu',
+                    labelText: 'Ders / Branş',
+                    hintText: 'Örn: Matematik',
                     prefixIcon: Icon(Icons.book_rounded),
                   ),
                 ),
