@@ -36,12 +36,21 @@ class PdfPreviewScreen extends StatefulWidget {
   final String fileName;
   final Future<Uint8List> Function(PdfPageFormat format) documentBuilder;
 
+  /// Yazdırma penceresinin açılacağı kağıt (27 Aralık 2026).
+  ///
+  /// Verilmezse Android pencereyi dikey A4 ile açar; yatay kurulan belge
+  /// dikey kağıda küçültülür (ders programında "PDF yatay olsaydı" diye
+  /// bildirildi, belge aslında yataydı). Yatay belgede
+  /// `PdfPageFormat.a4.landscape` verilir.
+  final PdfPageFormat yazdirmaBicimi;
+
   const PdfPreviewScreen({
     super.key,
     required this.title,
     this.subtitle,
     required this.fileName,
     required this.documentBuilder,
+    this.yazdirmaBicimi = PdfPageFormat.a4,
   });
 
   /// Hızlı gezinme yardımcısı.
@@ -51,6 +60,7 @@ class PdfPreviewScreen extends StatefulWidget {
     String? subtitle,
     required String fileName,
     required Future<Uint8List> Function(PdfPageFormat format) documentBuilder,
+    PdfPageFormat yazdirmaBicimi = PdfPageFormat.a4,
   }) {
     return Navigator.of(context).push(
       MaterialPageRoute(
@@ -59,6 +69,7 @@ class PdfPreviewScreen extends StatefulWidget {
           subtitle: subtitle,
           fileName: fileName,
           documentBuilder: documentBuilder,
+          yazdirmaBicimi: yazdirmaBicimi,
         ),
       ),
     );
@@ -210,11 +221,14 @@ class _PdfPreviewScreenState extends State<PdfPreviewScreen> {
     });
   }
 
-  Future<void> _yazdir() =>
-      Printing.layoutPdf(onLayout: _uret, name: widget.fileName);
+  Future<void> _yazdir() => Printing.layoutPdf(
+        onLayout: _uret,
+        name: widget.fileName,
+        format: widget.yazdirmaBicimi,
+      );
 
   Future<void> _paylas() async {
-    final b = _sonBelge ?? await _uret(PdfPageFormat.a4);
+    final b = _sonBelge ?? await _uret(widget.yazdirmaBicimi);
     await Printing.sharePdf(bytes: b, filename: widget.fileName);
   }
 
@@ -284,6 +298,7 @@ class _PdfPreviewScreenState extends State<PdfPreviewScreen> {
             ? _hata(isDark, _hataDurumu!)
             : PdfPreview(
                 build: _uret,
+                initialPageFormat: widget.yazdirmaBicimi,
                 pdfFileName: widget.fileName,
                 canChangeOrientation: false,
                 canChangePageFormat: false,

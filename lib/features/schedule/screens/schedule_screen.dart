@@ -6,6 +6,7 @@ import '../../classes/providers/class_provider.dart';
 import '../models/lesson_model.dart';
 import '../models/schedule_settings.dart';
 import '../providers/schedule_provider.dart';
+import '../utils/program_gunleri.dart';
 import '../widgets/add_lesson_dialog.dart';
 import '../widgets/schedule_settings_dialog.dart';
 import 'schedule_table_preview_screen.dart';
@@ -25,15 +26,7 @@ class ScheduleScreen extends ConsumerStatefulWidget {
 class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
   int _selectedDayIndex = 0;
 
-  static const List<String> _weekDays = [
-    'Pazartesi',
-    'Salı',
-    'Çarşamba',
-    'Perşembe',
-    'Cuma',
-    'Cumartesi',
-    'Pazar',
-  ];
+  static const List<String> _weekDays = haftaninGunleri;
 
   @override
   void initState() {
@@ -45,11 +38,10 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     final now = DateTime.now();
     // 1 = Monday, 7 = Sunday
     final weekday = now.weekday;
-    if (weekday >= 1 && weekday <= 5) {
-      _selectedDayIndex = weekday - 1;
-    } else {
-      _selectedDayIndex = 0; // Hafta sonu ise Pazartesi ile başla
-    }
+    final bugun = _weekDays[weekday - 1];
+    // Hafta sonu: o güne ders varsa o gün, yoksa Pazartesi.
+    final bugunDersVar = ref.read(scheduleProvider).any((l) => l.day == bugun);
+    _selectedDayIndex = weekday <= 5 || bugunDersVar ? weekday - 1 : 0;
   }
 
   void _openSettingsDialog(ScheduleSettings currentSettings) {
@@ -163,6 +155,72 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     );
   }
 
+  /// Gün seçicinin tek düğmesi: kısa gün adı + o günün ders sayısı.
+  Widget _gunDugmesi(int index, List<LessonModel> allLessons, bool isDark) {
+    final isSelected = index == _selectedDayIndex;
+    final day = _weekDays[index];
+    final count = allLessons.where((l) => l.day == day).length;
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: '$day, $count ders',
+      excludeSemantics: true,
+      child: GestureDetector(
+        key: ValueKey('gun_$index'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() => _selectedDayIndex = index),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          decoration: BoxDecoration(
+            color: isSelected ? AppColors.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          // Büyük yazı boyutunda da taşmaz: sığmazsa küçülür.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  kisaGunAdi(day), // Pzt, Sal, Çar, ... Cmt, Paz
+                  style: AppFonts.outfit(
+                    fontSize: 13,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                    color: isSelected
+                        ? Colors.white
+                        : (isDark ? Colors.white70 : const Color(0xFF475569)),
+                  ),
+                ),
+                if (count > 0) ...[
+                  const SizedBox(width: 4),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? Colors.white.withValues(alpha: 0.25)
+                          : AppColors.primary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '$count',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: isSelected ? Colors.white : AppColors.primary,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -251,84 +309,32 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
               ),
             ),
 
-            // 2. GÜN SEÇİCİ TAB BAR (Pzt - Cuma)
-            Container(
-              height: 40,
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListView.separated(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                scrollDirection: Axis.horizontal,
-                itemCount: 5, // Pazartesi - Cuma
-                separatorBuilder: (context, index) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final isSelected = index == _selectedDayIndex;
-                  final day = _weekDays[index];
-                  final count = allLessons.where((l) => l.day == day).length;
-
-                  return GestureDetector(
-                    onTap: () => setState(() => _selectedDayIndex = index),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? AppColors.primary
-                            : (isDark ? const Color(0xFF1E293B) : Colors.white),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: isSelected
-                              ? AppColors.primary
-                              : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-                        ),
-                        boxShadow: isSelected
-                            ? [
-                                BoxShadow(
-                                  color: AppColors.primary.withValues(alpha: 0.3),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 3),
-                                ),
-                              ]
-                            : null,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            // denetim: substring — _weekDays sabit, en kısası "Salı".
-                            day.substring(0, 3), // Pzt, Sal, Çar...
-                            style: AppFonts.outfit(
-                              fontSize: 12.5,
-                              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                              color: isSelected
-                                  ? Colors.white
-                                  : (isDark ? Colors.white70 : const Color(0xFF475569)),
-                            ),
-                          ),
-                          if (count > 0) ...[
-                            const SizedBox(width: 5),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? Colors.white.withValues(alpha: 0.25)
-                                    : AppColors.primary.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                '$count',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: isSelected ? Colors.white : AppColors.primary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  );
-                },
+            // 2. GÜN SEÇİCİ (Pzt - Cuma; dersi varsa Cmt/Paz)
+            //
+            // 27 Aralık 2026: günler ekran genişliğini eşit paylaşır,
+            // bitişik. Eskiden yatay kayan listede sabit boşluklarla
+            // diziliydi; telefonda Cuma ekrandan taşıyordu. O liste yalnız
+            // beş günü gösterdiği için hafta sonu dersi hiç görünmüyordu.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Container(
+                key: const ValueKey('gun_secici'),
+                height: 42,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(
+                    color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    // Hafta sonu yalnız o güne ders eklendiyse görünür.
+                    for (final g in programGunleri(allLessons, secili: selectedDay))
+                      Expanded(child: _gunDugmesi(_weekDays.indexOf(g), allLessons, isDark)),
+                  ],
+                ),
               ),
             ),
 

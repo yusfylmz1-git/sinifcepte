@@ -8,6 +8,7 @@ import '../../auth_profile/providers/teacher_profile_provider.dart';
 import '../models/lesson_model.dart';
 import '../models/schedule_settings.dart';
 import '../providers/schedule_provider.dart';
+import '../utils/program_gunleri.dart';
 import '../utils/schedule_pdf_generator.dart';
 import '../../../core/utils/name_formatter.dart';
 
@@ -28,14 +29,6 @@ class _ScheduleTablePreviewScreenState
 
   // MEB Resmî Tablo Rengi
   static const Color _mebHeaderColor = Color(0xFF1E293B);
-
-  static const List<String> _weekDays = [
-    'Pazartesi',
-    'Salı',
-    'Çarşamba',
-    'Perşembe',
-    'Cuma',
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -68,27 +61,8 @@ class _ScheduleTablePreviewScreenState
           ),
           onPressed: () => Navigator.pop(context),
         ),
-        actions: [
-          // A4 PDF Çıktısı Al Butonu
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: ElevatedButton.icon(
-              onPressed: () => _printPdf(allLessons, settings, profile),
-              icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
-              label: Text(
-                'PDF / Yazdır',
-                style: AppFonts.outfit(fontSize: 12, fontWeight: FontWeight.w700),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-            ),
-          ),
-        ],
+        // Üstteki "PDF / Yazdır" kalktı (27 Aralık 2026): alttaki "A4 PDF
+        // Çıktısı Al" ile aynı işi yapıyordu.
       ),
       body: SafeArea(
         child: Column(
@@ -96,7 +70,7 @@ class _ScheduleTablePreviewScreenState
             // 1. ÖĞRETMEN & OKUL CANLI KART
             _buildHeaderCard(profile, totalLessonCount, isDark),
 
-            // 2. TAM EKRAN GENİŞLİĞİNE OTOMATİK SIĞAN 3'LÜ KONTROL BUTONLARI
+            // 2. TAM EKRAN GENİŞLİĞİNE OTOMATİK SIĞAN KONTROL BUTONLARI
             _buildResponsiveControlBar(isDark),
 
             // 3. RESPONSIVE HAFTALIK MATRİS TABLOSU
@@ -120,7 +94,8 @@ class _ScheduleTablePreviewScreenState
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               // Matris Tablosu
-                              _buildMatrixTable(allLessons, settings, isDark),
+                              // Hafta sonu sütunu yalnız o güne ders varsa.
+                              _buildMatrixTable(allLessons, settings, isDark, programGunleri(allLessons)),
                               const SizedBox(height: 16),
 
                               // MEB Resmî İmza & Onay Alanı
@@ -151,7 +126,15 @@ class _ScheduleTablePreviewScreenState
           children: [
             Expanded(
               child: OutlinedButton.icon(
-                onPressed: () => _printPdf(allLessons, settings, profile),
+                key: const ValueKey('ders_programi_paylas'),
+                // Önizlemesiz doğrudan paylaşım; eskiden yandaki düğmeyle
+                // aynı yazdırma penceresini açıyordu.
+                onPressed: () => SchedulePdfGenerator.paylas(
+                  context: context,
+                  lessons: allLessons,
+                  settings: settings,
+                  profile: profile,
+                ),
                 icon: const Icon(Icons.share_rounded, size: 17),
                 label: Text(
                   'WhatsApp / Paylaş',
@@ -166,7 +149,13 @@ class _ScheduleTablePreviewScreenState
             const SizedBox(width: 12),
             Expanded(
               child: ElevatedButton.icon(
-                onPressed: () => _printPdf(allLessons, settings, profile),
+                key: const ValueKey('ders_programi_pdf'),
+                onPressed: () => SchedulePdfGenerator.onizle(
+                  context: context,
+                  lessons: allLessons,
+                  settings: settings,
+                  profile: profile,
+                ),
                 icon: const Icon(Icons.print_rounded, size: 17),
                 label: Text(
                   'A4 PDF Çıktısı Al',
@@ -282,7 +271,10 @@ class _ScheduleTablePreviewScreenState
     );
   }
 
-  /// 2. Ekran Genişliğine Otomatik Eşit Sığan 3'lü Kontrol Butonları
+  /// 2. Ekran Genişliğine Otomatik Eşit Sığan Kontrol Butonları
+  ///
+  /// "Resmî MEB" düğmesi kalktı (27 Aralık 2026): hiçbir şey yapmıyordu,
+  /// tablo zaten tek biçimde.
   Widget _buildResponsiveControlBar(bool isDark) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -312,19 +304,6 @@ class _ScheduleTablePreviewScreenState
               activeColor: const Color(0xFFD97706),
               isDark: isDark,
               onTap: () => setState(() => _showLunchBreak = !_showLunchBreak),
-            ),
-          ),
-          const SizedBox(width: 8),
-
-          // 3. BUTON: RESMÎ MEB
-          Expanded(
-            child: _buildControlButton(
-              icon: Icons.account_balance_rounded,
-              title: 'Resmî MEB',
-              isActive: true, // Her zaman aktif MEB formatı
-              activeColor: const Color(0xFF1E293B),
-              isDark: isDark,
-              onTap: () {}, // Sabit MEB Formatı
             ),
           ),
         ],
@@ -406,6 +385,7 @@ class _ScheduleTablePreviewScreenState
     List<LessonModel> lessons,
     ScheduleSettings settings,
     bool isDark,
+    List<String> gunler,
   ) {
     return Container(
       decoration: BoxDecoration(
@@ -428,7 +408,7 @@ class _ScheduleTablePreviewScreenState
         child: Column(
           children: [
             // BAŞLIK SATIRI (Ders/Saat, Pzt, Sal, Çar, Per, Cum)
-            _buildTableHeader(isDark),
+            _buildTableHeader(isDark, gunler),
 
             // DERS SATIRLARI + ÖĞLE ARASI
             ...List.generate(
@@ -453,6 +433,7 @@ class _ScheduleTablePreviewScreenState
                   lessonIndex: lessonIndex,
                   timeRange: timeRange,
                   lessons: lessons,
+                  gunler: gunler,
                   isDark: isDark,
                   isEvenRow: lessonIndex % 2 == 0,
                 );
@@ -465,7 +446,7 @@ class _ScheduleTablePreviewScreenState
   }
 
   /// Tablo Başlık Satırı (Resmî MEB)
-  Widget _buildTableHeader(bool isDark) {
+  Widget _buildTableHeader(bool isDark, List<String> gunler) {
     return Container(
       color: _mebHeaderColor,
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -488,7 +469,7 @@ class _ScheduleTablePreviewScreenState
           Container(width: 1, height: 24, color: Colors.white24),
 
           // Günler
-          ..._weekDays.map((day) {
+          ...gunler.map((day) {
             return Expanded(
               child: Text(
                 day.toUpperTr(),
@@ -512,6 +493,7 @@ class _ScheduleTablePreviewScreenState
     required int lessonIndex,
     required String timeRange,
     required List<LessonModel> lessons,
+    required List<String> gunler,
     required bool isDark,
     required bool isEvenRow,
   }) {
@@ -571,8 +553,8 @@ class _ScheduleTablePreviewScreenState
               color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
             ),
 
-            // 5 Günün Ders Hücreleri
-            ..._weekDays.map((day) {
+            // Günlerin Ders Hücreleri
+            ...gunler.map((day) {
               final lesson = lessons
                   .where((l) => l.day == day && l.lessonHourIndex == lessonIndex)
                   .firstOrNull;
@@ -760,19 +742,6 @@ class _ScheduleTablePreviewScreenState
           ),
         ],
       ),
-    );
-  }
-
-  void _printPdf(
-    List<LessonModel> lessons,
-    ScheduleSettings settings,
-    TeacherProfileModel profile,
-  ) {
-    SchedulePdfGenerator.printOrShareWeeklySchedule(
-      context: context,
-      lessons: lessons,
-      settings: settings,
-      profile: profile,
     );
   }
 }
