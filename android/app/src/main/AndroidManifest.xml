@@ -63,6 +63,22 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+        </activity>
+        <!-- Belge giriş kapısı (27 Aralık 2026): WhatsApp'tan "Paylaş" ya da
+             "Birlikte aç" ile gelen sınıf listesi önce buraya gelir; kapı
+             belgeyi ÇALIŞAN uygulamaya iletip kapanır.
+
+             Filtreler eskiden MainActivity üzerindeydi ve WhatsApp'ın
+             içinde ikinci bir uygulama açılıyordu: sınıflar orada
+             yükleniyor, asıl pencere boş kalıyordu (Redmi 12'de görüldü).
+             Ayrıntı: ShareEntryActivity.kt -->
+        <activity
+            android:name=".ShareEntryActivity"
+            android:exported="true"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <!-- Okulun WhatsApp'tan attığı sınıf listesi: Paylaş → SınıfCepte. -->
             <intent-filter android:label="Sınıf listesini yükle">
                 <action android:name="android.intent.action.SEND" />

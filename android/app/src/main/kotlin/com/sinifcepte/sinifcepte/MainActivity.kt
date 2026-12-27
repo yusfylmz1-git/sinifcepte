@@ -2,8 +2,6 @@ package com.sinifcepte.sinifcepte
 
 import android.app.Activity
 import android.content.Intent
-import android.net.Uri
-import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -90,27 +88,17 @@ class MainActivity : FlutterActivity() {
         pending?.success(path)
     }
 
+    /// Belge [ShareEntryActivity] üzerinden gelir: kapı onu önbelleğe
+    /// kopyalayıp yolunu [EXTRA_SHARED_PATH] ile iletir (bkz. o sınıfın
+    /// açıklaması: belge filtreleri bu pencerede olunca WhatsApp'ın içinde
+    /// ikinci bir uygulama açılıyordu).
     private fun captureShare(intent: Intent?) {
         if (intent == null) return
-        val uri: Uri? = when (intent.action) {
-            Intent.ACTION_SEND -> extraStream(intent)
-            Intent.ACTION_VIEW -> intent.data
-            else -> null
-        }
-        if (uri == null) return
-        val name = WhatsAppDocuments.queryDisplayName(this, uri) ?: "sinif_listesi"
-        val path = WhatsAppDocuments.copyUriToCache(this, uri, name) ?: return
+        val path = intent.getStringExtra(EXTRA_SHARED_PATH)
+            ?: SharedFile.copyToCache(this, intent)
+            ?: return
         pendingPath = path
         deliver(path)
-    }
-
-    private fun extraStream(intent: Intent): Uri? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableExtra(Intent.EXTRA_STREAM)
-        }
     }
 
     private fun deliver(path: String) {
@@ -118,6 +106,8 @@ class MainActivity : FlutterActivity() {
     }
 
     companion object {
+        /// Kapının ilettiği, önbelleğe kopyalanmış belgenin yolu.
+        const val EXTRA_SHARED_PATH = "com.sinifcepte.sinifcepte.SHARED_PATH"
         private const val REQ_PICK_DOC = 7711
         private const val REQ_PICK_TREE = 7712
     }
