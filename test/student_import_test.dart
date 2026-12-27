@@ -127,6 +127,17 @@ void main() {
       expect(students.last.gender, 'Kız');
     });
 
+    test('büyük harfli yasaklı sözcük (BAKANLIĞI, BAŞKANI) soyada girmez', () {
+      // "BAKANLIĞI".toLowerCase() → "bakanliği": listedeki 'bakanlığı' ile
+      // eşleşmiyor, sözcük soyadına ekleniyordu.
+      final students = PdfStudentParser.extractStudentsFromLines([
+        '1   101   AHMET   Erkek   YILMAZ   BAKANLIĞI',
+        '2   102   AYŞE   Kız   DEMİR   BAŞKANI',
+      ], 1);
+
+      expect(students.map((s) => s.lastName), ['Yılmaz', 'Demir']);
+    });
+
     test('Çok sınıflı listede her satırın sınıfı ayrılır', () {
       final students = PdfStudentParser.extractStudentsFromLines([
         '5/A   1   601   ALI VELI   Erkek',

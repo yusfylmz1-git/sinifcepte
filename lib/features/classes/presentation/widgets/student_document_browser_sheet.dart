@@ -93,7 +93,7 @@ class StudentDocumentBrowserSheet {
                       child: Row(
                         children: [
                           Icon(
-                            doc.name.toLowerCase().endsWith('.pdf')
+                            doc.name.toLowerCase().endsWith('.pdf') // denetim: turkce-kucuk — dosya uzantısı ASCII
                                 ? Icons.picture_as_pdf_rounded
                                 : Icons.table_chart_rounded,
                             color: const Color(0xFFFF512F),

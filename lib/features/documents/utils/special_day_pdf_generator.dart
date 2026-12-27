@@ -8,6 +8,7 @@ import '../../../core/utils/name_formatter.dart';
 import '../data/special_days_repository.dart';
 import 'pano_layout_builder.dart';
 import 'pano_layouts.dart';
+import '../../../core/utils/turkish_text.dart';
 
 /// Belirli gün ve haftalar için üç belge.
 ///
@@ -131,10 +132,11 @@ class SpecialDayPdfGenerator {
     final oyunlar = icerik?.oyunlar ?? const <PanoGame>[];
 
     PanoGame? oyunuBul(String madde) {
-      final t = madde.toLowerCase();
+      final t = trFold(madde);
       for (final o in oyunlar) {
         if (o.ad.trim().isEmpty) continue;
-        if (t == o.ad.toLowerCase() || t.contains(o.ad.toLowerCase())) {
+        final ad = trFold(o.ad);
+        if (t == ad || t.contains(ad)) {
           return o;
         }
       }
@@ -143,7 +145,7 @@ class SpecialDayPdfGenerator {
 
     for (var i = 0; i < program.length; i++) {
       final madde = program[i];
-      final t = madde.toLowerCase();
+      final t = trFold(madde);
       cikti.add(_madde(i + 1, madde));
 
       final oyun = oyunuBul(madde);
@@ -166,9 +168,8 @@ class SpecialDayPdfGenerator {
         continue;
       }
 
-      if (t.contains('saygı') ||
-          t.contains('marş') ||
-          t.contains('istiklâl') ||
+      if (t.contains('saygi') ||
+          t.contains('mars') ||
           t.contains('istiklal')) {
         cikti.add(_sunucu(
           'Şimdi sizleri bir dakikalık saygı duruşuna ve İstiklâl '
@@ -177,7 +178,7 @@ class SpecialDayPdfGenerator {
         continue;
       }
 
-      if (t.contains('müdür') &&
+      if (t.contains('mudur') &&
           icerik != null &&
           icerik.mudurKonusmasi.trim().isNotEmpty &&
           !mudurYazildi) {
@@ -204,8 +205,8 @@ class SpecialDayPdfGenerator {
         continue;
       }
 
-      if (t.contains('öğrenci') &&
-          t.contains('konuş') &&
+      if (t.contains('ogrenci') &&
+          t.contains('konus') &&
           icerik != null &&
           icerik.konusmalar.isNotEmpty &&
           !konusmaYazildi) {
@@ -228,7 +229,7 @@ class SpecialDayPdfGenerator {
         continue;
       }
 
-      if (t.contains('şiir') &&
+      if (t.contains('siir') &&
           icerik != null &&
           icerik.siirler.isNotEmpty &&
           !siirYazildi) {
@@ -245,14 +246,14 @@ class SpecialDayPdfGenerator {
         continue;
       }
 
-      if (t.contains('kapanış') || t.contains('kapanis')) {
+      if (t.contains('kapanis')) {
         cikti.add(_sunucu(
           'Programımız sona ermiştir. Katıldığınız için teşekkür ederiz.',
         ));
         continue;
       }
 
-      if (t.contains('meclis') || t.contains('başkan')) {
+      if (t.contains('meclis') || t.contains('baskan')) {
         cikti.add(_sunucu(
           'Sınıf meclisinin kararını okumak üzere ………………’yi '
           'kürsüye davet ediyorum.',
@@ -261,8 +262,8 @@ class SpecialDayPdfGenerator {
       }
 
       if (t.contains('pano') ||
-          t.contains('sözleşme') ||
-          t.contains('tanıtım')) {
+          t.contains('sozlesme') ||
+          t.contains('tanitim')) {
         cikti.add(_sunucu('Hazırlanan çalışma kısaca tanıtılır.'));
         continue;
       }

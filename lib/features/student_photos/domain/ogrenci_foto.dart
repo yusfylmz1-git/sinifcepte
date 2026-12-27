@@ -82,12 +82,12 @@ class OgrenciFoto {
   }
 
   static String _katla(String s) {
-    // Türkçe İ/I: lower()'dan ÖNCE katlanmalı ('İ'.toLowerCase() iki
-    // kod noktası veriyor).
+    // Türkçe İ/I: lower()'dan ÖNCE katlanmalı (Dart 'I'.toLowerCase()
+    // "i" verir, Türkçede "ı").
     final b = s
         .replaceAll('İ', 'i')
         .replaceAll('I', 'ı')
-        .toLowerCase()
+        .toLowerCase() // denetim: turkce-kucuk — İ/I üstteki satırlarda çevrildi
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
     return b;

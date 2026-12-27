@@ -877,11 +877,7 @@ class TeacherFilePdfGenerator {
   /// `toUpperCase` güvenilir değil (i → I), bu yüzden küçük harfe
   /// indirip karşılaştırılıyor.
   static bool _gunEsit(String a, String b) {
-    String d(String s) => s
-        .trim()
-        .replaceAll('İ', 'i')
-        .replaceAll('I', 'ı')
-        .toLowerCase();
+    String d(String s) => s.trim().toLowerTr();
     return d(a) == d(b);
   }
 

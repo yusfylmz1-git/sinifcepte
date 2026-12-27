@@ -5,6 +5,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../../../core/pdf/pdf_tr_fonts.dart';
 import '../../auth_profile/data/models/teacher_profile_model.dart';
+import '../../../core/utils/turkish_text.dart';
 
 /// SınıfCepte - MEB Türkiye Yüzyılı Maarif Modeli (TYMM)
 /// Ünitelendirilmiş Resmî Yıllık Ders Planı PDF Üreticisi
@@ -396,7 +397,7 @@ class AnnualPlanPdfGenerator {
     }
     final aciklamaMetni = aciklamaBuf.toString().trim();
 
-    final isTatil = temaUnite.toLowerCase().contains('tatil') || ciktilarMetni.toLowerCase().contains('tatil');
+    final isTatil = trFold(temaUnite).contains('tatil') || trFold(ciktilarMetni).contains('tatil');
 
     return pw.TableRow(
       decoration: pw.BoxDecoration(
@@ -663,16 +664,16 @@ class AnnualPlanPdfGenerator {
   }
 
   static String _tarihtenAyCikar(String tarihAraligi, int haftaNo) {
-    final t = tarihAraligi.toLowerCase();
-    if (t.contains('eylül')) return 'EYLÜL';
+    final t = trFold(tarihAraligi);
+    if (t.contains('eylul')) return 'EYLÜL';
     if (t.contains('ekim')) return 'EKİM';
-    if (t.contains('kasım')) return 'KASIM';
-    if (t.contains('aralık')) return 'ARALIK';
+    if (t.contains('kasim')) return 'KASIM';
+    if (t.contains('aralik')) return 'ARALIK';
     if (t.contains('ocak')) return 'OCAK';
-    if (t.contains('şubat')) return 'ŞUBAT';
+    if (t.contains('subat')) return 'ŞUBAT';
     if (t.contains('mart')) return 'MART';
     if (t.contains('nisan')) return 'NİSAN';
-    if (t.contains('mayıs')) return 'MAYIS';
+    if (t.contains('mayis')) return 'MAYIS';
     if (t.contains('haziran')) return 'HAZİRAN';
 
     // Hafta numarasına göre varsayılan takvim

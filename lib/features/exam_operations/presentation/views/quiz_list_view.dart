@@ -608,7 +608,7 @@ class _QuizListViewState extends ConsumerState<QuizListView> {
 
 
   String _getKolonEmoji(String type) {
-    switch (type.toLowerCase()) {
+    switch (type.toLowerCase()) { // denetim: turkce-kucuk — sütun türü kodu (quiz, sozlu) ASCII
       case 'quiz':
         return '📝';
       case 'sozlu':

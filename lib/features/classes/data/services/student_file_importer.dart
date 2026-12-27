@@ -161,7 +161,7 @@ class StudentFileImporter {
 
   /// Dosya adından veya yoldan biçimi belirler; tanınmazsa null.
   static StudentFileFormat? detectFormat(String path) {
-    var lower = path.toLowerCase().trim();
+    var lower = path.toLowerCase().trim(); // denetim: turkce-kucuk — yalnız dosya uzantısına bakılır (ASCII)
     if (lower.isEmpty) return null;
     lower = lower.split('?').first.split('#').first;
     if (lower.endsWith('.pdf')) return StudentFileFormat.pdf;

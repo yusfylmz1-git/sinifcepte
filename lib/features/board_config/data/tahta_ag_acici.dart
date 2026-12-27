@@ -79,7 +79,7 @@ class TahtaAgAcici {
   /// `bridge100`). Hücresel (`rmnet_data0`, `ccmni0`, `pdp_ip0`) ve VPN
   /// (`tun0`) değil.
   static bool yerelAgArayuzuMu(String ad) {
-    final a = ad.toLowerCase();
+    final a = ad.toLowerCase(); // denetim: turkce-kucuk — arayüz adı (wlan0, eth0) ASCII
     const yerel = [
       'wlan', 'swlan', 'wifi', 'wi-fi', 'eth', 'en', 'ap', 'bridge', 'p2p',
     ];

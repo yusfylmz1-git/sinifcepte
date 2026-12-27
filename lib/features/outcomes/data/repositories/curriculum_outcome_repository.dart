@@ -3,6 +3,7 @@ import '../../../../core/storage/prefs_service.dart';
 import '../../../../core/database/database_helper.dart';
 import '../../../../core/utils/date_formatter.dart';
 import '../models/curriculum_outcome_model.dart';
+import '../../../../core/utils/turkish_text.dart';
 
 /// SınıfCepte - Müfredat ve Kazanım Veri Deposu (Yüksek Performanslı In-Memory Caching)
 class CurriculumOutcomeRepository {
@@ -71,7 +72,7 @@ class CurriculumOutcomeRepository {
     // Son haftadan sonra: Resmî Yaz Tatili ve Dinlenme Dönemi Bilgilendirme Kartı
     // (hafta numarası takvimden; 2026-2027'de 42. Yıl 41 hafta olduğu
     // için sabit 40 artık gerçek bir ders haftasıdır.)
-    if (searchQuery == null || searchQuery.isEmpty || searchQuery.toLowerCase().contains('tatil') || searchQuery.toLowerCase().contains('yaz')) {
+    if (searchQuery == null || searchQuery.isEmpty || trContains(searchQuery, 'tatil') || trContains(searchQuery, 'yaz')) {
       final subjectName = list.isNotEmpty ? list.first.subjectName : 'Ders';
       final yazHaftasi = AppDateFormatter.yazTatiliHaftasi();
       list.add(CurriculumOutcomeModel(

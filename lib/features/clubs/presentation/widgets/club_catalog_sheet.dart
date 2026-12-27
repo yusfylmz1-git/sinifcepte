@@ -6,6 +6,7 @@ import '../../../../core/theme/app_fonts.dart';
 import '../../data/models/club_model.dart';
 import '../../providers/club_provider.dart';
 import '../screens/clubs_hub_screen.dart' show temaIkonu, temaRengi;
+import '../../../../core/utils/turkish_text.dart';
 
 /// EK-4 çizelgesinden kulüp seçme sayfası.
 ///
@@ -69,19 +70,9 @@ class _ClubCatalogSheetState extends ConsumerState<ClubCatalogSheet> {
 
   /// Aramada karşılaştırma için sadeleştirir.
   ///
-  /// Türkçe "İ" ve "ı" tuzağı: `toLowerCase()` bunları doğru
-  /// çevirmediği için harf harf eşleniyor.
-  String _sade(String s) {
-    const cevrim = {
-      'ç': 'c', 'ğ': 'g', 'ı': 'i', 'ö': 'o', 'ş': 's', 'ü': 'u',
-      'Ç': 'c', 'Ğ': 'g', 'İ': 'i', 'I': 'i', 'Ö': 'o', 'Ş': 's', 'Ü': 'u',
-    };
-    final b = StringBuffer();
-    for (final h in s.split('')) {
-      b.write(cevrim[h] ?? h.toLowerCase());
-    }
-    return b.toString();
-  }
+  /// Türkçe "I"/"ı" tuzağı: `toLowerCase()` "I"yı "i" yapar. Ortak
+  /// [trFold] kullanılır (eskiden burada kopyası duruyordu).
+  String _sade(String s) => trFold(s);
 
   @override
   Widget build(BuildContext context) {

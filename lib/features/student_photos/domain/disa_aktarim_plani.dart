@@ -137,7 +137,12 @@ DisaAktarimPlani disaAktarimPlanla({
   final kullanilan = <String, int>{};
   for (final (sinif, _) in sirali) {
     final temel = guvenliKlasorAdi(sinif.name);
-    final anahtar = temel.toLowerCase(); // Windows büyük/küçük harf ayırmaz
+    // Windows büyük/küçük harf ayırmaz ama Türkçe kuralıyla değil, sabit
+    // büyük harf eşlemesiyle karşılaştırır: "9-I" ile "9-İ" iki ayrı
+    // klasördür. Eskiden toLowerCase ikisini de "9-i" yapıyor, "9-İ"
+    // gereksiz yere "_(2)" ekiyle çıkıyordu.
+    // denetim: turkce-buyuk — Windows dosya adı eşlemesi, Türkçe değil
+    final anahtar = temel.toUpperCase();
     final n = (kullanilan[anahtar] ?? 0) + 1;
     kullanilan[anahtar] = n;
     klasorler[sinif.id ?? 0] = n == 1 ? temel : '${temel}_($n)';

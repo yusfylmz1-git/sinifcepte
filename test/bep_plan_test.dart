@@ -823,4 +823,26 @@ void main() {
       }
     });
   });
+
+  group('branştan ders kodu (Türkçe büyük harf)', () {
+    test('büyük harfli ve ASCII yazılmış branş da eşleşir', () {
+      // toLowerCase "EDEBİYATI"nı "edebiyati" yapıyor, 'edebiyatı' ile
+      // eşleşmiyordu; BEP ders seçicisi tüm dersleri açıyordu.
+      expect(BepSubjectCodes.guess('TÜRK DİLİ VE EDEBİYATI'), 'TDE');
+      expect(BepSubjectCodes.guess('Turk Dili ve Edebiyati'), 'TDE');
+      expect(BepSubjectCodes.guess('Türk Dili ve Edebiyatı'), 'TDE');
+      expect(BepSubjectCodes.guess('BİLİŞİM TEKNOLOJİLERİ VE YAZILIM'), 'BILISIM');
+      expect(BepSubjectCodes.guess('Matematik'), 'MAT');
+      expect(BepSubjectCodes.guess('  '), isNull);
+    });
+
+    test('yerleşim tahmini büyük harfli ve ASCII sınıf adında da çalışır', () {
+      expect(BepPlacement.guess(className: 'ÖZEL EĞİTİM SINIFI', branch: ''),
+          BepPlacement.specialClass);
+      expect(BepPlacement.guess(className: 'Ozel egitim', branch: ''),
+          BepPlacement.specialClass);
+      expect(BepPlacement.guess(className: '5/A', branch: 'Matematik'),
+          BepPlacement.inclusion);
+    });
+  });
 }

@@ -201,7 +201,7 @@ class ParentTokenRepository {
     };
     final buffer = StringBuffer();
     for (final ch in raw.split('')) {
-      final mapped = map[ch] ?? ch.toLowerCase();
+      final mapped = map[ch] ?? ch.toLowerCase(); // denetim: turkce-kucuk — kimlik etiketi ASCII olmalı; 'I' → 'i' istenen
       if (RegExp(r'[a-z0-9]').hasMatch(mapped)) buffer.write(mapped);
     }
     final out = buffer.toString();

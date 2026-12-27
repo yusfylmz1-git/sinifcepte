@@ -11,6 +11,7 @@ import '../../../classes/providers/class_provider.dart';
 import '../../../auth_profile/providers/teacher_profile_provider.dart';
 import '../../utils/annual_plan_pdf_generator.dart';
 import '../../utils/plan_week_builder.dart';
+import '../../../../core/utils/turkish_text.dart';
 
 /// SınıfCepte - MEB TYMM Ünitelendirilmiş Yıllık Planlar Ekranı
 ///
@@ -58,8 +59,8 @@ class _AnnualPlansViewState extends ConsumerState<AnnualPlansView> {
     final classes = ref.read(classListProvider).valueOrNull ?? [];
 
     int kademe = 1; // Varsayılan: Ortaokul
-    final sType = (teacher.schoolType ?? '').toLowerCase();
-    final sName = teacher.schoolName.toLowerCase();
+    final sType = trFold(teacher.schoolType ?? '');
+    final sName = trFold(teacher.schoolName);
 
     if (sType.contains('ilkokul') || sType.contains('primary') || sName.contains('ilkokul')) {
       kademe = 0;
@@ -165,25 +166,25 @@ class _AnnualPlansViewState extends ConsumerState<AnnualPlansView> {
         _mevcutDersler = dersler;
         if (dersler.isNotEmpty) {
           final teacher = ref.read(teacherProfileProvider);
-          final brans = teacher.branch.trim().toLowerCase();
+          final brans = trFold(teacher.branch.trim());
 
           Map<String, dynamic>? eslesenDers;
           if (brans.isNotEmpty) {
             for (final d in dersler) {
-              final dAdi = (d['subject_name'] ?? '').toString().toLowerCase();
-              final dKod = (d['subject_code'] ?? '').toString().toLowerCase();
+              final dAdi = trFold((d['subject_name'] ?? '').toString());
+              final dKod = trFold((d['subject_code'] ?? '').toString());
               if (dAdi.contains(brans) ||
                   brans.contains(dAdi) ||
-                  (brans.contains('bilişim') && (dAdi.contains('bilişim') || dKod.contains('bty') || dKod.contains('bilisim'))) ||
-                  (brans.contains('türkçe') && (dAdi.contains('türkçe') || dKod.contains('turkce') || dKod.contains('trk'))) ||
+                  (brans.contains('bilisim') && (dAdi.contains('bilisim') || dKod.contains('bty') || dKod.contains('bilisim'))) ||
+                  (brans.contains('turkce') && (dAdi.contains('turkce') || dKod.contains('turkce') || dKod.contains('trk'))) ||
                   (brans.contains('matematik') && (dAdi.contains('matematik') || dKod.contains('mat'))) ||
                   (brans.contains('fen') && (dAdi.contains('fen') || dKod.contains('fen'))) ||
                   (brans.contains('ingilizce') && (dAdi.contains('ingilizce') || dKod.contains('ing'))) ||
                   (brans.contains('sosyal') && (dAdi.contains('sosyal') || dKod.contains('sos'))) ||
                   (brans.contains('din') && (dAdi.contains('din') || dKod.contains('dkab'))) ||
                   (brans.contains('beden') && (dAdi.contains('beden') || dKod.contains('beden'))) ||
-                  (brans.contains('müzik') && (dAdi.contains('müzik') || dKod.contains('muzik'))) ||
-                  (brans.contains('görsel') && (dAdi.contains('görsel') || dKod.contains('gorsel')))) {
+                  (brans.contains('muzik') && (dAdi.contains('muzik') || dKod.contains('muzik'))) ||
+                  (brans.contains('gorsel') && (dAdi.contains('gorsel') || dKod.contains('gorsel')))) {
                 eslesenDers = d;
                 break;
               }

@@ -4,6 +4,7 @@ import '../../../../core/utils/input_sanitizer.dart';
 import '../../../../core/utils/name_formatter.dart';
 import '../../../../data/models/student_model.dart';
 import '../../../../core/support/hata_metni.dart';
+import '../../../../core/utils/turkish_text.dart';
 
 /// SınıfCepte - Layout-Aware (Koordinat Bazlı) Gelişmiş PDF Ayıklayıcı
 /// `pdf-inspector` mantığıyla tablo hücrelerini görsel Y koordinatına göre gruplar.
@@ -391,7 +392,7 @@ class PdfStudentParser {
     if (genderIndex < 0) return null;
 
     final gender =
-        chunk[genderIndex].toLowerCase().startsWith('k') ? 'Kız' : 'Erkek';
+        trFold(chunk[genderIndex]).startsWith('k') ? 'Kız' : 'Erkek';
 
     // Cinsiyetten SONRAKİ geçerli kelimeler soyadı.
     final soyadTokenlari = chunk
@@ -484,7 +485,9 @@ class PdfStudentParser {
   }
 
   static bool _isForbiddenToken(String s) {
-    final lower = s.toLowerCase();
+    // trFold: e-Okul büyük harf basar; "BAKANLIĞI" toLowerCase ile
+    // "bakanliği" oluyor, listedeki 'bakanlığı' ile eşleşmiyordu.
+    final lower = trFold(s);
     const forbidden = [
       'sınıf',
       'sinif',
@@ -538,7 +541,7 @@ class PdfStudentParser {
       'müdür',
       'mudur',
     ];
-    return forbidden.any((f) => lower == f);
+    return forbidden.any((f) => lower == trFold(f));
   }
 
   static bool _isValidNamePart(String s) {

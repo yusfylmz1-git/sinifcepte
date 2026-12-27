@@ -145,8 +145,8 @@ class CouncilMinutes {
 
   /// ŞÖK ilkokul ve okul öncesinde kurulmaz (yönerge).
   static bool sokPermitted({int? grade, String? schoolType}) {
-    final type = (schoolType ?? '').toLowerCase();
-    if (type.contains('ilkokul') || type.contains('okul öncesi')) {
+    final type = trFold(schoolType ?? '');
+    if (type.contains('ilkokul') || type.contains('okul oncesi')) {
       return false;
     }
     if (grade != null && grade <= 4) return false;

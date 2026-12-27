@@ -89,6 +89,32 @@ void main() {
       expect(klasor[3], '5-a_(2)', reason: 'Windows büyük/küçük harf ayırmaz');
     });
 
+    test('"9/I" ile "9/İ" ayrı şubeler: ikisi de eksiz klasör alır', () {
+      // Windows I ile İ'yi ayrı ad sayar. Eskiden toLowerCase ikisini de
+      // "9-i" yapıyor, "9-İ" gereksiz "_(2)" ekiyle çıkıyordu.
+      const i1 = ClassModel(id: 4, name: '9/I', subject: 'x', academicYear: '2026-2027');
+      const i2 = ClassModel(id: 5, name: '9/İ', subject: 'x', academicYear: '2026-2027');
+      const c1 = ClassModel(id: 6, name: '9/Ç', subject: 'x', academicYear: '2026-2027');
+      const c2 = ClassModel(id: 7, name: '9/C', subject: 'x', academicYear: '2026-2027');
+      final plan = disaAktarimPlanla(
+        siniflar: [
+          (i1, [ogr(40, 1, 'A', 'A', sinif: 4)]),
+          (i2, [ogr(50, 1, 'B', 'B', sinif: 5)]),
+          (c1, [ogr(60, 1, 'C', 'C', sinif: 6)]),
+          (c2, [ogr(70, 1, 'D', 'D', sinif: 7)]),
+        ],
+        fotolar: {
+          40: foto(40, no: 1, ad: 'A A'),
+          50: foto(50, no: 1, ad: 'B B'),
+          60: foto(60, no: 1, ad: 'C C'),
+          70: foto(70, no: 1, ad: 'D D'),
+        },
+        zaman: zaman,
+      );
+      final klasor = {for (final k in plan.kalemler) k.sinif.id: k.klasor};
+      expect(klasor, {4: '9-I', 5: '9-İ', 6: '9-Ç', 7: '9-C'});
+    });
+
     test('aynı numara farklı sınıflarda sorun değil (klasörler ayrı)', () {
       final plan = disaAktarimPlanla(
         siniflar: [

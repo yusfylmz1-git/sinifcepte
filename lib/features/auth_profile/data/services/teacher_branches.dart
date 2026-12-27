@@ -1,3 +1,5 @@
+import '../../../../core/utils/turkish_text.dart';
+
 /// Okul türüne göre öğretmen branşları.
 ///
 /// ## Neden gerekliydi
@@ -136,22 +138,8 @@ class TeacherBranches {
 
   /// Türkçe güvenli karşılaştırma anahtarı.
   ///
-  /// `toLowerCase()` Türkçe'de bozulur: 'İ' harfi 'i' + birleşen nokta
-  /// üretir ve eşleşme kaçar. Karşılaştırmadan önce sorunlu harfler
-  /// açıkça sadeleştirilir.
-  static String _fold(String raw) {
-    const map = {
-      'İ': 'i', 'I': 'i', 'ı': 'i',
-      'Ş': 's', 'ş': 's',
-      'Ğ': 'g', 'ğ': 'g',
-      'Ü': 'u', 'ü': 'u',
-      'Ö': 'o', 'ö': 'o',
-      'Ç': 'c', 'ç': 'c',
-    };
-    final buffer = StringBuffer();
-    for (final ch in raw.split('')) {
-      buffer.write(map[ch] ?? ch.toLowerCase());
-    }
-    return buffer.toString();
-  }
+  /// `toLowerCase()` Türkçe'de bozulur: "I" → "i" olur ("ı" değil) ve
+  /// eşleşme kaçar. Ortak [trFold] kullanılır (eskiden burada kopyası
+  /// duruyordu).
+  static String _fold(String raw) => trFold(raw);
 }

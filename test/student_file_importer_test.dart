@@ -182,6 +182,40 @@ void main() {
       expect(result.parsedStudents.length, 2);
     });
 
+    test('KRİTİK: "SOYADI" başlığı tanınır; büyük harfli "KIZ" cinsiyeti okunur', () {
+      // "Soyadı" katlanınca "soyadi" oluyor, kod yalnız "soyad" arıyordu:
+      // bu başlıklı listede bütün soyadlar boş geliyordu.
+      final bytes = buildExcel([
+        ['S.NO', 'OKUL NO', 'ADI', 'SOYADI', 'CİNSİYETİ'],
+        ['1', '101', 'AYŞE', 'DEMİR', 'KIZ'],
+        ['2', '102', 'ALİ', 'IŞIK', 'ERKEK'],
+      ]);
+
+      final result = StudentFileImporter.parseBytes(
+          bytes, 1, StudentFileFormat.excel);
+
+      expect(result.success, isTrue, reason: result.errorMessage);
+      expect(
+          result.parsedStudents
+              .map((s) => '${s.schoolNumber} ${s.firstName} ${s.lastName} ${s.gender}'),
+          ['101 AYŞE DEMİR Kız', '102 ALİ IŞIK Erkek']);
+    });
+
+    test('"Adı Soyadı" ikinci sütunda değilse de tanınır', () {
+      final bytes = buildExcel([
+        ['Sıra No', 'Okul No', 'Adı Soyadı', 'Cinsiyet'],
+        ['1', '301', 'ALİ VELİ', 'Erkek'],
+        ['2', '302', 'ZEYNEP AK', 'Kız'],
+      ]);
+
+      final result = StudentFileImporter.parseBytes(
+          bytes, 1, StudentFileFormat.excel);
+
+      expect(result.success, isTrue, reason: result.errorMessage);
+      expect(result.parsedStudents.map((s) => '${s.schoolNumber} ${s.firstName} ${s.lastName}'),
+          ['301 ALİ VELİ', '302 ZEYNEP AK']);
+    });
+
     test('Öğrenci içermeyen Excel anlaşılır hata döndürür', () {
       final bytes = buildExcel([
         ['Ders Programı'],

@@ -2,6 +2,7 @@ import 'package:excel/excel.dart';
 import 'package:flutter/foundation.dart';
 import '../../../../data/models/student_model.dart';
 import 'pdf_student_parser.dart';
+import '../../../../core/utils/turkish_text.dart';
 
 /// SınıfCepte - Excel Dosyalarından Akıllı Öğrenci Ayıklayıcı (Parser)
 class ExcelStudentParser {
@@ -26,7 +27,7 @@ class ExcelStudentParser {
         
         for (int i = 0; i < rows.length; i++) {
           final row = rows[i];
-          final rowString = row.map((c) => c?.value?.toString().toLowerCase() ?? '').join(' ');
+          final rowString = row.map((c) => trFold(c?.value?.toString() ?? '')).join(' ');
           if (rowString.contains('ad') || rowString.contains('isim') || rowString.contains('no') || rowString.contains('cinsiyet')) {
             headerRow = row;
             headerIndex = i;
@@ -38,17 +39,20 @@ class ExcelStudentParser {
         int? colNo, colFirstName, colLastName, colFullName, colGender, colClassName;
 
         for (int i = 0; i < headerRow.length; i++) {
-          var cellValue = headerRow[i]?.value?.toString().toLowerCase().trim() ?? '';
-          cellValue = _normalizeText(cellValue);
+          final cellValue = trFold(headerRow[i]?.value?.toString() ?? '').trim();
 
           if ((cellValue.contains('no') || cellValue.contains('numara')) &&
               !cellValue.contains('sira')) {
             colNo = i;
           } else if (cellValue == 'ad' || cellValue == 'isim' || cellValue == 'adi') {
             colFirstName = i;
-          } else if (cellValue == 'soyad' || cellValue == 'soyisim') {
+          } else if (cellValue == 'soyad' || cellValue == 'soyadi' || cellValue == 'soyisim') {
+            // "Soyadı" katlanınca "soyadi": eskiden tanınmıyor, bütün
+            // soyadlar boş geliyordu.
             colLastName = i;
-          } else if (cellValue.contains('ad soyad') || cellValue.contains('adsoyad') || cellValue.contains('isim soyisim')) {
+          } else if (cellValue.contains('ad soyad') || cellValue.contains('adi soyadi') || cellValue.contains('adsoyad') || cellValue.contains('isim soyisim')) {
+            // "Adı Soyadı" tanınmıyor, ad ikinci sütun sanılıyordu: üçüncü
+            // sütundaysa öğrencinin adı okul numarası oluyordu.
             colFullName = i;
           } else if (cellValue.contains('cinsiyet') || cellValue.contains('gender')) {
             colGender = i;
@@ -99,8 +103,8 @@ class ExcelStudentParser {
           // Cinsiyet ayıkla
           String gender = 'Erkek';
           if (colGender != null && colGender < row.length) {
-            final rawGender = row[colGender]?.value?.toString().trim().toLowerCase() ?? '';
-            if (rawGender.contains('kız') || rawGender.contains('kiz') || rawGender == 'k' || rawGender == 'f') {
+            final rawGender = trFold(row[colGender]?.value?.toString() ?? '').trim();
+            if (rawGender.contains('kiz') || rawGender == 'k' || rawGender == 'f') {
               gender = 'Kız';
             }
           }
@@ -242,16 +246,6 @@ class ExcelStudentParser {
       }
     }
     return '';
-  }
-
-  static String _normalizeText(String input) {
-    return input
-        .replaceAll('ı', 'i')
-        .replaceAll('ğ', 'g')
-        .replaceAll('ü', 'u')
-        .replaceAll('ş', 's')
-        .replaceAll('ö', 'o')
-        .replaceAll('ç', 'c');
   }
 }
 

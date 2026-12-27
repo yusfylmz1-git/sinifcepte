@@ -206,6 +206,16 @@ final s = kod.toUpperCase();
 '''), isNot(contains('turkce-buyuk')));
     });
 
+    test('toLowerCase yakalanır; trFold, toLowerTr ve gerekçeli susturma geçer', () {
+      expect(kurallariBul("final s = ad.toLowerCase();"), contains('turkce-kucuk'));
+      expect(kurallariBul("final s = trFold(ad);"), isNot(contains('turkce-kucuk')));
+      expect(kurallariBul("final s = ad.toLowerTr();"), isNot(contains('turkce-kucuk')));
+      expect(kurallariBul("final s = yol.toLowerCase(); // denetim: turkce-kucuk — uzantı ASCII"),
+          isNot(contains('turkce-kucuk')));
+      expect(kurallariBul("final s = yol.toLowerCase(); // denetim: turkce-buyuk — yanlış kural"),
+          contains('turkce-kucuk'));
+    });
+
     test('ekrana ham hata yakalanır; hataMetni, günlük ve alan erişimi geçer', () {
       expect(kurallariBul('''
 void f() async {

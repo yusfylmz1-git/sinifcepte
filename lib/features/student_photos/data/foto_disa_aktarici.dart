@@ -169,7 +169,7 @@ class FotoDisaAktarici {
       final arsiv = ZipDecoder().decodeBuffer(giris, verify: true);
       var tamam = 0;
       for (final f in arsiv.files) {
-        if (!f.isFile || !f.name.toLowerCase().endsWith('.jpg')) continue;
+        if (!f.isFile || !f.name.toLowerCase().endsWith('.jpg')) continue; // denetim: turkce-kucuk — dosya uzantısı ASCII
         final ozet = beklenen[f.name];
         if (ozet == null) return -1;
         final icerik = f.content as List<int>;

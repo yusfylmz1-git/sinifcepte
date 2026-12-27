@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../../../core/utils/turkish_text.dart';
 
 /// Haftalık tekrarı elenmiş tekil kazanım (BEP tohumu vb.).
 class UniqueOutcomeHit {
@@ -97,12 +98,12 @@ bool _isNonInstructionalWeek(Map<String, dynamic> m) {
   if ((m['is_holiday_week'] as int? ?? 0) == 1) return true;
   if ((m['is_otp_week'] as int? ?? 0) == 1) return true;
   if ((m['is_social_event_week'] as int? ?? 0) == 1) return true;
-  final blob = [
+  final blob = trFold([
     m['unit_title'],
     m['topic_title'],
     m['outcome_description'],
     m['holiday_note'],
-  ].whereType<String>().join(' ').toLowerCase();
+  ].whereType<String>().join(' '));
   const markers = [
     'okul temelli',
     'sosyal etkinlik',
@@ -117,7 +118,7 @@ bool _isNonInstructionalWeek(Map<String, dynamic> m) {
     'dinlenme donemi',
   ];
   for (final k in markers) {
-    if (blob.contains(k)) return true;
+    if (blob.contains(trFold(k))) return true;
   }
   return false;
 }
@@ -128,7 +129,7 @@ String normalizeOutcomeCode(String raw) {
 }
 
 String _foldOutcome(String raw) =>
-    raw.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+    trFold(raw).replaceAll(RegExp(r'\s+'), ' ').trim();
 
 /// "MAT.5.1.1. Sayıları okur | a) ..." → "Sayıları okur"
 String _cleanOutcomeText(String raw, String code) {
@@ -565,16 +566,16 @@ class CurriculumOutcomeModel {
   /// hafta numaraları takvim kaydığında yanlış etiket üretiyordu.
   bool get isOtpWeek =>
       isOtpWeekFlag ||
-      topicTitle.toLowerCase().contains('okul temelli') ||
-      unitTitle.toLowerCase().contains('okul temelli') ||
-      outcomeDescription.toLowerCase().contains('okul temelli');
+      trFold(topicTitle).contains('okul temelli') ||
+      trFold(unitTitle).contains('okul temelli') ||
+      trFold(outcomeDescription).contains('okul temelli');
 
   /// Dönem Sonu MEB Sosyal Etkinlikler Haftası mı?
   bool get isSocialEventWeek =>
       isSocialEventWeekFlag ||
-      topicTitle.toLowerCase().contains('sosyal etkinlik') ||
-      unitTitle.toLowerCase().contains('sosyal etkinlik') ||
-      outcomeDescription.toLowerCase().contains('sosyal etkinlik');
+      trFold(topicTitle).contains('sosyal etkinlik') ||
+      trFold(unitTitle).contains('sosyal etkinlik') ||
+      trFold(outcomeDescription).contains('sosyal etkinlik');
 }
 
 

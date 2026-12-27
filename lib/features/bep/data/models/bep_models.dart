@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../../../core/utils/turkish_text.dart';
 
 /// BEP değerlendirme durumu. Geçmiş silinmez; her kayıt ayrı satırdır.
 enum BepEvalStatus {
@@ -44,11 +45,11 @@ enum BepPlacement {
   }
 
   static BepPlacement guess({required String className, required String branch}) {
-    final t = '${className.toLowerCase()} ${branch.toLowerCase()}';
+    final t = trFold('$className $branch');
     if (t.contains('gezerek')) return BepPlacement.itinerant;
     if (t.contains('destek')) return BepPlacement.supportRoom;
     if (t.contains('uygulama')) return BepPlacement.specialSchool;
-    if (t.contains('özel') || t.contains('ozel')) return BepPlacement.specialClass;
+    if (t.contains('ozel')) return BepPlacement.specialClass;
     return BepPlacement.inclusion;
   }
 }

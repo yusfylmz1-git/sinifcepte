@@ -811,7 +811,7 @@ class _ParticipationCumulativeReportsModalState
         return false;
       }
       if (_studentSearchQuery.isEmpty) return true;
-      final name = (s['studentName']?.toString() ?? '').toLowerCase();
+      final name = s['studentName']?.toString() ?? '';
       final numStr = s['studentNumber']?.toString() ?? '';
       // `toLowerCase` Turkce'de yaniltiyordu.
       return trContains(name, _studentSearchQuery) ||

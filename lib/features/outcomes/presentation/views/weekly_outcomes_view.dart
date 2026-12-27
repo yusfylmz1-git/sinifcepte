@@ -8,7 +8,6 @@ import '../../providers/outcomes_provider.dart';
 import '../widgets/holiday_card.dart';
 import '../widgets/outcome_carousel_card.dart';
 import '../../../../core/utils/turkish_text.dart';
-import '../../../../core/utils/name_formatter.dart';
 import '../../../../core/support/hata_metni.dart';
 
 /// SınıfCepte - Resmî MEB Maarif Modeli 39+1 Haftalık Kazanımlar Modülü
@@ -139,28 +138,28 @@ class _WeeklyOutcomesViewState extends ConsumerState<WeeklyOutcomesView> {
   }
 
   IconData _getSubjectIcon(String subjectName, String subjectCode) {
-    final lower = subjectName.toLowerCase();
-    if (lower.contains('bilişim') || lower.contains('yazılım') || lower.contains('robot')) {
+    final lower = trFold(subjectName);
+    if (lower.contains('bilisim') || lower.contains('yazilim') || lower.contains('robot')) {
       return Icons.computer_rounded;
     } else if (lower.contains('matematik')) {
       return Icons.calculate_rounded;
     } else if (lower.contains('fen') || lower.contains('fizik') || lower.contains('kimya') || lower.contains('biyoloji')) {
       return Icons.science_rounded;
-    } else if (lower.contains('türkçe') || lower.contains('edebiyat')) {
+    } else if (lower.contains('turkce') || lower.contains('edebiyat')) {
       return Icons.menu_book_rounded;
-    } else if (lower.contains('sosyal') || lower.contains('tarih') || lower.contains('coğrafya') || lower.contains('inkılap')) {
+    } else if (lower.contains('sosyal') || lower.contains('tarih') || lower.contains('cografya') || lower.contains('inkilap')) {
       return Icons.public_rounded;
-    } else if (lower.contains('ingilizce') || lower.contains('almanca') || lower.contains('fransızca') || lower.contains('yabancı')) {
+    } else if (lower.contains('ingilizce') || lower.contains('almanca') || lower.contains('fransizca') || lower.contains('yabanci')) {
       return Icons.language_rounded;
     } else if (lower.contains('din') || lower.contains('ahlak')) {
       return Icons.auto_stories_rounded;
     } else if (lower.contains('beden') || lower.contains('spor')) {
       return Icons.sports_basketball_rounded;
-    } else if (lower.contains('görsel') || lower.contains('resim') || lower.contains('sanat')) {
+    } else if (lower.contains('gorsel') || lower.contains('resim') || lower.contains('sanat')) {
       return Icons.palette_rounded;
-    } else if (lower.contains('müzik')) {
+    } else if (lower.contains('muzik')) {
       return Icons.music_note_rounded;
-    } else if (lower.contains('teknoloji') || lower.contains('tasarım')) {
+    } else if (lower.contains('teknoloji') || lower.contains('tasarim')) {
       return Icons.architecture_rounded;
     } else if (lower.contains('rehberlik') || lower.contains('kariyer')) {
       return Icons.psychology_rounded;
@@ -169,14 +168,14 @@ class _WeeklyOutcomesViewState extends ConsumerState<WeeklyOutcomesView> {
   }
 
   Color _getSubjectColor(String subjectName) {
-    final lower = subjectName.toLowerCase();
-    if (lower.contains('bilişim') || lower.contains('yazılım')) {
+    final lower = trFold(subjectName);
+    if (lower.contains('bilisim') || lower.contains('yazilim')) {
       return const Color(0xFF0EA5E9);
     } else if (lower.contains('matematik')) {
       return const Color(0xFF6366F1);
     } else if (lower.contains('fen')) {
       return const Color(0xFF10B981);
-    } else if (lower.contains('türkçe') || lower.contains('edebiyat')) {
+    } else if (lower.contains('turkce') || lower.contains('edebiyat')) {
       return const Color(0xFFF59E0B);
     } else if (lower.contains('sosyal') || lower.contains('tarih')) {
       return const Color(0xFFEC4899);
@@ -186,7 +185,7 @@ class _WeeklyOutcomesViewState extends ConsumerState<WeeklyOutcomesView> {
       return const Color(0xFF14B8A6);
     } else if (lower.contains('beden')) {
       return const Color(0xFFF97316);
-    } else if (lower.contains('müzik') || lower.contains('görsel')) {
+    } else if (lower.contains('muzik') || lower.contains('gorsel')) {
       return const Color(0xFFD946EF);
     }
     return const Color(0xFF4F46E5);
@@ -811,9 +810,9 @@ class _WeeklyOutcomesViewState extends ConsumerState<WeeklyOutcomesView> {
     int categoryIndex,
     String searchQuery,
   ) {
-    final searchLower = searchQuery.trim().toLowerCase();
+    final aranan = searchQuery.trim();
 
-    return _applyCategoryFilter(subjects, categoryIndex, searchLower);
+    return _applyCategoryFilter(subjects, categoryIndex, aranan);
   }
 
   /// Boş kategori sekmesinin başlığı.
@@ -844,18 +843,18 @@ class _WeeklyOutcomesViewState extends ConsumerState<WeeklyOutcomesView> {
   List<Map<String, dynamic>> _applyCategoryFilter(
     List<Map<String, dynamic>> subjects,
     int categoryIndex,
-    String searchLower,
+    String aranan,
   ) {
     return subjects.where((s) {
-      final name = (s['subject_name'] as String? ?? '').toLowerCase();
-      final code = (s['subject_code'] as String? ?? '').toLowerCase();
-      final publisher = (s['publisher'] as String? ?? '').toLowerCase();
-      final cat = (s['category'] as String? ?? '').toLowerCase();
+      final name = trFold(s['subject_name'] as String? ?? '');
+      final code = s['subject_code'] as String? ?? '';
+      final publisher = s['publisher'] as String? ?? '';
+      final cat = trFold(s['category'] as String? ?? '');
 
       // Arama Kontrolü
-      if (searchLower.isNotEmpty) {
+      if (aranan.isNotEmpty) {
         // "Isil"/"ışıl", "turkce"/"Türkçe" aynı sayılsın.
-        final matches = trContains(name, searchLower) || trContains(code, searchLower) || trContains(publisher, searchLower);
+        final matches = trContains(name, aranan) || trContains(code, aranan) || trContains(publisher, aranan);
         if (!matches) return false;
       }
 
@@ -871,21 +870,19 @@ class _WeeklyOutcomesViewState extends ConsumerState<WeeklyOutcomesView> {
       // 2. Anahtar Kelime Kural Tabanlı Eşleşme
       if (categoryIndex == 1) {
         // Seçmeli Dersler
-        return name.contains('seçmeli') ||
-            name.contains('secmeli') ||
+        return name.contains('secmeli') ||
             name.contains('masal') ||
             name.contains('zeka') ||
             name.contains('hukuk') ||
-            name.contains('yazarlık') ||
-            name.contains('düşünme') ||
-            name.contains('çevre');
+            name.contains('yazarlik') ||
+            name.contains('dusunme') ||
+            name.contains('cevre');
       } else if (categoryIndex == 2) {
         // Kurs (DYK)
         return name.contains('kurs') || name.contains('dyk') || name.contains('destekleme');
       } else if (categoryIndex == 3) {
         // İmam Hatip Ortaokulu (İHO)
-        return name.contains('arapça') ||
-            name.contains('arapca') ||
+        return name.contains('arapca') ||
             name.contains('kur\'an') ||
             name.contains('kuran') ||
             name.contains('siyer') ||
@@ -894,19 +891,17 @@ class _WeeklyOutcomesViewState extends ConsumerState<WeeklyOutcomesView> {
             name.contains('dini');
       } else if (categoryIndex == 4) {
         // Harezmi Eğitim Modeli & Proje
-        return name.contains('harezmi') || name.contains('proje') || name.contains('stem') || name.contains('bütünleşik');
+        return name.contains('harezmi') || name.contains('proje') || name.contains('stem') || name.contains('butunlesik');
       } else {
         // Ders (Zorunlu / Ana Dersler)
-        final isElective = name.contains('seçmeli') ||
-            name.contains('secmeli') ||
+        final isElective = name.contains('secmeli') ||
             name.contains('masal') ||
             name.contains('zeka') ||
             name.contains('hukuk') ||
-            name.contains('yazarlık');
+            name.contains('yazarlik');
         final isKurs = name.contains('kurs') || name.contains('dyk');
         final isHarezmi = name.contains('harezmi');
-        final isIhoSpecial = name.contains('arapça') ||
-            name.contains('arapca') ||
+        final isIhoSpecial = name.contains('arapca') ||
             name.contains('kur\'an') ||
             name.contains('kuran') ||
             name.contains('siyer') ||
@@ -1193,13 +1188,13 @@ class _WeeklyOutcomesViewState extends ConsumerState<WeeklyOutcomesView> {
 
                   // Görüntülenecek Başlık (Örn: "Türkçe (Anıttepe Yay.)" veya "Türkçe")
                   String displayTitle = subjectName;
-                  if (publisher.toLowerTr().contains('anıt') || publisher.toLowerTr().contains('anittepe')) {
+                  if (trContains(publisher, 'anıt')) {
                     displayTitle = '$subjectName (Anıttepe Yay.)';
-                  } else if (publisher.toLowerCase().contains('koza')) {
+                  } else if (trContains(publisher, 'koza')) {
                     displayTitle = '$subjectName (Koza Yayınları)';
-                  } else if (publisher.toLowerCase().contains('özgün') || publisher.toLowerCase().contains('ozgun')) {
+                  } else if (trContains(publisher, 'özgün')) {
                     displayTitle = '$subjectName (Özgün Yayınları)';
-                  } else if (publisher.toLowerCase().contains('hecce')) {
+                  } else if (trContains(publisher, 'hecce')) {
                     displayTitle = '$subjectName (Hecce Yayınları)';
                   } else if (isMaarif) {
                     displayTitle = subjectName;

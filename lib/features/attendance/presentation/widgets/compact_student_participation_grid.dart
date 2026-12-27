@@ -24,7 +24,7 @@ class CompactStudentParticipationGrid extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     
     // Arama Sorgusu Filtreleme (İsim veya Okul Numarası)
-    final query = searchQuery.trim().toLowerCase();
+    final query = searchQuery.trim();
     final evaluations = query.isEmpty
         ? session.evaluations
         : session.evaluations.where((e) {

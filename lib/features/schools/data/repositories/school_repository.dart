@@ -37,7 +37,7 @@ class SchoolRepository {
         .replaceAll('ö', 'o')
         .replaceAll('Ç', 'c')
         .replaceAll('ç', 'c')
-        .toLowerCase()
+        .toLowerCase() // denetim: turkce-kucuk — İ/I/ı üstteki satırlarda katlandı
         .replaceAll('\u0307', '')
         .trim();
   }

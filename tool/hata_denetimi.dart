@@ -125,10 +125,14 @@ const List<Kural> kurallar = [
   ),
   Kural(
     'turkce-kucuk',
-    Derece.inceleme,
+    Derece.kapi,
     'toLowerCase',
-    '"İ".toLowerCase() iki kod noktası verir, "I" → "i" olur ("ı" değil). '
-        'Arama/karşılaştırmada trFold/trContains, gösterimde trLower.',
+    'Dart "I".toLowerCase() → "i" ("ı" değil): büyük harfli "KASIM" '
+        '"kasim" olur, \'kasım\' ile eşleşmez. Arama/karşılaştırmada '
+        'trFold/trContains, gösterimde toLowerTr; dosya uzantısı gibi ASCII '
+        'metin gerekçeyle susturulur. 27 Aralık 2026: 56 yer incelendi; '
+        'e-Okul PDF\'inde "BAKANLIĞI"/"BAŞKANI" yasaklı sözcük sayılmıyor, '
+        'büyük harfli branş BEP ders koduyla ve plan dersiyle eşleşmiyordu.',
   ),
   Kural(
     'bos-catch',

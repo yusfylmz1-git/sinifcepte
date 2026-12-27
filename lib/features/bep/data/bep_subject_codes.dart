@@ -1,3 +1,5 @@
+import '../../../core/utils/turkish_text.dart';
+
 /// Öğretmen branşını müfredat `subject_code` ile eşler. Eşleşmezse null —
 /// seçici o kademedeki tüm dersleri listeler.
 class BepSubjectCodes {
@@ -27,11 +29,16 @@ class BepSubjectCodes {
   };
 
   static String? guess(String branch) {
-    final key = branch.trim().toLowerCase();
+    // trFold: büyük harfli "TÜRK DİLİ VE EDEBİYATI" toLowerCase ile
+    // "edebiyati" oluyor, 'edebiyatı' anahtarıyla eşleşmiyordu.
+    final key = trFold(branch.trim());
     if (key.isEmpty) return null;
-    if (_map.containsKey(key)) return _map[key];
     for (final e in _map.entries) {
-      if (key.contains(e.key) || e.key.contains(key)) return e.value;
+      if (trFold(e.key) == key) return e.value;
+    }
+    for (final e in _map.entries) {
+      final k = trFold(e.key);
+      if (key.contains(k) || k.contains(key)) return e.value;
     }
     return null;
   }
